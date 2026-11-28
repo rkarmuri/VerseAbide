@@ -66,7 +66,6 @@ const SCRIPTURES_KEY = 'scripture-memory.scriptures.v1'
 const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
 const THEME_KEY = 'versewell.theme.v1'
-const COLLECTION_STARTED_KEY = 'versewell.collection-started.v1'
 const MAX_AUDIO_FILE_SIZE = 25 * 1024 * 1024
 
 function parseScripture(value: unknown): Scripture | null {
@@ -214,16 +213,60 @@ function readThemePreference(): { mode: ThemeMode; error: string | null } {
   }
 }
 
-function readCollectionStarted(): boolean {
-  try {
-    return window.localStorage.getItem(COLLECTION_STARTED_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
 function isEnglishVoice(voice: SpeechSynthesisVoice): boolean {
   return /^en(?:-|$)/i.test(voice.lang)
+}
+
+type VoiceSelectorProps = {
+  id: string
+  label: string
+  hint: string
+  availableVoices: SpeechSynthesisVoice[]
+  selectedVoiceURI: string
+  disabled: boolean
+  onChange: (voiceURI: string) => void
+}
+
+function VoiceSelector({
+  id,
+  label,
+  hint,
+  availableVoices,
+  selectedVoiceURI,
+  disabled,
+  onChange,
+}: VoiceSelectorProps) {
+  return (
+    <div className="voice-control">
+      <label htmlFor={id}>
+        {label} <span className="field-hint">{hint}</span>
+      </label>
+      <select
+        id={id}
+        value={
+          availableVoices.some((voice) => voice.voiceURI === selectedVoiceURI)
+            ? selectedVoiceURI
+            : ''
+        }
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">System default</option>
+        {availableVoices.map((voice) => (
+          <option key={voice.voiceURI} value={voice.voiceURI}>
+            {voice.name} ({voice.lang})
+          </option>
+        ))}
+      </select>
+      <span className="audio-help">
+        {availableVoices.length > 0
+          ? 'Voices available on this device'
+          : disabled
+            ? 'Spoken playback is not supported in this browser'
+            : 'Add voices in your device or browser settings'}
+      </span>
+    </div>
+  )
 }
 
 function parseTags(value: string): string[] {
@@ -274,9 +317,6 @@ function App() {
   })
   const [scriptures, setScriptures] = useState(initialData.scriptures)
   const [folders, setFolders] = useState(initialData.folders)
-  const [hasStartedCollection, setHasStartedCollection] = useState(
-    initialData.scriptures.length > 0 || readCollectionStarted(),
-  )
   const [storageMessage, setStorageMessage] = useState(initialData.error)
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(
@@ -370,7 +410,7 @@ function App() {
     (total, scripture) => total + scripture.practiceCount,
     0,
   )
-  const hasCollection = hasStartedCollection || scriptures.length > 0
+  const hasCollection = scriptures.length > 0
   const allTags = [
     ...new Map(
       scriptures
@@ -783,17 +823,7 @@ function App() {
       rememberedCount: 0,
       lastPracticedAt: null,
     }
-    const saved = saveScriptures([scripture, ...scriptures])
-    setHasStartedCollection(true)
-    if (saved) {
-      try {
-        window.localStorage.setItem(COLLECTION_STARTED_KEY, 'true')
-      } catch {
-        setStorageMessage(
-          'Your verse was saved, but this browser could not remember that your collection has started.',
-        )
-      }
-    }
+    saveScriptures([scripture, ...scriptures])
     setSelectedId(scripture.id)
     setActiveFolderId(folderId)
     setActiveTag(null)
@@ -1064,7 +1094,7 @@ function App() {
       </header>
 
       <main className="page-content">
-        <section className="welcome">
+        <section className={`welcome${hasCollection ? '' : ' welcome-empty'}`}>
           <div>
             <p className="eyebrow">A GENTLER WAY TO LEARN</p>
             <h1>Keep the words close.</h1>
@@ -1087,33 +1117,112 @@ function App() {
 
         {!hasCollection ? (
           <section className="empty-home" aria-label="Start your collection">
-            <div className="empty-home-card">
-              {isAdding ? (
+            <div className="empty-home-hero">
+              <button
+                className="button button-primary empty-home-cta"
+                type="button"
+                onClick={() => setIsAdding(true)}
+              >
+                <span aria-hidden="true">+</span> Add your first verse
+              </button>
+              <p className="empty-home-hint">
+                Start your collection and begin memorizing.
+              </p>
+              {isAdding && (
+                <div className="empty-home-card">
                 <AddScriptureForm
                   folders={folders}
                   defaultFolderId={activeFolderId}
+                  availableVoices={availableVoices}
+                  selectedVoiceURI={selectedVoiceURI}
+                  voiceSelectionDisabled={!('speechSynthesis' in window)}
+                  onChooseVoice={chooseVoice}
                   onAdd={addScripture}
                   onCancel={() => setIsAdding(false)}
                 />
-              ) : (
-                <>
-                  <div className="empty-mark" aria-hidden="true">V</div>
-                  <p className="eyebrow">START YOUR COLLECTION</p>
-                  <h2>A verse worth keeping.</h2>
-                  <p className="empty-home-copy">
-                    Choose NASB, NLT, or NKJV—or add your own verse—to begin
-                    listening and practicing.
-                  </p>
-                  <button
-                    className="button button-primary"
-                    type="button"
-                    onClick={() => setIsAdding(true)}
-                  >
-                    Add your first verse <span aria-hidden="true">→</span>
-                  </button>
-                </>
+                </div>
               )}
             </div>
+
+            <div className="home-section-divider" />
+
+            <section className="home-features" aria-labelledby="home-features-title">
+              <p className="eyebrow">WHAT YOU CAN DO</p>
+              <h2 id="home-features-title">Focused tools for Scripture memorization.</h2>
+              <div className="feature-grid">
+                <article className="feature-card">
+                  <svg aria-hidden="true" viewBox="0 0 32 32">
+                    <path d="M4.5 6.5h8a4 4 0 0 1 4 4v15a4 4 0 0 0-4-4h-8z" />
+                    <path d="M27.5 6.5h-8a4 4 0 0 0-4 4v15a4 4 0 0 1 4-4h8z" />
+                  </svg>
+                  <h3>Add Verses</h3>
+                  <p>Save the verses that matter to you.</p>
+                </article>
+                <article className="feature-card">
+                  <svg aria-hidden="true" viewBox="0 0 32 32">
+                    <path d="M5 18v-3a11 11 0 0 1 22 0v3" />
+                    <path d="M5 17h4v8H7a2 2 0 0 1-2-2zM27 17h-4v8h2a2 2 0 0 0 2-2z" />
+                  </svg>
+                  <h3>Listen</h3>
+                  <p>Hear the verse with audio.</p>
+                </article>
+                <article className="feature-card">
+                  <svg aria-hidden="true" viewBox="0 0 32 32">
+                    <circle cx="16" cy="16" r="12" />
+                    <circle cx="16" cy="16" r="7" />
+                    <circle cx="16" cy="16" r="2" />
+                  </svg>
+                  <h3>Practice</h3>
+                  <p>Test your memory and build recall.</p>
+                </article>
+                <article className="feature-card">
+                  <svg aria-hidden="true" viewBox="0 0 32 32">
+                    <path d="M6 26V17M13 26V12M20 26V7M27 26V3" />
+                  </svg>
+                  <h3>Track Progress</h3>
+                  <p>See your practice and growth.</p>
+                </article>
+                <article className="feature-card">
+                  <svg aria-hidden="true" viewBox="0 0 32 32">
+                    <path d="m16 4 12 6-12 6L4 10zM4 16l12 6 12-6M4 22l12 6 12-6" />
+                  </svg>
+                  <h3>Organize</h3>
+                  <p>Keep your verses in folders with tags.</p>
+                </article>
+              </div>
+            </section>
+
+            <section className="home-how" aria-labelledby="home-how-title">
+              <div className="home-how-heading">
+                <p className="eyebrow">GET STARTED</p>
+                <h2 id="home-how-title">How it works</h2>
+              </div>
+              <div className="home-steps">
+                <article className="home-step">
+                  <span className="step-number">1</span>
+                  <div>
+                    <h3>Add a verse</h3>
+                    <p>Choose from Bible or enter it manually.</p>
+                  </div>
+                  <span className="step-arrow" aria-hidden="true">›</span>
+                </article>
+                <article className="home-step">
+                  <span className="step-number">2</span>
+                  <div>
+                    <h3>Practice it</h3>
+                    <p>Listen, recall, and repeat to build memory.</p>
+                  </div>
+                  <span className="step-arrow" aria-hidden="true">›</span>
+                </article>
+                <article className="home-step">
+                  <span className="step-number">3</span>
+                  <div>
+                    <h3>Grow over time</h3>
+                    <p>Keep practicing and see your progress.</p>
+                  </div>
+                </article>
+              </div>
+            </section>
           </section>
         ) : (
         <div className="workspace">
@@ -1298,6 +1407,10 @@ function App() {
               <AddScriptureForm
                 folders={folders}
                 defaultFolderId={activeFolderId}
+                availableVoices={availableVoices}
+                selectedVoiceURI={selectedVoiceURI}
+                voiceSelectionDisabled={!('speechSynthesis' in window)}
+                onChooseVoice={chooseVoice}
                 onAdd={addScripture}
                 onCancel={() => setIsAdding(false)}
               />
@@ -1433,35 +1546,15 @@ function App() {
                   )}
                 </div>
                 <div className="audio-settings">
-                  <div className="voice-control">
-                    <label htmlFor="audio-voice">
-                      Voice <span className="field-hint">next listen</span>
-                    </label>
-                    <select
-                      id="audio-voice"
-                      value={
-                        availableVoices.some(
-                          (voice) => voice.voiceURI === selectedVoiceURI,
-                        )
-                          ? selectedVoiceURI
-                          : ''
-                      }
-                      disabled={!('speechSynthesis' in window)}
-                      onChange={(event) => chooseVoice(event.target.value)}
-                    >
-                      <option value="">System default</option>
-                      {availableVoices.map((voice) => (
-                        <option key={voice.voiceURI} value={voice.voiceURI}>
-                          {voice.name} ({voice.lang})
-                        </option>
-                      ))}
-                    </select>
-                    <span className="audio-help">
-                      {availableVoices.length > 0
-                        ? 'Voices available on this device'
-                        : 'Add voices in your device or browser settings'}
-                    </span>
-                  </div>
+                  <VoiceSelector
+                    id="audio-voice"
+                    label="Voice"
+                    hint="next listen"
+                    availableVoices={availableVoices}
+                    selectedVoiceURI={selectedVoiceURI}
+                    disabled={!('speechSynthesis' in window)}
+                    onChange={chooseVoice}
+                  />
                   <div className="audio-speed-control">
                     <label htmlFor="audio-speed">
                       Playback speed <span className="field-hint">next listen</span>
@@ -1642,6 +1735,10 @@ function App() {
 type AddScriptureFormProps = {
   folders: ScriptureFolder[]
   defaultFolderId: string | null
+  availableVoices: SpeechSynthesisVoice[]
+  selectedVoiceURI: string
+  voiceSelectionDisabled: boolean
+  onChooseVoice: (voiceURI: string) => void
   onAdd: (
     reference: string,
     translation: string,
@@ -1657,6 +1754,10 @@ type AddScriptureFormProps = {
 function AddScriptureForm({
   folders,
   defaultFolderId,
+  availableVoices,
+  selectedVoiceURI,
+  voiceSelectionDisabled,
+  onChooseVoice,
   onAdd,
   onCancel,
 }: AddScriptureFormProps) {
@@ -2107,6 +2208,15 @@ function AddScriptureForm({
             placeholder="humility, grace, mercy, goodness, and kindness"
           />
         </label>
+        <VoiceSelector
+          id="add-voice"
+          label="Voice for listening"
+          hint="default for spoken playback"
+          availableVoices={availableVoices}
+          selectedVoiceURI={selectedVoiceURI}
+          disabled={voiceSelectionDisabled}
+          onChange={onChooseVoice}
+        />
       </div>
       <label className="audio-upload-field">
         Verse audio <span className="field-hint">Optional · maximum 25 MB</span>

@@ -23,7 +23,6 @@ const SCRIPTURES_KEY = 'scripture-memory.scriptures.v1'
 const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
 const THEME_KEY = 'versewell.theme.v1'
-const COLLECTION_STARTED_KEY = 'versewell.collection-started.v1'
 
 type TestScripture = {
   id: string
@@ -259,9 +258,17 @@ describe('VerseWell application', () => {
     renderApp()
 
     expect(
-      screen.getByRole('heading', { name: 'A verse worth keeping.' }),
+      screen.getByRole('heading', { name: 'Keep the words close.' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add your first verse' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Focused tools for Scripture memorization.' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Listen' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Practice' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Track Progress' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Organize' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     expect(screen.queryByText('My library')).not.toBeInTheDocument()
     expect(screen.queryByText('Add tags like humility, grace, mercy, goodness, and kindness to a verse.')).not.toBeInTheDocument()
@@ -289,12 +296,14 @@ describe('VerseWell application', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
   })
 
-  it('restores a started collection even when no verses remain', () => {
-    window.localStorage.setItem(COLLECTION_STARTED_KEY, 'true')
+  it('shows the welcome page when no verses remain, even with an old collection marker', () => {
+    window.localStorage.setItem('versewell.collection-started.v1', 'true')
     renderApp()
 
-    expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Start your collection' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Start your collection' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Focused tools for Scripture memorization.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -310,7 +319,7 @@ describe('VerseWell application', () => {
         'Saved verses could not be read. Add a verse to start a fresh library.',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Keep the words close.' })).toBeInTheDocument()
   })
 
   it('reports unreadable saved folders and continues with an empty folder list', () => {
@@ -367,7 +376,7 @@ describe('VerseWell application', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Local storage is unavailable. Your verses will not persist after closing this page.',
     )
-    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Keep the words close.' })).toBeInTheDocument()
   })
 
   it.each([
@@ -510,7 +519,6 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
 
     expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
-    expect(window.localStorage.getItem(COLLECTION_STARTED_KEY)).toBe('true')
     expect(screen.getByRole('heading', { name: '1 Corinthians 13:4' })).toBeInTheDocument()
     expect(
       screen.getByText('Love is patient.', { selector: '.verse-text' }),
@@ -890,9 +898,12 @@ describe('VerseWell application', () => {
     )
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { name: 'A verse worth keeping.' }),
+        screen.getByRole('heading', { name: 'Keep the words close.' }),
       ).toBeInTheDocument(),
     )
+    expect(screen.getByRole('heading', { name: 'Focused tools for Scripture memorization.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     await expect(readVerseAudio('verse-1')).resolves.toBeNull()
   })
 
@@ -1091,6 +1102,7 @@ describe('VerseWell application', () => {
       [
         makeScripture({ id: 'one', folderId: 'empty-at-first' }),
         makeScripture({ id: 'two', folderId: 'empty-at-first' }),
+        makeScripture({ id: 'outside', reference: 'Outside 1:1' }),
       ],
       [{ id: 'empty-at-first', name: 'Study' }, { id: 'empty', name: 'Unused' }],
     )
@@ -1104,7 +1116,8 @@ describe('VerseWell application', () => {
     expect(confirm).toHaveBeenLastCalledWith(
       'Delete the empty folder "Unused"? This cannot be undone.',
     )
-    expect(readStoredScriptures()).toHaveLength(0)
+    expect(readStoredScriptures().map((verse) => verse.id)).toEqual(['outside'])
+    expect(screen.getByRole('heading', { name: 'Outside 1:1' })).toBeInTheDocument()
     expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')).toEqual([])
   })
 
@@ -1170,6 +1183,24 @@ describe('VerseWell application', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Listen' })).toBeInTheDocument(),
     )
+  })
+
+  it('lets users choose the default listening voice while adding a verse', async () => {
+    renderApp()
+    await openManualAddForm(user)
+    await user.selectOptions(screen.getByLabelText(/Voice for listening/), 'voice-us')
+
+    expect(window.localStorage.getItem(VOICE_KEY)).toBe('voice-us')
+    await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
+    await user.type(screen.getByLabelText('Translation'), 'NIV')
+    await user.type(screen.getByLabelText('Verse text'), 'Be joyful in hope.')
+    await user.click(screen.getByRole('button', { name: 'Save verse' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Romans 12:12' })).toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('button', { name: 'Listen' }))
+    expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('voice-us')
   })
 
   it('updates voice options when browser voices change and supports system default', async () => {
