@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  deleteVerseAudio,
+  readVerseAudio,
+  saveVerseAudio,
+} from './audioStorage'
+
+const DATABASE_NAME = 'versewell-audio'
+
+function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(blob)
+  })
+}
+
+describe('local verse audio storage', () => {
+  beforeEach(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(DATABASE_NAME)
+      request.onsuccess = () => resolve()
+      request.onerror = () => reject(request.error)
+      request.onblocked = () => reject(new Error('Audio database reset was blocked.'))
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('stores and reads an audio Blob by verse ID', async () => {
+    const blob = new Blob(['recorded verse'], { type: 'audio/mpeg' })
+
+    await saveVerseAudio('verse-1', blob)
+    const stored = await readVerseAudio('verse-1')
+
+    expect(stored).toBeInstanceOf(Blob)
+    expect(stored?.type).toBe('audio/mpeg')
+    if (!stored) throw new Error('The saved recording was not returned.')
+    expect(await readBlobText(stored)).toBe('recorded verse')
+  })
+
+  it('returns null for a missing recording', async () => {
+    await expect(readVerseAudio('missing')).resolves.toBeNull()
+  })
+
+  it('deletes recordings and treats deleting a missing recording as successful', async () => {
+    await saveVerseAudio('verse-1', new Blob(['audio']))
+    await deleteVerseAudio('verse-1')
+    await deleteVerseAudio('missing')
+
+    await expect(readVerseAudio('verse-1')).resolves.toBeNull()
+  })
+
+  it('surfaces database open errors', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new Error('IndexedDB unavailable')
+    })
+
+    await expect(readVerseAudio('verse-1')).rejects.toThrow('IndexedDB unavailable')
+  })
+
+  it('rejects recordings when FileReader returns a non-binary result', async () => {
+    class NonBinaryFileReader {
+      result: string | null = null
+      error: DOMException | null = null
+      onload: ((event: ProgressEvent<FileReader>) => void) | null = null
+      onerror: ((event: ProgressEvent<FileReader>) => void) | null = null
+
+      readAsArrayBuffer() {
+        this.result = 'not binary'
+        this.onload?.(new ProgressEvent('load') as ProgressEvent<FileReader>)
+      }
+    }
+    vi.stubGlobal('FileReader', NonBinaryFileReader)
+
+    await expect(
+      saveVerseAudio('verse-1', new Blob(['recording'])),
+    ).rejects.toThrow('The audio recording could not be read as binary data.')
+  })
+
+  it('surfaces FileReader failures while preparing audio for storage', async () => {
+    class FailedFileReader {
+      result: string | null = null
+      error: DOMException | null = null
+      onload: ((event: ProgressEvent<FileReader>) => void) | null = null
+      onerror: ((event: ProgressEvent<FileReader>) => void) | null = null
+
+      readAsArrayBuffer() {
+        this.onerror?.(new ProgressEvent('error') as ProgressEvent<FileReader>)
+      }
+    }
+    vi.stubGlobal('FileReader', FailedFileReader)
+
+    await expect(
+      saveVerseAudio('verse-1', new Blob(['recording'])),
+    ).rejects.toThrow('The audio recording could not be read.')
+  })
+
+  it('surfaces asynchronous IndexedDB open failures', async () => {
+    const request = {
+      error: new DOMException('Open failed'),
+      onerror: null as ((event: Event) => void) | null,
+      onupgradeneeded: null as ((event: Event) => void) | null,
+      onsuccess: null as ((event: Event) => void) | null,
+      result: undefined,
+    }
+    vi.spyOn(indexedDB, 'open').mockReturnValue(
+      request as unknown as IDBOpenDBRequest,
+    )
+
+    const result = readVerseAudio('verse-1')
+    request.onerror?.(new Event('error'))
+
+    await expect(result).rejects.toThrow('Open failed')
+  })
+})
