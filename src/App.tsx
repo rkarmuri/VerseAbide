@@ -41,68 +41,6 @@ const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
 const THEME_KEY = 'versewell.theme.v1'
 const MAX_AUDIO_FILE_SIZE = 25 * 1024 * 1024
-const STARTER_SCRIPTURES: Scripture[] = [
-  {
-    id: 'starter-psalm-119-11',
-    reference: 'Psalm 119:11',
-    translation: 'KJV',
-    text: 'Thy word have I hid in mine heart, that I might not sin against thee.',
-    folderId: null,
-    tags: ['memorization', 'temptation'],
-    audioId: null,
-    practiceCount: 0,
-    rememberedCount: 0,
-    lastPracticedAt: null,
-  },
-  {
-    id: 'starter-psalm-119-9',
-    reference: 'Psalm 119:9',
-    translation: 'KJV',
-    text: 'Wherewithal shall a young man cleanse his way? by taking heed thereto according to thy word.',
-    folderId: null,
-    tags: ['memorization'],
-    audioId: null,
-    practiceCount: 0,
-    rememberedCount: 0,
-    lastPracticedAt: null,
-  },
-  {
-    id: 'starter-matthew-4-4',
-    reference: 'Matthew 4:4',
-    translation: 'KJV',
-    text: 'But he answered and said, It is written, Man shall not live by bread alone, but by every word that proceedeth out of the mouth of God.',
-    folderId: null,
-    tags: ['temptation', "God's word"],
-    audioId: null,
-    practiceCount: 0,
-    rememberedCount: 0,
-    lastPracticedAt: null,
-  },
-  {
-    id: 'starter-ephesians-6-17',
-    reference: 'Ephesians 6:17',
-    translation: 'KJV',
-    text: 'And take the helmet of salvation, and the sword of the Spirit, which is the word of God:',
-    folderId: null,
-    tags: ["God's word", 'temptation'],
-    audioId: null,
-    practiceCount: 0,
-    rememberedCount: 0,
-    lastPracticedAt: null,
-  },
-  {
-    id: 'starter-1-corinthians-10-13',
-    reference: '1 Corinthians 10:13',
-    translation: 'KJV',
-    text: 'There hath no temptation taken you but such as is common to man: but God is faithful, who will not suffer you to be tempted above that ye are able; but will with the temptation also make a way to escape, that ye may be able to bear it.',
-    folderId: null,
-    tags: ['temptation'],
-    audioId: null,
-    practiceCount: 0,
-    rememberedCount: 0,
-    lastPracticedAt: null,
-  },
-]
 
 function parseScripture(value: unknown): Scripture | null {
   if (!value || typeof value !== 'object') return null
@@ -154,15 +92,7 @@ function readScriptures(): { scriptures: Scripture[]; error: string | null } {
       error: 'Local storage is unavailable. Your verses will not persist after closing this page.',
     }
   }
-  if (!saved) {
-    return {
-      scriptures: STARTER_SCRIPTURES.map((scripture) => ({
-        ...scripture,
-        tags: [...scripture.tags],
-      })),
-      error: null,
-    }
-  }
+  if (!saved) return { scriptures: [], error: null }
 
   let parsed: unknown
   try {
@@ -467,21 +397,6 @@ function App() {
       )
       return false
     }
-  }
-
-  function addStarterVerses() {
-    const starterVerses = STARTER_SCRIPTURES.map((scripture) => ({
-      ...scripture,
-      tags: [...scripture.tags],
-    }))
-    saveScriptures(starterVerses)
-    setSelectedId(starterVerses[0].id)
-    setQuery('')
-    setActiveFolderId(null)
-    setActiveTag(null)
-    setIsPracticing(false)
-    setIsRevealed(false)
-    setIsOrganizing(false)
   }
 
   function saveFolders(nextFolders: ScriptureFolder[]): boolean {
@@ -1615,19 +1530,10 @@ function App() {
                 <div className="empty-mark" aria-hidden="true">V</div>
                 <p className="eyebrow">START YOUR COLLECTION</p>
                 <h2>A verse worth keeping.</h2>
-                <p>Start with verses about remembering Scripture and resisting temptation, or add your own.</p>
-                <div className="empty-actions">
-                  <button
-                    className="button button-secondary"
-                    type="button"
-                    onClick={addStarterVerses}
-                  >
-                    Add starter verses
-                  </button>
-                  <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
-                    Add your first verse <span aria-hidden="true">→</span>
-                  </button>
-                </div>
+                <p>Add a verse in any translation to begin listening and practicing.</p>
+                <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
+                  Add your first verse <span aria-hidden="true">→</span>
+                </button>
               </div>
             )}
           </section>

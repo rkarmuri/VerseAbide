@@ -241,37 +241,14 @@ describe('VerseWell application', () => {
     document.documentElement.removeAttribute('data-theme')
   })
 
-  it('loads KJV starter verses for a fresh library', () => {
-    window.localStorage.removeItem(SCRIPTURES_KEY)
-    renderApp()
-
-    expect(screen.getByRole('heading', { name: 'Psalm 119:11' })).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'Thy word have I hid in mine heart, that I might not sin against thee.',
-        { selector: '.verse-text' },
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Matthew 4:4/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /1 Corinthians 10:13/ })).toBeInTheDocument()
-    expect(screen.getByText('My library').parentElement).toHaveTextContent('5')
-  })
-
-  it('adds starter verses to an existing empty library', async () => {
-    renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add starter verses' }))
-
-    expect(screen.getByRole('heading', { name: 'Psalm 119:11' })).toBeInTheDocument()
-    expect(readStoredScriptures()).toHaveLength(5)
-    expect(readStoredScriptures().every((scripture) => scripture.translation === 'KJV')).toBe(true)
-  })
-
   it('renders an empty saved collection, copyright, and system appearance by default', async () => {
+    window.localStorage.removeItem(SCRIPTURES_KEY)
     renderApp()
 
     expect(
       screen.getByRole('heading', { name: 'A verse worth keeping.' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add your first verse' })).toBeInTheDocument()
     expect(
       screen.getByText(
         'Add tags like humility, grace, mercy, goodness, and kindness to a verse.',
