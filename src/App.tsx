@@ -469,6 +469,21 @@ function App() {
     }
   }
 
+  function addStarterVerses() {
+    const starterVerses = STARTER_SCRIPTURES.map((scripture) => ({
+      ...scripture,
+      tags: [...scripture.tags],
+    }))
+    saveScriptures(starterVerses)
+    setSelectedId(starterVerses[0].id)
+    setQuery('')
+    setActiveFolderId(null)
+    setActiveTag(null)
+    setIsPracticing(false)
+    setIsRevealed(false)
+    setIsOrganizing(false)
+  }
+
   function saveFolders(nextFolders: ScriptureFolder[]): boolean {
     setFolders(nextFolders)
     try {
@@ -1600,10 +1615,19 @@ function App() {
                 <div className="empty-mark" aria-hidden="true">V</div>
                 <p className="eyebrow">START YOUR COLLECTION</p>
                 <h2>A verse worth keeping.</h2>
-                <p>Add a verse in any translation to begin listening and practicing.</p>
-                <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
-                  Add your first verse <span aria-hidden="true">→</span>
-                </button>
+                <p>Start with verses about remembering Scripture and resisting temptation, or add your own.</p>
+                <div className="empty-actions">
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    onClick={addStarterVerses}
+                  >
+                    Add starter verses
+                  </button>
+                  <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
+                    Add your first verse <span aria-hidden="true">→</span>
+                  </button>
+                </div>
               </div>
             )}
           </section>

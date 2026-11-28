@@ -257,6 +257,15 @@ describe('VerseWell application', () => {
     expect(screen.getByText('My library').parentElement).toHaveTextContent('5')
   })
 
+  it('adds starter verses to an existing empty library', async () => {
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add starter verses' }))
+
+    expect(screen.getByRole('heading', { name: 'Psalm 119:11' })).toBeInTheDocument()
+    expect(readStoredScriptures()).toHaveLength(5)
+    expect(readStoredScriptures().every((scripture) => scripture.translation === 'KJV')).toBe(true)
+  })
+
   it('renders an empty saved collection, copyright, and system appearance by default', async () => {
     renderApp()
 
