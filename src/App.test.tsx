@@ -469,6 +469,8 @@ describe('VerseWell application', () => {
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Add a verse' }))
 
+    const studyPanel = screen.getByRole('region', { name: 'Verse study' })
+    expect(within(studyPanel).getByLabelText('Reference')).toBeInTheDocument()
     expect(screen.getByLabelText(/Tags/)).toHaveAttribute(
       'placeholder',
       'humility, grace, mercy, goodness, and kindness',

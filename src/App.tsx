@@ -1168,15 +1168,6 @@ function App() {
               )}
             </div>
 
-            {isAdding && (
-              <AddScriptureForm
-                folders={folders}
-                defaultFolderId={activeFolderId}
-                onAdd={addScripture}
-                onCancel={() => setIsAdding(false)}
-              />
-            )}
-
             <div className="verse-list-heading">
               <p className="sidebar-section-title">
                 {activeTag ? `#${activeTag}` : activeFolderId ? folderById.get(activeFolderId)?.name : 'VERSES'}
@@ -1217,6 +1208,14 @@ function App() {
           </aside>
 
           <section className="study-panel" aria-label="Verse study">
+            {isAdding && (
+              <AddScriptureForm
+                folders={folders}
+                defaultFolderId={activeFolderId}
+                onAdd={addScripture}
+                onCancel={() => setIsAdding(false)}
+              />
+            )}
             {selectedScripture ? (
               <>
                 <div className="study-topline">
@@ -1510,7 +1509,7 @@ function App() {
                   </div>
                 </div>
               </>
-            ) : scriptures.length > 0 ? (
+            ) : isAdding ? null : scriptures.length > 0 ? (
               <div className="empty-study">
                 <div className="empty-mark" aria-hidden="true">V</div>
                 <p className="eyebrow">NO VERSES HERE YET</p>

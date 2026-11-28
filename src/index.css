@@ -92,3 +92,9 @@ textarea:focus-visible {
     --font-scale: 1.12;
   }
 }
+
+@media (max-width: 760px) {
+  :root {
+    --font-scale: 1.2;
+  }
+}

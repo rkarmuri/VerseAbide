@@ -1580,3 +1580,19 @@
     gap: 8px 14px;
   }
 }
+
+@media (min-width: 1000px) {
+  .add-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+  }
+
+  .add-form > .form-title,
+  .add-form > label:nth-of-type(3),
+  .add-form > label:nth-of-type(6),
+  .add-form > .audio-file-name,
+  .add-form > .form-error,
+  .add-form > .form-actions {
+    grid-column: 1 / -1;
+  }
+}
