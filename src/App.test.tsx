@@ -23,6 +23,7 @@ const SCRIPTURES_KEY = 'scripture-memory.scriptures.v1'
 const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
 const THEME_KEY = 'versewell.theme.v1'
+const COLLECTION_STARTED_KEY = 'versewell.collection-started.v1'
 
 type TestScripture = {
   id: string
@@ -241,7 +242,7 @@ describe('VerseWell application', () => {
     document.documentElement.removeAttribute('data-theme')
   })
 
-  it('renders an empty saved collection, copyright, and system appearance by default', async () => {
+  it('renders the empty welcome without a collection and uses system appearance by default', async () => {
     window.localStorage.removeItem(SCRIPTURES_KEY)
     renderApp()
 
@@ -249,12 +250,10 @@ describe('VerseWell application', () => {
       screen.getByRole('heading', { name: 'A verse worth keeping.' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add your first verse' })).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'Add tags like humility, grace, mercy, goodness, and kindness to a verse.',
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByText('My library').parentElement).toHaveTextContent('0')
+    expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
+    expect(screen.queryByText('My library')).not.toBeInTheDocument()
+    expect(screen.queryByText('Add tags like humility, grace, mercy, goodness, and kindness to a verse.')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Start your collection' })).toBeInTheDocument()
     expect(
       screen.getByText(`© ${new Date().getFullYear()} VerseWell. All rights reserved.`),
     ).toBeInTheDocument()
@@ -278,6 +277,14 @@ describe('VerseWell application', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
   })
 
+  it('restores a started collection even when no verses remain', () => {
+    window.localStorage.setItem(COLLECTION_STARTED_KEY, 'true')
+    renderApp()
+
+    expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Start your collection' })).not.toBeInTheDocument()
+  })
+
   it.each([
     ['malformed JSON', '{'],
     ['a non-array value', '{"verse":"invalid"}'],
@@ -295,6 +302,7 @@ describe('VerseWell application', () => {
   })
 
   it('reports unreadable saved folders and continues with an empty folder list', () => {
+    seedLibrary([makeScripture()])
     window.localStorage.setItem(FOLDERS_KEY, '[{"id":1,"name":"Invalid"}]')
     renderApp()
 
@@ -307,6 +315,7 @@ describe('VerseWell application', () => {
   })
 
   it('reports malformed folder JSON and continues with an empty folder list', () => {
+    seedLibrary([makeScripture()])
     window.localStorage.setItem(FOLDERS_KEY, '{')
     renderApp()
 
@@ -378,7 +387,7 @@ describe('VerseWell application', () => {
 
   it('reports a storage write failure when saving a new verse', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
     await user.type(screen.getByLabelText('Reference'), 'Luke 1:37')
     await user.type(screen.getByLabelText('Translation'), 'ESV')
     await user.type(screen.getByLabelText('Verse text'), 'Nothing is impossible.')
@@ -467,10 +476,11 @@ describe('VerseWell application', () => {
   it('adds a verse with normalized, unique tags and keeps the entry form open', async () => {
     seedLibrary([], [{ id: 'marriage', name: 'Marriage preparation' }])
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
 
-    const studyPanel = screen.getByRole('region', { name: 'Verse study' })
-    expect(within(studyPanel).getByLabelText('Reference')).toBeInTheDocument()
+    const emptyHome = screen.getByRole('region', { name: 'Start your collection' })
+    expect(within(emptyHome).getByLabelText('Reference')).toBeInTheDocument()
     expect(screen.getByLabelText(/Tags/)).toHaveAttribute(
       'placeholder',
       'humility, grace, mercy, goodness, and kindness',
@@ -485,6 +495,8 @@ describe('VerseWell application', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
 
+    expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
+    expect(window.localStorage.getItem(COLLECTION_STARTED_KEY)).toBe('true')
     expect(screen.getByRole('heading', { name: '1 Corinthians 13:4' })).toBeInTheDocument()
     expect(
       screen.getByText('Love is patient.', { selector: '.verse-text' }),
@@ -510,7 +522,7 @@ describe('VerseWell application', () => {
 
   it('stores a local recording and plays it after speaking the verse reference', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
     await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
     await user.type(screen.getByLabelText('Translation'), 'NIV')
     await user.type(screen.getByLabelText('Verse text'), 'Be joyful in hope.')
@@ -564,7 +576,7 @@ describe('VerseWell application', () => {
 
   it('rejects non-audio and oversized files without attaching them', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
     const audioInput = screen.getByLabelText(/Verse audio/)
 
     fireEvent.change(audioInput, {
@@ -588,7 +600,7 @@ describe('VerseWell application', () => {
 
   it('lets users remove an attached file or cancel adding the verse', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
     await user.upload(
       screen.getByLabelText(/Verse audio/),
       new File(['recording'], 'verse.mp3', { type: 'audio/mpeg' }),
@@ -603,7 +615,7 @@ describe('VerseWell application', () => {
 
   it('keeps the add form open and reports an IndexedDB save failure', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
     await user.type(screen.getByLabelText('Reference'), 'Luke 1:37')
     await user.type(screen.getByLabelText('Translation'), 'ESV')
     await user.type(screen.getByLabelText('Verse text'), 'Nothing is impossible.')
@@ -796,7 +808,7 @@ describe('VerseWell application', () => {
 
   it('shows add-form validation errors when submitted without required verse fields', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
     fireEvent.submit(document.querySelector('.add-form') as HTMLFormElement)
 
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -806,6 +818,7 @@ describe('VerseWell application', () => {
   })
 
   it('creates folders, rejects duplicate names without changing case, and cancels creation', async () => {
+    seedLibrary([makeScripture()])
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Create folder' }))
     await user.type(screen.getByLabelText('Folder name'), '  Marriage preparation  ')
@@ -826,6 +839,7 @@ describe('VerseWell application', () => {
   })
 
   it('ignores a blank folder submission and clears the error when opening folder creation', async () => {
+    seedLibrary([makeScripture()])
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Create folder' }))
     fireEvent.submit(document.querySelector('.folder-form') as HTMLFormElement)
@@ -1227,7 +1241,7 @@ describe('VerseWell application', () => {
     expect(
       screen.getByText('Saved verses could not be read. Add a verse to start a fresh library.'),
     ).toBeInTheDocument()
-    expect(screen.getByText('My library').parentElement).toHaveTextContent('0')
+    expect(screen.queryByText('My library')).not.toBeInTheDocument()
   })
 
   it('reports corrupt folder data when scripture data is valid', () => {
@@ -1261,7 +1275,7 @@ describe('VerseWell application', () => {
       if (key === SCRIPTURES_KEY) throw new Error('quota exceeded')
       return originalSetItem.call(window.localStorage, key, value)
     })
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
     await user.type(screen.getByLabelText('Reference'), 'Hebrews 11:1')
     await user.type(screen.getByLabelText('Translation'), 'ESV')
     await user.type(screen.getByLabelText('Verse text'), 'Faith is the assurance.')

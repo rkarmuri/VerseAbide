@@ -40,6 +40,7 @@ const SCRIPTURES_KEY = 'scripture-memory.scriptures.v1'
 const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
 const THEME_KEY = 'versewell.theme.v1'
+const COLLECTION_STARTED_KEY = 'versewell.collection-started.v1'
 const MAX_AUDIO_FILE_SIZE = 25 * 1024 * 1024
 
 function parseScripture(value: unknown): Scripture | null {
@@ -185,6 +186,14 @@ function readThemePreference(): { mode: ThemeMode; error: string | null } {
   }
 }
 
+function readCollectionStarted(): boolean {
+  try {
+    return window.localStorage.getItem(COLLECTION_STARTED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 function isEnglishVoice(voice: SpeechSynthesisVoice): boolean {
   return /^en(?:-|$)/i.test(voice.lang)
 }
@@ -237,6 +246,9 @@ function App() {
   })
   const [scriptures, setScriptures] = useState(initialData.scriptures)
   const [folders, setFolders] = useState(initialData.folders)
+  const [hasStartedCollection, setHasStartedCollection] = useState(
+    initialData.scriptures.length > 0 || readCollectionStarted(),
+  )
   const [storageMessage, setStorageMessage] = useState(initialData.error)
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(
@@ -330,6 +342,7 @@ function App() {
     (total, scripture) => total + scripture.practiceCount,
     0,
   )
+  const hasCollection = hasStartedCollection || scriptures.length > 0
   const allTags = [
     ...new Map(
       scriptures
@@ -740,7 +753,17 @@ function App() {
       rememberedCount: 0,
       lastPracticedAt: null,
     }
-    saveScriptures([scripture, ...scriptures])
+    const saved = saveScriptures([scripture, ...scriptures])
+    setHasStartedCollection(true)
+    if (saved) {
+      try {
+        window.localStorage.setItem(COLLECTION_STARTED_KEY, 'true')
+      } catch {
+        setStorageMessage(
+          'Your verse was saved, but this browser could not remember that your collection has started.',
+        )
+      }
+    }
     setSelectedId(scripture.id)
     setActiveFolderId(folderId)
     setActiveTag(null)
@@ -965,7 +988,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${hasCollection ? '' : ' is-empty-home'}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseWell home">
           <span className="brand-mark" aria-hidden="true">V</span>
@@ -1020,16 +1043,49 @@ function App() {
               remember them.
             </p>
           </div>
-          <div className="practice-summary" aria-label={`${totalPractices} practice sessions`}>
-            <span className="summary-number">{totalPractices}</span>
-            <span className="summary-label">practice sessions</span>
-          </div>
+          {scriptures.length > 0 && (
+            <div className="practice-summary" aria-label={`${totalPractices} practice sessions`}>
+              <span className="summary-number">{totalPractices}</span>
+              <span className="summary-label">practice sessions</span>
+            </div>
+          )}
         </section>
 
         {storageMessage && (
           <p className="notice" role="status">{storageMessage}</p>
         )}
 
+        {!hasCollection ? (
+          <section className="empty-home" aria-label="Start your collection">
+            <div className="empty-home-card">
+              {isAdding ? (
+                <AddScriptureForm
+                  folders={folders}
+                  defaultFolderId={activeFolderId}
+                  onAdd={addScripture}
+                  onCancel={() => setIsAdding(false)}
+                />
+              ) : (
+                <>
+                  <div className="empty-mark" aria-hidden="true">V</div>
+                  <p className="eyebrow">START YOUR COLLECTION</p>
+                  <h2>A verse worth keeping.</h2>
+                  <p className="empty-home-copy">
+                    Add a verse in any translation to begin listening and
+                    practicing.
+                  </p>
+                  <button
+                    className="button button-primary"
+                    type="button"
+                    onClick={() => setIsAdding(true)}
+                  >
+                    Add your first verse <span aria-hidden="true">→</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        ) : (
         <div className="workspace">
           <aside className="library-panel" aria-label="Your scripture library">
             <div className="panel-heading">
@@ -1537,6 +1593,7 @@ function App() {
             )}
           </section>
         </div>
+        )}
       </main>
       <footer className="page-footer">
         <span>Made for slow mornings and steady hearts.</span>
