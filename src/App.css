@@ -20,7 +20,7 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
   color: var(--ink);
   font-family: var(--serif);
   font-size: calc((21px) * var(--font-scale, 1));
@@ -29,7 +29,27 @@
   text-decoration: none;
 }
 
-.brand-mark,
+.brand-logo-frame {
+  display: block;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 11px;
+}
+
+.brand-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.brand-name {
+  line-height: 1;
+  transform: translateY(3px);
+}
+
 .empty-mark {
   display: grid;
   place-items: center;
@@ -2066,7 +2086,6 @@
 
 :root[data-theme='dark'] .button-primary,
 :root[data-theme='dark'] .theme-control button[aria-pressed='true'],
-:root[data-theme='dark'] .brand-mark,
 :root[data-theme='dark'] .empty-mark {
   background: #4e6948;
   color: #fff;

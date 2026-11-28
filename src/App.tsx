@@ -16,6 +16,7 @@ import {
   type ApiBibleVerse,
   type ApiBibleVerseText,
 } from './apiBible'
+import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
 
 function bibleChapterLabel(chapter: ApiBibleChapter) {
@@ -1051,8 +1052,10 @@ function App() {
     <div className={`app-shell${hasCollection ? '' : ' is-empty-home'}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseWell home">
-          <span className="brand-mark" aria-hidden="true">V</span>
-          <span>VerseWell</span>
+          <span className="brand-logo-frame">
+            <img className="brand-logo" src={versewellIcon} alt="VerseWell logo" />
+          </span>
+          <span className="brand-name">VerseWell</span>
         </a>
         <div className="topbar-actions">
           <div className="topbar-note">

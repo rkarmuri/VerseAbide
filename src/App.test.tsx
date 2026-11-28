@@ -260,6 +260,7 @@ describe('VerseWell application', () => {
     expect(
       screen.getByRole('heading', { name: 'Keep the words close.' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'VerseWell logo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add your first verse' })).toBeInTheDocument()
     expect(
       screen.getByRole('heading', { name: 'Focused tools for Scripture memorization.' }),
