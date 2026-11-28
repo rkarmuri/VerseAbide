@@ -209,7 +209,13 @@ function renderApp() {
 }
 
 async function openManualAddForm(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+  const addButton =
+    screen.queryByRole('button', { name: 'Add your first verse' }) ??
+    screen.getByRole('button', { name: 'Add a verse' })
+  await user.click(addButton)
+  expect(
+    await screen.findByRole('dialog', { name: 'Add a verse' }),
+  ).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /Enter manually/ }))
 }
 
@@ -271,6 +277,7 @@ describe('VerseWell application', () => {
     expect(screen.getByRole('heading', { name: 'Track Progress' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Organize' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Verse playlist player' })).not.toBeInTheDocument()
     expect(screen.queryByText('My library')).not.toBeInTheDocument()
     expect(screen.queryByText('Add tags like humility, grace, mercy, goodness, and kindness to a verse.')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Start your collection' })).toBeInTheDocument()
@@ -305,6 +312,17 @@ describe('VerseWell application', () => {
     expect(screen.getByRole('heading', { name: 'Focused tools for Scripture memorization.' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
+  })
+
+  it('opens the add-verse modal from the library and closes it on Escape', async () => {
+    seedLibrary([makeScripture()])
+    renderApp()
+
+    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a verse' })
+    fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }))
+
+    expect(screen.queryByRole('dialog', { name: 'Add a verse' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -485,6 +503,44 @@ describe('VerseWell application', () => {
     ).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('shows a persistent player for saved verses and opens folders as selectable playlists', async () => {
+    seedLibrary(
+      [
+        makeScripture({
+          id: 'first',
+          reference: 'First 1:1',
+          text: 'First verse in the collection.',
+          folderId: 'prayer',
+        }),
+        makeScripture({
+          id: 'second',
+          reference: 'Second 2:2',
+          text: 'Second verse in the collection.',
+          folderId: 'prayer',
+        }),
+      ],
+      [{ id: 'prayer', name: 'Prayer' }],
+    )
+    renderApp()
+
+    const player = screen.getByRole('region', { name: 'Verse playlist player' })
+    expect(within(player).getByText('First 1:1', { selector: '.playlist-title' })).toBeInTheDocument()
+    expect(within(player).getByRole('button', { name: 'Play verses' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Prayer 2' }))
+    expect(screen.getByRole('heading', { name: 'Prayer' })).toBeInTheDocument()
+    expect(screen.getByText('Ready to play Prayer')).toBeInTheDocument()
+    expect(within(player).getByRole('button', { name: 'Play folder' })).toBeInTheDocument()
+
+    const album = within(screen.getByRole('region', { name: 'Verse study' }))
+    const secondTrack = album.getByRole('button', { name: /Second 2:2/ })
+    await user.click(secondTrack)
+    expect(within(player).getByText('Second 2:2', { selector: '.playlist-title' })).toBeInTheDocument()
+    expect(within(player).getByText('Ready to play Prayer')).toBeInTheDocument()
+    expect(within(player).getByRole('button', { name: 'Play folder' })).toBeInTheDocument()
+    expect(secondTrack).toHaveClass('is-selected')
+  })
+
   it('supports empty search results and restores the collection with Show all verses', async () => {
     seedLibrary([makeScripture()])
     renderApp()
@@ -497,14 +553,14 @@ describe('VerseWell application', () => {
     expect(screen.getByRole('heading', { name: 'Psalm 23:1' })).toBeInTheDocument()
   })
 
-  it('adds a verse with normalized, unique tags and keeps the entry form open', async () => {
+  it('adds a verse with normalized tags and closes the modal after saving', async () => {
     seedLibrary([], [{ id: 'marriage', name: 'Marriage preparation' }])
     renderApp()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     await openManualAddForm(user)
 
-    const emptyHome = screen.getByRole('region', { name: 'Start your collection' })
-    expect(within(emptyHome).getByLabelText('Reference')).toBeInTheDocument()
+    const addDialog = screen.getByRole('dialog', { name: 'Add a verse' })
+    expect(within(addDialog).getByLabelText('Reference')).toBeInTheDocument()
     expect(screen.getByLabelText(/Tags/)).toHaveAttribute(
       'placeholder',
       'humility, grace, mercy, goodness, and kindness',
@@ -520,14 +576,18 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
 
     expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '1 Corinthians 13:4' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Marriage preparation' })).toBeInTheDocument()
     expect(
-      screen.getByText('Love is patient.', { selector: '.verse-text' }),
+      screen.getByText('Love is patient.', { selector: '.album-track-preview' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Marriage preparation', { selector: '.verse-folder-badge' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: '#humility' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: '#marriage preparation' })).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Save verse' })).toBeInTheDocument()
+    expect(
+      screen.getByText('1 Corinthians 13:4', { selector: '.bottom-player-track .playlist-title' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: '#humility' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: '#marriage preparation' })).toHaveLength(1)
+    expect(screen.queryByRole('dialog', { name: 'Add a verse' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    expect(await screen.findByRole('dialog', { name: 'Add a verse' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Enter manually/ }))
     expect(screen.getByLabelText('Reference')).toHaveValue('')
 
@@ -621,6 +681,11 @@ describe('VerseWell application', () => {
         'In the beginning God created the heavens and the earth.',
       ),
     ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+    expect(lastUtterance(speech.synthesis).text).toBe(
+      'Genesis 1:1. In the beginning God created the heavens and the earth.',
+    )
+    act(() => lastUtterance(speech.synthesis).onend?.())
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
 
     expect(screen.getByRole('heading', { name: 'Genesis 1:1' })).toBeInTheDocument()
@@ -774,7 +839,48 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Remove audio' }))
     expect(screen.queryByText('verse.mp3')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('button', { name: 'Save verse' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Add a verse' })).not.toBeInTheDocument()
+  })
+
+  it('previews the verse with the selected speech voice before saving', async () => {
+    renderApp()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
+    await user.type(screen.getByLabelText('Verse text'), 'Be joyful in hope.')
+    await user.selectOptions(
+      screen.getByLabelText(/Voice for listening/),
+      'voice-us',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+
+    expect(lastUtterance(speech.synthesis).text).toBe(
+      'Romans 12:12. Be joyful in hope.',
+    )
+    expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('voice-us')
+    expect(
+      screen.getByRole('button', { name: 'Stop voice preview' }),
+    ).toBeInTheDocument()
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(screen.getByRole('button', { name: 'Listen with voice' })).toBeInTheDocument()
+  })
+
+  it('previews an uploaded recording and releases its temporary URL when stopped', async () => {
+    const audio = setupAudioPlayback()
+    renderApp()
+    await openManualAddForm(user)
+    await user.upload(
+      screen.getByLabelText(/Verse audio/),
+      new File(['recording'], 'verse.mp3', { type: 'audio/mpeg' }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Listen to recording' }))
+    await waitFor(() => expect(audio.instances[0].play).toHaveBeenCalledOnce())
+    expect(audio.instances[0].src).toBe('blob:versewell-1')
+
+    await user.click(screen.getByRole('button', { name: 'Stop recording preview' }))
+    expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+    expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
   })
 
   it('keeps the add form open and reports an IndexedDB save failure', async () => {

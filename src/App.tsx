@@ -348,6 +348,7 @@ function App() {
   })
   const playerRef = useRef(player)
   const scripturesRef = useRef(scriptures)
+  const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const speechRequestRef = useRef(0)
   const uploadedAudioRef = useRef<HTMLAudioElement | null>(null)
   const uploadedAudioUrlRef = useRef<string | null>(null)
@@ -407,6 +408,11 @@ function App() {
   const playingScripture = scriptures.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],
   )
+  const playerScripture =
+    playingScripture ??
+    scriptures.find((scripture) => scripture.id === selectedId) ??
+    filteredScriptures[0] ??
+    scriptures[0]
   const totalPractices = scriptures.reduce(
     (total, scripture) => total + scripture.practiceCount,
     0,
@@ -441,6 +447,17 @@ function App() {
       window.speechSynthesis.removeEventListener('voiceschanged', updateVoices)
     }
   }, [])
+
+  useEffect(() => {
+    if (!isAdding) return
+    const dialog = addDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal()
+    } else {
+      dialog.setAttribute('open', '')
+    }
+  }, [isAdding])
 
   useEffect(() => {
     const systemPreference = window.matchMedia('(prefers-color-scheme: dark)')
@@ -1013,6 +1030,18 @@ function App() {
     speakScripture(selectedScripture)
   }
 
+  function closeAddDialog() {
+    const dialog = addDialogRef.current
+    if (dialog?.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close()
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+    setIsAdding(false)
+  }
+
   function chooseVoice(voiceURI: string) {
     stopPlaylist()
     setSelectedVoiceURI(voiceURI)
@@ -1049,7 +1078,7 @@ function App() {
   }
 
   return (
-    <div className={`app-shell${hasCollection ? '' : ' is-empty-home'}`}>
+    <div className={`app-shell${hasCollection ? ' has-player-dock' : ' is-empty-home'}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseWell home">
           <span className="brand-logo-frame">
@@ -1131,20 +1160,6 @@ function App() {
               <p className="empty-home-hint">
                 Start your collection and begin memorizing.
               </p>
-              {isAdding && (
-                <div className="empty-home-card">
-                <AddScriptureForm
-                  folders={folders}
-                  defaultFolderId={activeFolderId}
-                  availableVoices={availableVoices}
-                  selectedVoiceURI={selectedVoiceURI}
-                  voiceSelectionDisabled={!('speechSynthesis' in window)}
-                  onChooseVoice={chooseVoice}
-                  onAdd={addScripture}
-                  onCancel={() => setIsAdding(false)}
-                />
-                </div>
-              )}
             </div>
 
             <div className="home-section-divider" />
@@ -1238,18 +1253,12 @@ function App() {
               <button
                 className="add-button"
                 type="button"
-                onClick={() => setIsAdding((current) => !current)}
-                aria-label={isAdding ? 'Close add verse form' : 'Add a verse'}
+                onClick={() => setIsAdding(true)}
+                aria-label="Add a verse"
               >
-                {isAdding ? (
-                  <svg aria-hidden="true" viewBox="0 0 20 20">
-                    <path d="m5 5 10 10M15 5 5 15" />
-                  </svg>
-                ) : (
-                  <svg aria-hidden="true" viewBox="0 0 20 20">
-                    <path d="M10 4v12M4 10h12" />
-                  </svg>
-                )}
+                <svg aria-hidden="true" viewBox="0 0 20 20">
+                  <path d="M10 4v12M4 10h12" />
+                </svg>
               </button>
             </div>
 
@@ -1293,6 +1302,10 @@ function App() {
                         stopPlaylist(true)
                         setActiveFolderId(folder.id)
                         setActiveTag(null)
+                        const firstVerse = scriptures.find(
+                          (scripture) => scripture.folderId === folder.id,
+                        )
+                        if (firstVerse) setSelectedId(firstVerse.id)
                       }}
                     >
                       <span><span className="folder-icon" aria-hidden="true">▤</span> {folder.name}</span>
@@ -1406,19 +1419,56 @@ function App() {
           </aside>
 
           <section className="study-panel" aria-label="Verse study">
-            {isAdding && (
-              <AddScriptureForm
-                folders={folders}
-                defaultFolderId={activeFolderId}
-                availableVoices={availableVoices}
-                selectedVoiceURI={selectedVoiceURI}
-                voiceSelectionDisabled={!('speechSynthesis' in window)}
-                onChooseVoice={chooseVoice}
-                onAdd={addScripture}
-                onCancel={() => setIsAdding(false)}
-              />
-            )}
-            {selectedScripture ? (
+            {activeFolderId ? (
+              <section className="folder-album" aria-labelledby="folder-album-title">
+                <div className="folder-album-heading">
+                  <div className="folder-album-art" aria-hidden="true">▤</div>
+                  <div className="folder-album-details">
+                    <p className="eyebrow">VERSE COLLECTION</p>
+                    <h2 id="folder-album-title">
+                      {folderById.get(activeFolderId)?.name ?? 'Folder'}
+                    </h2>
+                    <p>
+                      {filteredScriptures.length} {filteredScriptures.length === 1 ? 'verse' : 'verses'}
+                      {query.trim() ? ' matching your search' : ' · ready for a listening session'}
+                    </p>
+                    {filteredScriptures.length > 0 && (
+                      <button
+                        className="button button-primary album-play-button"
+                        type="button"
+                        onClick={togglePlaylistPlayback}
+                      >
+                        <span aria-hidden="true">▶</span> Play collection
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="album-track-list" aria-label="Verses in this collection">
+                  {filteredScriptures.map((scripture, index) => (
+                    <button
+                      className={`album-track${playerScripture?.id === scripture.id ? ' is-selected' : ''}`}
+                      key={scripture.id}
+                      type="button"
+                      onClick={() => selectScripture(scripture)}
+                    >
+                      <span className="album-track-number" aria-hidden="true">
+                        {playerScripture?.id === scripture.id && player.isPlaying && !player.isPaused
+                          ? '♫'
+                          : String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span className="album-track-copy">
+                        <span className="album-track-reference">{scripture.reference}</span>
+                        <span className="album-track-preview">{scripture.text}</span>
+                      </span>
+                      <span className="album-track-translation">{scripture.translation}</span>
+                    </button>
+                  ))}
+                  {filteredScriptures.length === 0 && (
+                    <p className="empty-list">No verses match this view.</p>
+                  )}
+                </div>
+              </section>
+            ) : selectedScripture ? (
               <>
                 <div className="study-topline">
                   <span className="section-label">YOUR VERSE</span>
@@ -1548,141 +1598,6 @@ function App() {
                     </button>
                   )}
                 </div>
-                <div className="audio-settings">
-                  <VoiceSelector
-                    id="audio-voice"
-                    label="Voice"
-                    hint="next listen"
-                    availableVoices={availableVoices}
-                    selectedVoiceURI={selectedVoiceURI}
-                    disabled={!('speechSynthesis' in window)}
-                    onChange={chooseVoice}
-                  />
-                  <div className="audio-speed-control">
-                    <label htmlFor="audio-speed">
-                      Playback speed <span className="field-hint">next listen</span>
-                    </label>
-                    <input
-                      id="audio-speed"
-                      type="range"
-                      min="0.5"
-                      max="2"
-                      step="0.25"
-                      value={audioRate}
-                      onChange={(event) => setAudioRate(Number(event.target.value))}
-                      aria-valuetext={formatRate(audioRate)}
-                    />
-                    <output htmlFor="audio-speed">{formatRate(audioRate)}</output>
-                  </div>
-                </div>
-                <section className="playlist-player" aria-label="Verse playlist player">
-                  <div className="playlist-heading">
-                    <div>
-                      <p className="playlist-title">Verse player</p>
-                      <p className="playlist-source">
-                        {player.isPlaying
-                          ? `Playing ${player.source}`
-                          : activeFolderId
-                            ? `Ready to play ${folderById.get(activeFolderId)?.name ?? 'folder'}`
-                            : activeTag
-                              ? `Ready to play #${activeTag}`
-                              : 'Ready to play this collection'}
-                      </p>
-                    </div>
-                    <p className="playlist-status" role="status" aria-live="polite">
-                      {player.isPlaying
-                        ? player.isPaused
-                          ? 'Paused'
-                          : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
-                        : 'Ready'}
-                    </p>
-                  </div>
-                  <p className="playlist-current">
-                    {player.isPlaying
-                      ? playingScripture?.reference
-                      : selectedScripture.reference}
-                  </p>
-                  <div className="playlist-controls">
-                    <button
-                      className="player-control"
-                      type="button"
-                      aria-label="Previous verse"
-                      disabled={
-                        player.scriptureIds.length === 0 ||
-                        (player.index === 0 && !player.isLoop)
-                      }
-                      onClick={() => advancePlaylist(-1)}
-                    >
-                      |◀
-                    </button>
-                    <button
-                      className="button button-primary player-play"
-                      type="button"
-                      aria-label={
-                        player.isPlaying
-                          ? player.isPaused
-                            ? 'Resume playlist'
-                            : 'Pause playlist'
-                          : activeFolderId
-                            ? 'Play folder'
-                            : 'Play verses'
-                      }
-                      onClick={togglePlaylistPlayback}
-                    >
-                      <span aria-hidden="true">
-                        {player.isPlaying && !player.isPaused ? 'Ⅱ' : '▶'}
-                      </span>
-                      {player.isPlaying
-                        ? player.isPaused
-                          ? 'Resume'
-                          : 'Pause'
-                        : activeFolderId
-                          ? 'Play folder'
-                          : 'Play verses'}
-                    </button>
-                    <button
-                      className="player-control"
-                      type="button"
-                      aria-label="Next verse"
-                      disabled={
-                        player.scriptureIds.length === 0 ||
-                        (player.index === player.scriptureIds.length - 1 &&
-                          !player.isLoop)
-                      }
-                      onClick={() => advancePlaylist(1)}
-                    >
-                      ▶|
-                    </button>
-                    <button
-                      className={`player-mode${player.isShuffle ? ' is-active' : ''}`}
-                      type="button"
-                      aria-label="Shuffle verses"
-                      aria-pressed={player.isShuffle}
-                      onClick={toggleShuffle}
-                    >
-                      <span aria-hidden="true">⤨</span> Shuffle
-                    </button>
-                    <button
-                      className={`player-mode${player.isLoop ? ' is-active' : ''}`}
-                      type="button"
-                      aria-label="Repeat playlist"
-                      aria-pressed={player.isLoop}
-                      onClick={() =>
-                        updatePlayer((current) => ({
-                          ...current,
-                          isLoop: !current.isLoop,
-                        }))
-                      }
-                    >
-                      <span aria-hidden="true">↻</span> Loop
-                    </button>
-                  </div>
-                  <p className="playlist-help">
-                    Verse references are read aloud with the text.
-                  </p>
-                </section>
-                {audioMessage && <p className="inline-message" role="status">{audioMessage}</p>}
-
                 <div className="reflection-row">
                   <div className="reflection-icon" aria-hidden="true">✦</div>
                   <div>
@@ -1696,7 +1611,7 @@ function App() {
                   </div>
                 </div>
               </>
-            ) : isAdding ? null : scriptures.length > 0 ? (
+            ) : scriptures.length > 0 ? (
               <div className="empty-study">
                 <div className="empty-mark" aria-hidden="true">V</div>
                 <p className="eyebrow">NO VERSES HERE YET</p>
@@ -1726,6 +1641,171 @@ function App() {
         </div>
         )}
       </main>
+      {hasCollection && playerScripture && (
+        <section className="bottom-player" aria-label="Verse playlist player">
+          <div className="bottom-player-track">
+            <p className="playlist-title">{playerScripture.reference}</p>
+            <p className="bottom-player-preview">{playerScripture.text}</p>
+            <p className="playlist-source">
+              {player.isPlaying
+                ? `Playing ${player.source}`
+                : activeFolderId
+                  ? `Ready to play ${folderById.get(activeFolderId)?.name ?? 'folder'}`
+                  : activeTag
+                    ? `Ready to play #${activeTag}`
+                    : 'Ready to play this collection'}
+            </p>
+          </div>
+          <div className="bottom-player-controls">
+            <div className="playlist-controls">
+              <button
+                className="player-control"
+                type="button"
+                aria-label="Previous verse"
+                disabled={
+                  player.scriptureIds.length === 0 ||
+                  (player.index === 0 && !player.isLoop)
+                }
+                onClick={() => advancePlaylist(-1)}
+              >
+                |◀
+              </button>
+              <button
+                className="button button-primary player-play"
+                type="button"
+                disabled={filteredScriptures.length === 0}
+                aria-label={
+                  player.isPlaying
+                    ? player.isPaused
+                      ? 'Resume playlist'
+                      : 'Pause playlist'
+                    : activeFolderId
+                      ? 'Play folder'
+                      : 'Play verses'
+                }
+                onClick={togglePlaylistPlayback}
+              >
+                <span aria-hidden="true">
+                  {player.isPlaying && !player.isPaused ? 'Ⅱ' : '▶'}
+                </span>
+                {player.isPlaying
+                  ? player.isPaused
+                    ? 'Resume'
+                    : 'Pause'
+                  : activeFolderId
+                    ? 'Play folder'
+                    : 'Play verses'}
+              </button>
+              <button
+                className="player-control"
+                type="button"
+                aria-label="Next verse"
+                disabled={
+                  player.scriptureIds.length === 0 ||
+                  (player.index === player.scriptureIds.length - 1 &&
+                    !player.isLoop)
+                }
+                onClick={() => advancePlaylist(1)}
+              >
+                ▶|
+              </button>
+              <button
+                className={`player-mode${player.isShuffle ? ' is-active' : ''}`}
+                type="button"
+                aria-label="Shuffle verses"
+                aria-pressed={player.isShuffle}
+                onClick={toggleShuffle}
+              >
+                <span aria-hidden="true">⤨</span> Shuffle
+              </button>
+              <button
+                className={`player-mode${player.isLoop ? ' is-active' : ''}`}
+                type="button"
+                aria-label="Repeat playlist"
+                aria-pressed={player.isLoop}
+                onClick={() =>
+                  updatePlayer((current) => ({
+                    ...current,
+                    isLoop: !current.isLoop,
+                  }))
+                }
+              >
+                <span aria-hidden="true">↻</span> Loop
+              </button>
+            </div>
+            <p className="playlist-status" role="status" aria-live="polite">
+              {player.isPlaying
+                ? player.isPaused
+                  ? 'Paused'
+                  : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
+                : 'Ready'}
+            </p>
+          </div>
+          <div className="bottom-player-audio">
+            <VoiceSelector
+              id="audio-voice"
+              label="Voice"
+              hint="next listen"
+              availableVoices={availableVoices}
+              selectedVoiceURI={selectedVoiceURI}
+              disabled={!('speechSynthesis' in window)}
+              onChange={chooseVoice}
+            />
+            <div className="audio-speed-control">
+              <label htmlFor="audio-speed">
+                Playback speed <span className="field-hint">next listen</span>
+              </label>
+              <input
+                id="audio-speed"
+                type="range"
+                min="0.5"
+                max="2"
+                step="0.25"
+                value={audioRate}
+                onChange={(event) => setAudioRate(Number(event.target.value))}
+                aria-valuetext={formatRate(audioRate)}
+              />
+              <output htmlFor="audio-speed">{formatRate(audioRate)}</output>
+            </div>
+          </div>
+          {audioMessage && <p className="bottom-player-message" role="status">{audioMessage}</p>}
+        </section>
+      )}
+      {isAdding && (
+        <dialog
+          ref={addDialogRef}
+          className="add-dialog"
+          aria-labelledby="add-verse-dialog-title"
+          onCancel={(event) => {
+            event.preventDefault()
+            closeAddDialog()
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeAddDialog()
+          }}
+        >
+          <button
+            className="add-dialog-close"
+            type="button"
+            aria-label="Close add verse dialog"
+            onClick={closeAddDialog}
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20">
+              <path d="m5 5 10 10M15 5 5 15" />
+            </svg>
+          </button>
+          <AddScriptureForm
+            folders={folders}
+            defaultFolderId={activeFolderId}
+            availableVoices={availableVoices}
+            selectedVoiceURI={selectedVoiceURI}
+            voiceSelectionDisabled={!('speechSynthesis' in window)}
+            onChooseVoice={chooseVoice}
+            onAdd={addScripture}
+            onCancel={closeAddDialog}
+          />
+        </dialog>
+      )}
       <footer className="page-footer">
         <span>Made for slow mornings and steady hearts.</span>
         <span>YOUR WORDS. YOUR PACE.</span>
@@ -1790,7 +1870,119 @@ function AddScriptureForm({
   const [isLoadingVerses, setIsLoadingVerses] = useState(false)
   const [isLoadingVerseText, setIsLoadingVerseText] = useState(false)
   const audioInputRef = useRef<HTMLInputElement | null>(null)
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null)
+  const previewAudioUrlRef = useRef<string | null>(null)
+  const previewRequestRef = useRef(0)
+  const [isVoicePreviewing, setIsVoicePreviewing] = useState(false)
+  const [isRecordingPreviewing, setIsRecordingPreviewing] = useState(false)
   const selectedBible = availableBibles.find(({ bible }) => bible.id === translation)
+  const previewReference =
+    entryMode === 'manual' ? reference.trim() : selectedVerse?.reference ?? ''
+  const previewText =
+    entryMode === 'manual' ? text.trim() : selectedVerse?.content ?? ''
+  const previewSpeech =
+    previewReference && previewText ? `${previewReference}. ${previewText}` : ''
+
+  function stopPreview() {
+    previewRequestRef.current += 1
+    window.speechSynthesis?.cancel()
+    const audio = previewAudioRef.current
+    if (audio) {
+      audio.onended = null
+      audio.onerror = null
+      audio.pause()
+      previewAudioRef.current = null
+    }
+    if (previewAudioUrlRef.current) {
+      URL.revokeObjectURL(previewAudioUrlRef.current)
+      previewAudioUrlRef.current = null
+    }
+    setIsVoicePreviewing(false)
+    setIsRecordingPreviewing(false)
+  }
+
+  useEffect(
+    () => () => {
+      previewRequestRef.current += 1
+      window.speechSynthesis?.cancel()
+      const audio = previewAudioRef.current
+      if (audio) {
+        audio.onended = null
+        audio.onerror = null
+        audio.pause()
+      }
+      if (previewAudioUrlRef.current) {
+        URL.revokeObjectURL(previewAudioUrlRef.current)
+      }
+    },
+    [],
+  )
+
+  function toggleVoicePreview() {
+    if (isVoicePreviewing) {
+      stopPreview()
+      return
+    }
+    if (!previewSpeech) return
+    if (!('speechSynthesis' in window)) {
+      setError('Spoken preview is not supported in this browser.')
+      return
+    }
+
+    stopPreview()
+    const requestId = previewRequestRef.current
+    const utterance = new SpeechSynthesisUtterance(previewSpeech)
+    utterance.voice =
+      availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
+    utterance.onend = () => {
+      if (requestId !== previewRequestRef.current) return
+      setIsVoicePreviewing(false)
+    }
+    utterance.onerror = (event) => {
+      if (requestId !== previewRequestRef.current) return
+      setIsVoicePreviewing(false)
+      if (event.error !== 'canceled' && event.error !== 'interrupted') {
+        setError('The spoken preview could not be played. Try again.')
+      }
+    }
+    window.speechSynthesis.speak(utterance)
+    setError('')
+    setIsVoicePreviewing(true)
+  }
+
+  async function toggleRecordingPreview() {
+    if (isRecordingPreviewing) {
+      stopPreview()
+      return
+    }
+    if (!audioFile) return
+
+    stopPreview()
+    const requestId = previewRequestRef.current
+    try {
+      const audioUrl = URL.createObjectURL(audioFile)
+      previewAudioUrlRef.current = audioUrl
+      const audio = new Audio(audioUrl)
+      previewAudioRef.current = audio
+      audio.onended = () => {
+        if (requestId !== previewRequestRef.current) return
+        stopPreview()
+      }
+      audio.onerror = () => {
+        if (requestId !== previewRequestRef.current) return
+        stopPreview()
+        setError('The uploaded recording could not be previewed. Try another file.')
+      }
+      setError('')
+      setIsRecordingPreviewing(true)
+      await audio.play()
+    } catch {
+      if (requestId === previewRequestRef.current) {
+        stopPreview()
+        setError('The uploaded recording could not be previewed. Try another file.')
+      }
+    }
+  }
 
   useEffect(() => {
     if (folderId && !folders.some((folder) => folder.id === folderId)) {
@@ -1968,6 +2160,7 @@ function AddScriptureForm({
       )
       return false
     }
+    stopPreview()
     setReference('')
     setManualTranslation('')
     setText('')
@@ -1977,6 +2170,7 @@ function AddScriptureForm({
     setAudioFile(null)
     if (audioInputRef.current) audioInputRef.current.value = ''
     setError('')
+    onCancel()
     return true
   }
 
@@ -1998,7 +2192,7 @@ function AddScriptureForm({
     >
       <div className="add-form-heading">
         <p className="eyebrow">YOUR COLLECTION</p>
-        <h2 className="form-title">Add a verse</h2>
+        <h2 className="form-title" id="add-verse-dialog-title">Add a verse</h2>
         <p className="form-description">
           Add a verse to your collection to listen, practice, and remember.
         </p>
@@ -2009,6 +2203,7 @@ function AddScriptureForm({
           type="button"
           aria-pressed={entryMode === 'bible'}
           onClick={() => {
+            stopPreview()
             setEntryMode('bible')
             setError('')
           }}
@@ -2028,6 +2223,7 @@ function AddScriptureForm({
           type="button"
           aria-pressed={entryMode === 'manual'}
           onClick={() => {
+            stopPreview()
             setEntryMode('manual')
             setError('')
           }}
@@ -2057,7 +2253,10 @@ function AddScriptureForm({
                 <select
                   aria-label="Translation"
                   value={translation}
-                  onChange={(event) => setTranslation(event.target.value)}
+                  onChange={(event) => {
+                    stopPreview()
+                    setTranslation(event.target.value)
+                  }}
                 >
                   <option value="">Choose a translation</option>
                   {availableBibles.map(({ bible, code, label }) => (
@@ -2071,7 +2270,10 @@ function AddScriptureForm({
                   aria-label="Book"
                   value={bookId}
                   disabled={!translation || isLoadingBooks}
-                  onChange={(event) => setBookId(event.target.value)}
+                  onChange={(event) => {
+                    stopPreview()
+                    setBookId(event.target.value)
+                  }}
                 >
                   <option value="">{isLoadingBooks ? 'Loading books…' : 'Choose a book'}</option>
                   {books.map((book) => (
@@ -2085,7 +2287,10 @@ function AddScriptureForm({
                   aria-label="Chapter"
                   value={chapterId}
                   disabled={!bookId || isLoadingChapters}
-                  onChange={(event) => setChapterId(event.target.value)}
+                  onChange={(event) => {
+                    stopPreview()
+                    setChapterId(event.target.value)
+                  }}
                 >
                   <option value="">
                     {isLoadingChapters ? 'Loading chapters…' : 'Choose a chapter'}
@@ -2103,7 +2308,10 @@ function AddScriptureForm({
                   aria-label="Verse"
                   value={verseId}
                   disabled={!chapterId || isLoadingVerses}
-                  onChange={(event) => setVerseId(event.target.value)}
+                  onChange={(event) => {
+                    stopPreview()
+                    setVerseId(event.target.value)
+                  }}
                 >
                   <option value="">
                     {isLoadingVerses ? 'Loading verses…' : 'Choose a verse'}
@@ -2167,7 +2375,10 @@ function AddScriptureForm({
             <input
               autoFocus
               value={reference}
-              onChange={(event) => setReference(event.target.value)}
+              onChange={(event) => {
+                if (isVoicePreviewing || isRecordingPreviewing) stopPreview()
+                setReference(event.target.value)
+              }}
               placeholder="e.g. Psalm 23:1"
               required
             />
@@ -2185,7 +2396,10 @@ function AddScriptureForm({
             Verse text
             <textarea
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => {
+                if (isVoicePreviewing || isRecordingPreviewing) stopPreview()
+                setText(event.target.value)
+              }}
               placeholder="Paste or type your verse..."
               rows={4}
               required
@@ -2193,6 +2407,35 @@ function AddScriptureForm({
           </label>
         </div>
       )}
+      <div className="pre-add-audio">
+        <div className="pre-add-audio-heading">
+          <strong>Listen before adding</strong>
+          <span className="field-hint">
+            Preview the verse with your selected voice or recording.
+          </span>
+        </div>
+        <div className="pre-add-audio-controls">
+          <button
+            className="button button-secondary button-small"
+            type="button"
+            disabled={!previewSpeech || voiceSelectionDisabled}
+            onClick={toggleVoicePreview}
+          >
+            {isVoicePreviewing ? 'Stop voice preview' : 'Listen with voice'}
+          </button>
+          {audioFile && (
+            <button
+              className="button button-secondary button-small"
+              type="button"
+              onClick={() => void toggleRecordingPreview()}
+            >
+              {isRecordingPreviewing
+                ? 'Stop recording preview'
+                : 'Listen to recording'}
+            </button>
+          )}
+        </div>
+      </div>
       <div className="verse-organization-grid">
         <label>
           Folder
@@ -2218,7 +2461,10 @@ function AddScriptureForm({
           availableVoices={availableVoices}
           selectedVoiceURI={selectedVoiceURI}
           disabled={voiceSelectionDisabled}
-          onChange={onChooseVoice}
+          onChange={(voiceURI) => {
+            stopPreview()
+            onChooseVoice(voiceURI)
+          }}
         />
       </div>
       <label className="audio-upload-field">
@@ -2229,6 +2475,7 @@ function AddScriptureForm({
           accept="audio/*"
           onChange={(event) => {
             const file = event.target.files?.[0] ?? null
+            stopPreview()
             if (file && !file.type.startsWith('audio/')) {
               setAudioFile(null)
               event.target.value = ''
@@ -2253,6 +2500,7 @@ function AddScriptureForm({
             className="text-button"
             type="button"
             onClick={() => {
+              stopPreview()
               setAudioFile(null)
               if (audioInputRef.current) audioInputRef.current.value = ''
             }}
