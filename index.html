@@ -12,6 +12,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <script type="text/javascript" src="https://pkg.api.bible/fumsV3.min.js"></script>
+    <script>
+      window.fumsData = window.fumsData || []
+      window.fums = window.fums || function () {
+        window.fumsData.push(arguments)
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

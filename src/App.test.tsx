@@ -209,6 +209,11 @@ function renderApp() {
   return render(<App />)
 }
 
+async function openManualAddForm(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+  await user.click(screen.getByRole('button', { name: /Enter manually/ }))
+}
+
 describe('VerseWell application', () => {
   let user: ReturnType<typeof userEvent.setup>
   let system: ReturnType<typeof setupMatchMedia>
@@ -217,6 +222,13 @@ describe('VerseWell application', () => {
   beforeEach(async () => {
     window.localStorage.clear()
     window.localStorage.setItem(SCRIPTURES_KEY, '[]')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ data: [] }),
+      })),
+    )
     await new Promise<void>((resolve, reject) => {
       const request = window.indexedDB.deleteDatabase('versewell-audio')
       request.onsuccess = () => resolve()
@@ -387,7 +399,9 @@ describe('VerseWell application', () => {
 
   it('reports a storage write failure when saving a new verse', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await openManualAddForm(user)
+    await user.click(screen.getByRole('button', { name: /Choose from Bible/ }))
+    await user.click(screen.getByRole('button', { name: /Enter manually/ }))
     await user.type(screen.getByLabelText('Reference'), 'Luke 1:37')
     await user.type(screen.getByLabelText('Translation'), 'ESV')
     await user.type(screen.getByLabelText('Verse text'), 'Nothing is impossible.')
@@ -477,7 +491,7 @@ describe('VerseWell application', () => {
     seedLibrary([], [{ id: 'marriage', name: 'Marriage preparation' }])
     renderApp()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await openManualAddForm(user)
 
     const emptyHome = screen.getByRole('region', { name: 'Start your collection' })
     expect(within(emptyHome).getByLabelText('Reference')).toBeInTheDocument()
@@ -505,6 +519,7 @@ describe('VerseWell application', () => {
     expect(screen.getAllByRole('button', { name: '#humility' })).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: '#marriage preparation' })).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Save verse' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Enter manually/ }))
     expect(screen.getByLabelText('Reference')).toHaveValue('')
 
     const [saved] = readStoredScriptures()
@@ -520,9 +535,149 @@ describe('VerseWell application', () => {
     })
   })
 
-  it('stores a local recording and plays it after speaking the verse reference', async () => {
+  it('lets users select an API.Bible verse and keeps its copyright attribution', async () => {
+    const bibleResponse = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      const resource = url.searchParams.get('resource')
+      const dataByResource: Record<string, unknown> = {
+        bibles: [
+          {
+            id: 'nasb-id',
+            abbreviation: 'NASB',
+            abbreviationLocal: 'NASB',
+            name: 'New American Standard Bible',
+            nameLocal: 'New American Standard Bible',
+          },
+        ],
+        books: [
+          { id: 'GEN', name: 'Genesis', nameLong: 'The Book of Genesis' },
+          {
+            id: '1KI',
+            name: '1 Kings',
+            nameLong: 'The First Book of the Kings',
+          },
+        ],
+        chapters: [
+          { id: 'GEN.intro.0', number: 'intro', reference: 'Genesis' },
+          { id: 'GEN.1', number: '1', reference: 'Genesis 1' },
+        ],
+        verses: [{ id: 'GEN.1.1', reference: 'Genesis 1:1' }],
+        verse: {
+          id: 'GEN.1.1',
+          reference: 'Genesis 1:1',
+          content: 'In the beginning God created the heavens and the earth.',
+          copyright: 'NASB copyright notice.',
+        },
+      }
+      const body =
+        resource === 'verse'
+          ? {
+              data: dataByResource.verse,
+              meta: { fumsToken: 'test-fums-token' },
+            }
+          : { data: dataByResource[resource ?? ''] ?? [] }
+      return {
+        ok: true,
+        json: async () => body,
+      }
+    })
+    const fums = vi.fn()
+    vi.stubGlobal('fetch', bibleResponse)
+    vi.stubGlobal('fums', fums)
+    renderApp()
+
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Translation' }),
+      'nasb-id',
+    )
+    expect(screen.getByRole('option', { name: '1 Kings' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('option', { name: 'The First Book of the Kings' }),
+    ).not.toBeInTheDocument()
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Book' }),
+      'GEN',
+    )
+    const chapterSelect = await screen.findByRole('combobox', { name: 'Chapter' })
+    expect(within(chapterSelect).getByRole('option', { name: '1' })).toBeInTheDocument()
+    expect(within(chapterSelect).getByRole('option', { name: 'Genesis' })).toBeInTheDocument()
+    await user.selectOptions(chapterSelect, 'GEN.1')
+    const verseSelect = await screen.findByRole('combobox', { name: 'Verse' })
+    expect(within(verseSelect).getByRole('option', { name: '1' })).toBeInTheDocument()
+    await user.selectOptions(verseSelect, 'GEN.1.1')
+
+    expect(
+      await screen.findByText(
+        'In the beginning God created the heavens and the earth.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save verse' }))
+
+    expect(screen.getByRole('heading', { name: 'Genesis 1:1' })).toBeInTheDocument()
+    expect(screen.getByText('Scripture text provided by API.Bible. NASB copyright notice.')).toBeInTheDocument()
+    expect(fums).toHaveBeenCalledWith('trackView', 'test-fums-token')
+    expect(readStoredScriptures()[0]).toMatchObject({
+      reference: 'Genesis 1:1',
+      translation: 'NASB',
+      text: 'In the beginning God created the heavens and the earth.',
+      copyright: 'NASB copyright notice.',
+    })
+  })
+
+  it('presents the Bible picker and manual entry as two selectable source cards', async () => {
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+
+    const bibleOption = screen.getByRole('button', { name: /Choose from Bible/ })
+    const manualOption = screen.getByRole('button', { name: /Enter manually/ })
+    expect(bibleOption).toHaveAttribute('aria-pressed', 'true')
+    expect(manualOption).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(manualOption)
+    expect(bibleOption).toHaveAttribute('aria-pressed', 'false')
+    expect(manualOption).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('lets users retry when API.Bible translations initially fail to load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockRejectedValueOnce(new Error('API.Bible is temporarily unavailable.'))
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: 'nasb-id',
+                abbreviation: 'NASB',
+                abbreviationLocal: 'NASB',
+                name: 'New American Standard Bible',
+                nameLocal: 'New American Standard Bible',
+              },
+            ],
+          }),
+        }),
+    )
+    renderApp()
+
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'API.Bible is temporarily unavailable.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(
+      await screen.findByRole('option', {
+        name: 'NASB — New American Standard Bible',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('stores a local recording and plays it after speaking the verse reference', async () => {
+    renderApp()
+    await openManualAddForm(user)
     await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
     await user.type(screen.getByLabelText('Translation'), 'NIV')
     await user.type(screen.getByLabelText('Verse text'), 'Be joyful in hope.')
@@ -576,7 +731,7 @@ describe('VerseWell application', () => {
 
   it('rejects non-audio and oversized files without attaching them', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await openManualAddForm(user)
     const audioInput = screen.getByLabelText(/Verse audio/)
 
     fireEvent.change(audioInput, {
@@ -600,7 +755,7 @@ describe('VerseWell application', () => {
 
   it('lets users remove an attached file or cancel adding the verse', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await openManualAddForm(user)
     await user.upload(
       screen.getByLabelText(/Verse audio/),
       new File(['recording'], 'verse.mp3', { type: 'audio/mpeg' }),
@@ -615,7 +770,7 @@ describe('VerseWell application', () => {
 
   it('keeps the add form open and reports an IndexedDB save failure', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await openManualAddForm(user)
     await user.type(screen.getByLabelText('Reference'), 'Luke 1:37')
     await user.type(screen.getByLabelText('Translation'), 'ESV')
     await user.type(screen.getByLabelText('Verse text'), 'Nothing is impossible.')
@@ -808,7 +963,7 @@ describe('VerseWell application', () => {
 
   it('shows add-form validation errors when submitted without required verse fields', async () => {
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await openManualAddForm(user)
     fireEvent.submit(document.querySelector('.add-form') as HTMLFormElement)
 
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -1275,7 +1430,7 @@ describe('VerseWell application', () => {
       if (key === SCRIPTURES_KEY) throw new Error('quota exceeded')
       return originalSetItem.call(window.localStorage, key, value)
     })
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await openManualAddForm(user)
     await user.type(screen.getByLabelText('Reference'), 'Hebrews 11:1')
     await user.type(screen.getByLabelText('Translation'), 'ESV')
     await user.type(screen.getByLabelText('Verse text'), 'Faith is the assurance.')

@@ -4,7 +4,32 @@ import {
   readVerseAudio,
   saveVerseAudio,
 } from './audioStorage'
+import {
+  fetchAvailableBibles,
+  fetchBibleBooks,
+  fetchBibleChapters,
+  fetchBibleVerse,
+  fetchBibleVerses,
+  trackBibleView,
+  type ApiBibleBook,
+  type ApiBibleChapter,
+  type ApiBibleVerse,
+  type ApiBibleVerseText,
+} from './apiBible'
 import './App.css'
+
+function bibleChapterLabel(chapter: ApiBibleChapter) {
+  return /^\d+$/.test(chapter.number)
+    ? chapter.number
+    : chapter.reference || `Chapter ${chapter.number}`
+}
+
+function bibleVerseLabel(verse: ApiBibleVerse) {
+  const separator = verse.reference.lastIndexOf(':')
+  return separator >= 0
+    ? verse.reference.slice(separator + 1).trim()
+    : verse.reference
+}
 
 type Scripture = {
   id: string
@@ -14,6 +39,7 @@ type Scripture = {
   folderId: string | null
   tags: string[]
   audioId: string | null
+  copyright?: string
   practiceCount: number
   rememberedCount: number
   lastPracticedAt: string | null
@@ -70,6 +96,8 @@ function parseScripture(value: unknown): Scripture | null {
       ? scripture.tags.filter((tag): tag is string => typeof tag === 'string')
       : [],
     audioId: typeof scripture.audioId === 'string' ? scripture.audioId : null,
+    copyright:
+      typeof scripture.copyright === 'string' ? scripture.copyright : undefined,
     practiceCount: scripture.practiceCount,
     rememberedCount: scripture.rememberedCount,
     lastPracticedAt: scripture.lastPracticedAt,
@@ -728,6 +756,7 @@ function App() {
     folderId: string | null,
     tags: string[],
     audioFile: File | null,
+    copyright?: string,
   ): Promise<void> {
     stopPlaylist(true)
     const id = crypto.randomUUID()
@@ -749,6 +778,7 @@ function App() {
       folderId,
       tags,
       audioId: audioFile ? id : null,
+      copyright,
       practiceCount: 0,
       rememberedCount: 0,
       lastPracticedAt: null,
@@ -1071,8 +1101,8 @@ function App() {
                   <p className="eyebrow">START YOUR COLLECTION</p>
                   <h2>A verse worth keeping.</h2>
                   <p className="empty-home-copy">
-                    Add a verse in any translation to begin listening and
-                    practicing.
+                    Choose NASB, NLT, or NKJV—or add your own verse—to begin
+                    listening and practicing.
                   </p>
                   <button
                     className="button button-primary"
@@ -1347,6 +1377,11 @@ function App() {
                     <span className="hidden-indicator">YOUR VERSE IS HIDDEN</span>
                   )}
                 </div>
+                {selectedScripture.copyright && (
+                  <p className="verse-copyright">
+                    Scripture text provided by API.Bible. {selectedScripture.copyright}
+                  </p>
+                )}
 
                 <div className="action-row">
                   <button
@@ -1585,7 +1620,7 @@ function App() {
                 <div className="empty-mark" aria-hidden="true">V</div>
                 <p className="eyebrow">START YOUR COLLECTION</p>
                 <h2>A verse worth keeping.</h2>
-                <p>Add a verse in any translation to begin listening and practicing.</p>
+                <p>Choose NASB, NLT, or NKJV—or add your own verse—to begin listening and practicing.</p>
                 <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
                   Add your first verse <span aria-hidden="true">→</span>
                 </button>
@@ -1614,6 +1649,7 @@ type AddScriptureFormProps = {
     folderId: string | null,
     tags: string[],
     audioFile: File | null,
+    copyright?: string,
   ) => Promise<void>
   onCancel: () => void
 }
@@ -1624,14 +1660,33 @@ function AddScriptureForm({
   onAdd,
   onCancel,
 }: AddScriptureFormProps) {
+  const [entryMode, setEntryMode] = useState<'bible' | 'manual'>('bible')
   const [reference, setReference] = useState('')
   const [translation, setTranslation] = useState('')
+  const [manualTranslation, setManualTranslation] = useState('')
   const [text, setText] = useState('')
   const [folderId, setFolderId] = useState(defaultFolderId ?? '')
   const [tagInput, setTagInput] = useState('')
   const [audioFile, setAudioFile] = useState<File | null>(null)
   const [error, setError] = useState('')
+  const [apiError, setApiError] = useState('')
+  const [availableBibles, setAvailableBibles] = useState<
+    Awaited<ReturnType<typeof fetchAvailableBibles>>
+  >([])
+  const [isLoadingBibles, setIsLoadingBibles] = useState(true)
+  const [books, setBooks] = useState<ApiBibleBook[]>([])
+  const [bookId, setBookId] = useState('')
+  const [isLoadingBooks, setIsLoadingBooks] = useState(false)
+  const [chapters, setChapters] = useState<ApiBibleChapter[]>([])
+  const [chapterId, setChapterId] = useState('')
+  const [isLoadingChapters, setIsLoadingChapters] = useState(false)
+  const [verses, setVerses] = useState<ApiBibleVerse[]>([])
+  const [verseId, setVerseId] = useState('')
+  const [selectedVerse, setSelectedVerse] = useState<ApiBibleVerseText | null>(null)
+  const [isLoadingVerses, setIsLoadingVerses] = useState(false)
+  const [isLoadingVerseText, setIsLoadingVerseText] = useState(false)
   const audioInputRef = useRef<HTMLInputElement | null>(null)
+  const selectedBible = availableBibles.find(({ bible }) => bible.id === translation)
 
   useEffect(() => {
     if (folderId && !folders.some((folder) => folder.id === folderId)) {
@@ -1639,20 +1694,167 @@ function AddScriptureForm({
     }
   }, [defaultFolderId, folderId, folders])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!reference.trim() || !translation.trim() || !text.trim()) {
-      setError('Add a reference, translation, and verse text.')
-      return
+  useEffect(() => {
+    let active = true
+    setIsLoadingBibles(true)
+    fetchAvailableBibles()
+      .then((result) => {
+        if (active) setAvailableBibles(result)
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setApiError(
+            caught instanceof Error
+              ? caught.message
+              : 'Bible translations could not be loaded. Please try again.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingBibles(false)
+      })
+    return () => {
+      active = false
     }
+  }, [])
+
+  useEffect(() => {
+    if (!translation || !selectedBible) return
+    let active = true
+    setBooks([])
+    setBookId('')
+    setChapters([])
+    setChapterId('')
+    setVerses([])
+    setVerseId('')
+    setSelectedVerse(null)
+    setIsLoadingBooks(true)
+    setApiError('')
+    fetchBibleBooks(selectedBible.bible.id)
+      .then((result) => {
+        if (active) setBooks(result)
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setApiError(
+            caught instanceof Error
+              ? caught.message
+              : 'Books could not be loaded. Please try again.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingBooks(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedBible, translation])
+
+  useEffect(() => {
+    if (!selectedBible || !bookId) return
+    let active = true
+    setChapters([])
+    setChapterId('')
+    setVerses([])
+    setVerseId('')
+    setSelectedVerse(null)
+    setIsLoadingChapters(true)
+    setApiError('')
+    fetchBibleChapters(selectedBible.bible.id, bookId)
+      .then((result) => {
+        if (active) setChapters(result)
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setApiError(
+            caught instanceof Error
+              ? caught.message
+              : 'Chapters could not be loaded. Please try again.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingChapters(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [bookId, selectedBible])
+
+  useEffect(() => {
+    if (!selectedBible || !chapterId) return
+    let active = true
+    setVerses([])
+    setVerseId('')
+    setSelectedVerse(null)
+    setIsLoadingVerses(true)
+    setApiError('')
+    fetchBibleVerses(selectedBible.bible.id, chapterId)
+      .then((result) => {
+        if (active) setVerses(result)
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setApiError(
+            caught instanceof Error
+              ? caught.message
+              : 'Verses could not be loaded. Please try again.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingVerses(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [chapterId, selectedBible])
+
+  useEffect(() => {
+    if (!selectedBible || !verseId) return
+    let active = true
+    setSelectedVerse(null)
+    setIsLoadingVerseText(true)
+    setApiError('')
+    fetchBibleVerse(selectedBible.bible.id, verseId)
+      .then(({ verse, fumsToken }) => {
+        if (!active) return
+        setSelectedVerse(verse)
+        trackBibleView(fumsToken)
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setApiError(
+            caught instanceof Error
+              ? caught.message
+              : 'Verse text could not be loaded. Please try again.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingVerseText(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedBible, verseId])
+
+  async function saveVerse(
+    verseReference: string,
+    verseTranslation: string,
+    verseText: string,
+    copyright?: string,
+  ) {
     try {
       await onAdd(
-        reference.trim(),
-        translation.trim(),
-        text.trim(),
+        verseReference,
+        verseTranslation,
+        verseText,
         folders.some((folder) => folder.id === folderId) ? folderId : null,
         parseTags(tagInput),
         audioFile,
+        copyright,
       )
     } catch (caught) {
       setError(
@@ -1660,67 +1862,253 @@ function AddScriptureForm({
           ? caught.message
           : 'The verse could not be saved. Please try again.',
       )
-      return
+      return false
     }
     setReference('')
-    setTranslation('')
+    setManualTranslation('')
     setText('')
+    setSelectedVerse(null)
+    setVerseId('')
     setTagInput('')
     setAudioFile(null)
     if (audioInputRef.current) audioInputRef.current.value = ''
     setError('')
+    return true
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (entryMode !== 'manual') return
+    if (!reference.trim() || !manualTranslation.trim() || !text.trim()) {
+      setError('Add a reference, translation, and verse text.')
+      return
+    }
+    await saveVerse(reference.trim(), manualTranslation.trim(), text.trim())
   }
 
   return (
-    <form className="add-form" onSubmit={submit}>
-      <p className="form-title">Add a verse</p>
-      <label>
-        Reference
-        <input
-          autoFocus
-          value={reference}
-          onChange={(event) => setReference(event.target.value)}
-          placeholder="e.g. Psalm 23:1"
-          required
-        />
-      </label>
-      <label>
-        Translation
-        <input
-          value={translation}
-          onChange={(event) => setTranslation(event.target.value)}
-          placeholder="e.g. ESV, NIV, or my own"
-          required
-        />
-      </label>
-      <label>
-        Verse text
-        <textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Paste or type your verse..."
-          rows={4}
-          required
-        />
-      </label>
-      <label>
-        Folder
-        <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
-          <option value="">No folder</option>
-          {folders.map((folder) => (
-            <option key={folder.id} value={folder.id}>{folder.name}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Tags <span className="field-hint">Separate tags with commas</span>
-        <input
-          value={tagInput}
-          onChange={(event) => setTagInput(event.target.value)}
-          placeholder="humility, grace, mercy, goodness, and kindness"
-        />
-      </label>
-      <label>
+    <form
+      className="add-form"
+      onSubmit={submit}
+      aria-busy={isLoadingBibles || isLoadingBooks || isLoadingChapters || isLoadingVerses || isLoadingVerseText}
+    >
+      <div className="add-form-heading">
+        <p className="eyebrow">YOUR COLLECTION</p>
+        <h2 className="form-title">Add a verse</h2>
+        <p className="form-description">
+          Add a verse to your collection to listen, practice, and remember.
+        </p>
+      </div>
+      <div className="entry-mode" role="group" aria-label="Verse source">
+        <button
+          className={`source-option${entryMode === 'bible' ? ' is-selected' : ''}`}
+          type="button"
+          aria-pressed={entryMode === 'bible'}
+          onClick={() => {
+            setEntryMode('bible')
+            setError('')
+          }}
+        >
+          <svg aria-hidden="true" viewBox="0 0 32 32">
+            <path d="M4.5 6.5h8a4 4 0 0 1 4 4v15a4 4 0 0 0-4-4h-8z" />
+            <path d="M27.5 6.5h-8a4 4 0 0 0-4 4v15a4 4 0 0 1 4-4h8z" />
+          </svg>
+          <span className="source-option-copy">
+            <strong>Choose from Bible</strong>
+            <span>Select the book, chapter, and verse.</span>
+          </span>
+          <span className="source-option-check" aria-hidden="true">✓</span>
+        </button>
+        <button
+          className={`source-option${entryMode === 'manual' ? ' is-selected' : ''}`}
+          type="button"
+          aria-pressed={entryMode === 'manual'}
+          onClick={() => {
+            setEntryMode('manual')
+            setError('')
+          }}
+        >
+          <svg aria-hidden="true" viewBox="0 0 32 32">
+            <path d="m22.5 5.5 4 4M5 27l1.5-6L22 5.5a2.8 2.8 0 0 1 4 4L10.5 25z" />
+          </svg>
+          <span className="source-option-copy">
+            <strong>Enter manually</strong>
+            <span>Use a translation not available in the list.</span>
+          </span>
+          <span className="source-option-check" aria-hidden="true">✓</span>
+        </button>
+      </div>
+      {entryMode === 'bible' ? (
+        <div className="bible-selector">
+          {isLoadingBibles ? (
+            <p className="field-hint" role="status">Loading available translations…</p>
+          ) : availableBibles.length === 0 && !apiError ? (
+            <p className="field-hint">
+              No NASB, NLT, or NKJV translations are available for this API key.
+            </p>
+          ) : (
+            <div className="bible-selection-grid">
+              <label>
+                Translation
+                <select
+                  aria-label="Translation"
+                  value={translation}
+                  onChange={(event) => setTranslation(event.target.value)}
+                >
+                  <option value="">Choose a translation</option>
+                  {availableBibles.map(({ bible, code, label }) => (
+                    <option key={bible.id} value={bible.id}>{code} — {label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Book
+                <select
+                  aria-label="Book"
+                  value={bookId}
+                  disabled={!translation || isLoadingBooks}
+                  onChange={(event) => setBookId(event.target.value)}
+                >
+                  <option value="">{isLoadingBooks ? 'Loading books…' : 'Choose a book'}</option>
+                  {books.map((book) => (
+                    <option key={book.id} value={book.id}>{book.name || book.nameLong}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Chapter
+                <select
+                  aria-label="Chapter"
+                  value={chapterId}
+                  disabled={!bookId || isLoadingChapters}
+                  onChange={(event) => setChapterId(event.target.value)}
+                >
+                  <option value="">
+                    {isLoadingChapters ? 'Loading chapters…' : 'Choose a chapter'}
+                  </option>
+                  {chapters.map((chapter) => (
+                    <option key={chapter.id} value={chapter.id}>
+                      {bibleChapterLabel(chapter)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Verse
+                <select
+                  aria-label="Verse"
+                  value={verseId}
+                  disabled={!chapterId || isLoadingVerses}
+                  onChange={(event) => setVerseId(event.target.value)}
+                >
+                  <option value="">
+                    {isLoadingVerses ? 'Loading verses…' : 'Choose a verse'}
+                  </option>
+                  {verses.map((verse) => (
+                    <option key={verse.id} value={verse.id}>{bibleVerseLabel(verse)}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          {isLoadingVerseText && (
+            <p className="field-hint" role="status">Loading verse text…</p>
+          )}
+          {selectedVerse && (
+            <div className="selected-verse-preview">
+              <span className="preview-quote" aria-hidden="true">“</span>
+              <div>
+                <p>{selectedVerse.content}</p>
+                <strong>
+                  {selectedVerse.reference} — {selectedBible?.code}
+                </strong>
+                {selectedVerse.copyright && (
+                  <small>{selectedVerse.copyright}</small>
+                )}
+              </div>
+            </div>
+          )}
+          {apiError && (
+            <>
+              <p className="form-error" role="alert">{apiError}</p>
+              {!isLoadingBibles && !availableBibles.length && (
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => {
+                    setApiError('')
+                    setIsLoadingBibles(true)
+                    fetchAvailableBibles()
+                      .then(setAvailableBibles)
+                      .catch((caught: unknown) => {
+                        setApiError(
+                          caught instanceof Error
+                            ? caught.message
+                            : 'Bible translations could not be loaded. Please try again.',
+                        )
+                      })
+                      .finally(() => setIsLoadingBibles(false))
+                  }}
+                >
+                  Try again
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="manual-fields">
+          <label>
+            Reference
+            <input
+              autoFocus
+              value={reference}
+              onChange={(event) => setReference(event.target.value)}
+              placeholder="e.g. Psalm 23:1"
+              required
+            />
+          </label>
+          <label>
+            Translation
+            <input
+              value={manualTranslation}
+              onChange={(event) => setManualTranslation(event.target.value)}
+              placeholder="e.g. ESV, NIV, or my own"
+              required
+            />
+          </label>
+          <label className="manual-verse-text">
+            Verse text
+            <textarea
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Paste or type your verse..."
+              rows={4}
+              required
+            />
+          </label>
+        </div>
+      )}
+      <div className="verse-organization-grid">
+        <label>
+          Folder
+          <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
+            <option value="">No folder</option>
+            {folders.map((folder) => (
+              <option key={folder.id} value={folder.id}>{folder.name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Tags <span className="field-hint">Separate tags with commas</span>
+          <input
+            value={tagInput}
+            onChange={(event) => setTagInput(event.target.value)}
+            placeholder="humility, grace, mercy, goodness, and kindness"
+          />
+        </label>
+      </div>
+      <label className="audio-upload-field">
         Verse audio <span className="field-hint">Optional · maximum 25 MB</span>
         <input
           ref={audioInputRef}
@@ -1763,7 +2151,26 @@ function AddScriptureForm({
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions">
         <button className="text-button" type="button" onClick={onCancel}>Cancel</button>
-        <button className="button button-primary button-small" type="submit">Save verse</button>
+        {entryMode === 'manual' ? (
+          <button className="button button-primary button-small" type="submit">Save verse</button>
+        ) : (
+          <button
+            className="button button-primary button-small"
+            type="button"
+            disabled={!selectedBible || !selectedVerse || isLoadingVerseText}
+            onClick={() => {
+              if (!selectedBible || !selectedVerse) return
+              void saveVerse(
+                selectedVerse.reference,
+                selectedBible.code,
+                selectedVerse.content,
+                selectedVerse.copyright,
+              )
+            }}
+          >
+            Save verse
+          </button>
+        )}
       </div>
     </form>
   )
