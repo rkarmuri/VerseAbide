@@ -46,9 +46,55 @@ type Scripture = {
   lastPracticedAt: string | null
 }
 
+const folderIcons = [
+  { id: 'folder', label: 'Folder', category: 'Objects', path: 'M3 6h7l2 2h9v10H3z', popular: true },
+  { id: 'layers', label: 'Layers', category: 'Objects', path: 'm12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5', popular: true },
+  { id: 'sprout', label: 'Sprout', category: 'Places', path: 'M12 21v-9M12 15C7 15 4 12 4 7c5 0 8 2 8 6M12 12c0-4 3-6 8-6 0 5-3 8-8 8', popular: true },
+  { id: 'crown', label: 'Crown', category: 'Symbols', path: 'm3 7 3 11h12l3-11-6 4-3-7-3 7z', popular: true },
+  { id: 'person', label: 'Person', category: 'People', path: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 20v-1c0-4 3-6 8-6s8 2 8 6v1z', popular: true },
+  { id: 'prayer', label: 'Prayer', category: 'Faith', path: 'm8 20-3-3 3-5 2-8 2-1v9l2 3M16 20l3-3-3-5-2-8-2-1M8 20l4 2 4-2M6 17l-2 2 2 2 2-1M18 17l2 2-2 2-2-1', popular: true },
+  { id: 'book', label: 'Book', category: 'Faith', path: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13', popular: true },
+  { id: 'heart', label: 'Heart', category: 'Symbols', path: 'M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z', popular: true },
+  { id: 'cross', label: 'Cross', category: 'Faith', path: 'M10 3h4v5h5v4h-5v9h-4v-9H5V8h5z', popular: true },
+  { id: 'dove', label: 'Dove', category: 'Faith', path: 'M3 6c5 0 8 2 10 5 3-2 6-2 8-1-1 5-5 7-10 7l-4 3 1-4c-3-2-5-5-5-10z', popular: true },
+  { id: 'mountain', label: 'Mountain', category: 'Places', path: 'm2 19 7-11 4 6 3-5 6 10zM7 12l2 2 2-2', popular: true },
+  { id: 'flame', label: 'Flame', category: 'Symbols', path: 'M13 3c1 5-3 6-3 10 0 2 1 3 2 3 1-2 3-3 4-5 3 3 4 5 3 7-1 3-4 4-7 4s-7-2-7-6c0-4 3-8 8-13z', popular: true },
+  { id: 'anchor', label: 'Anchor', category: 'Objects', path: 'M12 8v13M8 11h8M5 15H3c0 4 4 6 9 6s9-2 9-6h-2M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', popular: true },
+  { id: 'shield', label: 'Shield', category: 'Faith', path: 'M12 3 20 6v6c0 5-3 8-8 10-5-2-8-5-8-10V6zM12 8v7M9 11h6', popular: true },
+  { id: 'star', label: 'Star', category: 'Symbols', path: 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z', popular: false },
+  { id: 'home', label: 'Home', category: 'Places', path: 'm3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6', popular: false },
+  { id: 'people', label: 'People', category: 'People', path: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20v-1c0-3 2-5 6-5s6 2 6 5v1zM16 5a3 3 0 0 1 0 6M17 14c3 0 4 2 4 5v1h-3', popular: false },
+  { id: 'fish', label: 'Fish', category: 'Faith', path: 'M3 5c5 0 11 3 17 10M3 19C8 19 14 16 20 9M6 9c2 2 3 4 3 6', popular: false },
+  { id: 'church', label: 'Church', category: 'Faith', path: 'M12 2v5M9.5 4h5M4 20V10l8-5 8 5v10zM10 20v-5a2 2 0 0 1 4 0v5M7 11h1M16 11h1', popular: false },
+  { id: 'chalice', label: 'Chalice', category: 'Faith', path: 'M5 4h14c0 5-2 8-7 8S5 9 5 4ZM12 12v7M8 21h8M9 19h6', popular: false },
+  { id: 'scroll', label: 'Scroll', category: 'Objects', path: 'M6 5h12a3 3 0 0 1 3 3v1h-3V8a3 3 0 0 0-6 0v9a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-1h4V5ZM8 9h2M8 12h2', popular: false },
+  { id: 'lamp', label: 'Lamp', category: 'Objects', path: 'M7 14h10l-1 5H8zM6 21h12M12 14c-3-2-2-5 0-7 2 2 3 5 0 7ZM5 9 3 8M19 9l2-1M12 4V2', popular: false },
+  { id: 'music', label: 'Music', category: 'Objects', path: 'M10 17V6l9-2v11M10 17c0 2-2 3-4 3s-3-1-3-2 2-3 4-3c1 0 2 1 3 2ZM19 15c0 2-2 3-4 3s-3-1-3-2 2-3 4-3c1 0 2 1 3 2Z', popular: false },
+  { id: 'rings', label: 'Rings', category: 'People', path: 'M10 10a6 6 0 1 0 0 9M14 10a6 6 0 1 1 0 9M10 10a6 6 0 0 1 4 9M14 10a6 6 0 0 0-4 9', popular: false },
+  { id: 'sun', label: 'Sun', category: 'Places', path: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1', popular: false },
+  { id: 'moon', label: 'Moon', category: 'Places', path: 'M19 16A8 8 0 0 1 8 5a8 8 0 1 0 11 11ZM17 4v3M15.5 5.5h3', popular: false },
+  { id: 'tree', label: 'Tree', category: 'Places', path: 'M12 21v-8M8 21h8M12 4c-4-3-8 0-7 4-3 3 0 7 3 6 1 2 3 2 4 1 1 1 3 1 4-1 3 1 6-3 3-6 1-4-3-7-7-4Z', popular: false },
+  { id: 'olive', label: 'Olive branch', category: 'Symbols', path: 'M4 20C8 18 12 13 19 4M8 16c-4 0-5-3-5-5 3 0 5 1 6 4M12 12c-3-1-3-4-3-6 3 1 4 3 4 5M14 10c3 0 5-2 5-5-3 0-5 2-5 5', popular: false },
+  { id: 'wheat', label: 'Wheat', category: 'Symbols', path: 'M12 21V5M12 9C9 9 8 7 8 5c3 0 4 1 4 4ZM12 13c-3 0-4-2-4-4 3 0 4 1 4 4ZM12 9c3 0 4-2 4-4-3 0-4 1-4 4ZM12 13c3 0 4-2 4-4-3 0-4 1-4 4ZM12 5c-2-1-2-3 0-4 2 1 2 3 0 4Z', popular: false },
+  { id: 'rainbow', label: 'Rainbow', category: 'Symbols', path: 'M3 18a9 9 0 0 1 18 0M6 18a6 6 0 0 1 12 0M9 18a3 3 0 0 1 6 0M2 20h20', popular: false },
+] as const
+
+type FolderIconId = (typeof folderIcons)[number]['id']
+type FolderIconCategory = 'Popular' | 'Faith' | 'People' | 'Places' | 'Objects' | 'Symbols' | 'All'
+
+function FolderIcon({ name, className }: { name: FolderIconId; className?: string }) {
+  const icon = folderIcons.find((item) => item.id === name) ?? folderIcons[0]
+  return (
+    <svg className={className} aria-hidden="true" data-icon={icon.id} viewBox="0 0 24 24">
+      <path d={icon.path} />
+    </svg>
+  )
+}
+
 type ScriptureFolder = {
   id: string
   name: string
+  icon?: FolderIconId
 }
 
 type PlaylistState = {
@@ -108,7 +154,8 @@ function isScriptureFolder(value: unknown): value is ScriptureFolder {
   if (!value || typeof value !== 'object') return false
 
   const folder = value as Record<string, unknown>
-  return typeof folder.id === 'string' && typeof folder.name === 'string'
+  return typeof folder.id === 'string' && typeof folder.name === 'string' &&
+    (folder.icon === undefined || folderIcons.some((icon) => icon.id === folder.icon))
 }
 
 function readScriptures(): { scriptures: Scripture[]; error: string | null } {
@@ -215,7 +262,7 @@ function readThemePreference(): { mode: ThemeMode; error: string | null } {
 }
 
 function isEnglishVoice(voice: SpeechSynthesisVoice): boolean {
-  return /^en(?:-|$)/i.test(voice.lang)
+  return /^en(?:[-_]|$)/i.test(voice.lang)
 }
 
 type VoiceSelectorProps = {
@@ -226,6 +273,8 @@ type VoiceSelectorProps = {
   selectedVoiceURI: string
   disabled: boolean
   onChange: (voiceURI: string) => void
+  onRefresh: () => void
+  compact?: boolean
 }
 
 function VoiceSelector({
@@ -236,11 +285,13 @@ function VoiceSelector({
   selectedVoiceURI,
   disabled,
   onChange,
+  onRefresh,
+  compact = false,
 }: VoiceSelectorProps) {
   return (
-    <div className="voice-control">
-      <label htmlFor={id}>
-        {label} <span className="field-hint">{hint}</span>
+    <div className={`voice-control${compact ? ' voice-control-compact' : ''}`}>
+      <label htmlFor={id} className={compact ? 'visually-hidden' : undefined}>
+        {label} {!compact && <span className="field-hint">{hint}</span>}
       </label>
       <select
         id={id}
@@ -250,6 +301,8 @@ function VoiceSelector({
             : ''
         }
         disabled={disabled}
+        title={compact ? 'Voice changes apply on the next listen' : undefined}
+        onFocus={onRefresh}
         onChange={(event) => onChange(event.target.value)}
       >
         <option value="">System default</option>
@@ -259,13 +312,18 @@ function VoiceSelector({
           </option>
         ))}
       </select>
-      <span className="audio-help">
+      <span className={compact ? 'audio-help visually-hidden' : 'audio-help'}>
         {availableVoices.length > 0
           ? 'Voices available on this device'
           : disabled
             ? 'Spoken playback is not supported in this browser'
-            : 'Add voices in your device or browser settings'}
+            : 'No English voices found. Install voices in your device text-to-speech settings, then refresh.'}
       </span>
+      {!disabled && availableVoices.length === 0 && (
+        <button className="refresh-voices" type="button" aria-label="Refresh voices" onClick={onRefresh}>
+          {compact ? '↻' : 'Refresh voices'}
+        </button>
+      )}
     </div>
   )
 }
@@ -285,6 +343,11 @@ function parseTags(value: string): string[] {
 
 function formatRate(rate: number): string {
   return `${Number.isInteger(rate) ? rate : rate.toFixed(2).replace(/0$/, '')}x`
+}
+
+function formatTime(seconds: number): string {
+  const wholeSeconds = Math.floor(seconds)
+  return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, '0')}`
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -326,6 +389,7 @@ function App() {
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null)
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [isAdding, setIsAdding] = useState(false)
+  const [isPlayerOpen, setIsPlayerOpen] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [folderError, setFolderError] = useState('')
   const [isOrganizing, setIsOrganizing] = useState(false)
@@ -333,6 +397,12 @@ function App() {
   const [isRevealed, setIsRevealed] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [audioRate, setAudioRate] = useState(1)
+  const [recordingVolume, setRecordingVolume] = useState(1)
+  const [recordingProgress, setRecordingProgress] = useState<{
+    audioId: string
+    currentTime: number
+    duration: number | null
+  } | null>(null)
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
   const [selectedVoiceURI, setSelectedVoiceURI] = useState(initialData.voiceURI)
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialData.themeMode)
@@ -349,9 +419,15 @@ function App() {
   const playerRef = useRef(player)
   const scripturesRef = useRef(scriptures)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
+  const playerDialogRef = useRef<HTMLDialogElement | null>(null)
+  const folderDialogRef = useRef<HTMLDialogElement | null>(null)
+  const folderButtonRef = useRef<HTMLButtonElement | null>(null)
   const speechRequestRef = useRef(0)
+  const activeSpeechRef = useRef<{ scripture: Scripture; continuePlaylist: boolean } | null>(null)
   const uploadedAudioRef = useRef<HTMLAudioElement | null>(null)
   const uploadedAudioUrlRef = useRef<string | null>(null)
+  const audioRateRef = useRef(audioRate)
+  const recordingVolumeRef = useRef(recordingVolume)
   scripturesRef.current = scriptures
 
   function updatePlayer(
@@ -367,8 +443,11 @@ function App() {
     if (audio) {
       audio.onended = null
       audio.onerror = null
+      audio.ontimeupdate = null
+      audio.ondurationchange = null
       audio.pause()
       uploadedAudioRef.current = null
+      setRecordingProgress(null)
     }
 
     const audioUrl = uploadedAudioUrlRef.current
@@ -413,6 +492,10 @@ function App() {
     scriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0] ??
     scriptures[0]
+  const activeRecording =
+    recordingProgress && playerScripture?.audioId === recordingProgress.audioId
+      ? recordingProgress
+      : null
   const totalPractices = scriptures.reduce(
     (total, scripture) => total + scripture.practiceCount,
     0,
@@ -426,27 +509,34 @@ function App() {
     ).values(),
   ]
 
+  const updateVoices = useCallback(() => {
+    if (!('speechSynthesis' in window)) return
+    const voices = window.speechSynthesis
+      .getVoices()
+      .filter(isEnglishVoice)
+      .sort(
+        (left, right) =>
+          left.lang.localeCompare(right.lang) ||
+          left.name.localeCompare(right.name),
+      )
+    setAvailableVoices(voices)
+  }, [])
+
   useEffect(() => {
     if (!('speechSynthesis' in window)) return
 
-    function updateVoices() {
-      const voices = window.speechSynthesis
-        .getVoices()
-        .filter(isEnglishVoice)
-        .sort(
-          (left, right) =>
-            left.lang.localeCompare(right.lang) ||
-            left.name.localeCompare(right.name),
-        )
-      setAvailableVoices(voices)
+    function updateVisibleVoices() {
+      if (document.visibilityState === 'visible') updateVoices()
     }
 
-    updateVoices()
     window.speechSynthesis.addEventListener('voiceschanged', updateVoices)
+    document.addEventListener('visibilitychange', updateVisibleVoices)
+    updateVoices()
     return () => {
       window.speechSynthesis.removeEventListener('voiceschanged', updateVoices)
+      document.removeEventListener('visibilitychange', updateVisibleVoices)
     }
-  }, [])
+  }, [updateVoices])
 
   useEffect(() => {
     if (!isAdding) return
@@ -458,6 +548,29 @@ function App() {
       dialog.setAttribute('open', '')
     }
   }, [isAdding])
+
+  useEffect(() => {
+    if (!isCreatingFolder) return
+    const dialog = folderDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal()
+    } else {
+      dialog.setAttribute('open', '')
+    }
+    dialog.querySelector<HTMLInputElement>('#new-folder-name')?.focus()
+  }, [isCreatingFolder])
+
+  useEffect(() => {
+    if (!isPlayerOpen || !hasCollection) return
+    const dialog = playerDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal()
+    } else {
+      dialog.setAttribute('open', '')
+    }
+  }, [hasCollection, isPlayerOpen])
 
   useEffect(() => {
     const systemPreference = window.matchMedia('(prefers-color-scheme: dark)')
@@ -514,6 +627,7 @@ function App() {
 
   function stopPlaylist(clearQueue = false) {
     speechRequestRef.current += 1
+    activeSpeechRef.current = null
     window.speechSynthesis?.cancel()
     stopUploadedAudio()
     setIsSpeaking(false)
@@ -577,7 +691,19 @@ function App() {
       const audio = new Audio(audioUrl)
       uploadedAudioUrlRef.current = audioUrl
       uploadedAudioRef.current = audio
-      audio.playbackRate = audioRate
+      audio.playbackRate = audioRateRef.current
+      audio.volume = recordingVolumeRef.current
+      const updateRecordingProgress = () => {
+        if (uploadedAudioRef.current !== audio) return
+        setRecordingProgress({
+          audioId,
+          currentTime: Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0,
+          duration: Number.isFinite(audio.duration) && audio.duration >= 0 ? audio.duration : null,
+        })
+      }
+      audio.ontimeupdate = updateRecordingProgress
+      audio.ondurationchange = updateRecordingProgress
+      updateRecordingProgress()
       audio.onended = () => {
         if (requestId !== speechRequestRef.current) return
         stopUploadedAudio()
@@ -614,11 +740,13 @@ function App() {
         ? scripture.reference
         : `${scripture.reference}. ${scripture.text}`,
     )
-    utterance.rate = audioRate
+    utterance.rate = audioRateRef.current
     utterance.voice =
       availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
+    if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
     utterance.onend = () => {
       if (requestId !== speechRequestRef.current) return
+      activeSpeechRef.current = null
       if (scripture.audioId) {
         void playUploadedAudio(scripture.audioId, requestId, continuePlaylist)
         return
@@ -628,6 +756,7 @@ function App() {
     }
     utterance.onerror = (event) => {
       if (requestId !== speechRequestRef.current) return
+      activeSpeechRef.current = null
       setIsSpeaking(false)
       if (continuePlaylist) {
         updatePlayer((current) => ({
@@ -642,10 +771,28 @@ function App() {
     }
 
     window.speechSynthesis.cancel()
+    activeSpeechRef.current = { scripture, continuePlaylist }
     window.speechSynthesis.speak(utterance)
     setAudioMessage(null)
     setIsSpeaking(true)
     return true
+  }
+
+  function changeAudioRate(rate: number) {
+    audioRateRef.current = rate
+    setAudioRate(rate)
+    if (uploadedAudioRef.current) {
+      uploadedAudioRef.current.playbackRate = rate
+      return
+    }
+
+    const activeSpeech = activeSpeechRef.current
+    if (activeSpeech) {
+      const paused = activeSpeech.continuePlaylist && playerRef.current.isPaused
+      if (paused) window.speechSynthesis.resume()
+      speakScripture(activeSpeech.scripture, activeSpeech.continuePlaylist)
+      if (paused) window.speechSynthesis.pause()
+    }
   }
 
   function startPlaylist() {
@@ -850,7 +997,7 @@ function App() {
     setIsRevealed(false)
   }
 
-  function createFolder(name: string): boolean {
+  function createFolder(name: string, icon: FolderIconId): boolean {
     const cleanName = name.trim()
     if (
       folders.some(
@@ -861,14 +1008,31 @@ function App() {
       return false
     }
 
-    const folder = { id: crypto.randomUUID(), name: cleanName }
+    const folder = { id: crypto.randomUUID(), name: cleanName, icon }
     stopPlaylist(true)
     saveFolders([...folders, folder])
     setActiveFolderId(folder.id)
     setActiveTag(null)
-    setFolderError('')
-    setIsCreatingFolder(false)
+    closeFolderDialog()
     return true
+  }
+
+  function renameFolder(folder: ScriptureFolder, name: string): string | null {
+    const cleanName = name.trim()
+    if (!cleanName) return 'Enter a folder name.'
+    if (folders.some(
+      (item) => item.id !== folder.id && item.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase(),
+    )) {
+      return 'A folder with that name already exists.'
+    }
+
+    saveFolders(folders.map((item) =>
+      item.id === folder.id ? { ...item, name: cleanName } : item,
+    ))
+    if (activeFolderId === folder.id && playerRef.current.source === folder.name) {
+      updatePlayer((current) => ({ ...current, source: cleanName }))
+    }
+    return null
   }
 
   async function deleteFolder(folder: ScriptureFolder) {
@@ -896,6 +1060,7 @@ function App() {
     const nextScriptures = scriptures.filter(
       (scripture) => scripture.folderId !== folder.id,
     )
+    if (nextScriptures.length === 0) setIsPlayerOpen(false)
     const removesSelection = folderScriptures.some(
       (scripture) => scripture.id === selectedId,
     )
@@ -955,6 +1120,7 @@ function App() {
     const nextScriptures = scriptures.filter(
       (scripture) => scripture.id !== selectedScripture.id,
     )
+    if (nextScriptures.length === 0) setIsPlayerOpen(false)
     const saved = saveScriptures(nextScriptures)
     if (audioRemovalFailed) {
       setStorageMessage(
@@ -1022,6 +1188,7 @@ function App() {
     }
     if (isSpeaking) {
       speechRequestRef.current += 1
+      activeSpeechRef.current = null
       window.speechSynthesis.cancel()
       stopUploadedAudio()
       setIsSpeaking(false)
@@ -1040,6 +1207,32 @@ function App() {
       }
     }
     setIsAdding(false)
+  }
+
+  function closeFolderDialog() {
+    const dialog = folderDialogRef.current
+    if (dialog?.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close()
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+    setIsCreatingFolder(false)
+    setFolderError('')
+    folderButtonRef.current?.focus()
+  }
+
+  function closePlayerDialog() {
+    const dialog = playerDialogRef.current
+    if (dialog?.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close()
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+    setIsPlayerOpen(false)
   }
 
   function chooseVoice(voiceURI: string) {
@@ -1077,8 +1270,82 @@ function App() {
     setQuery('')
   }
 
+  function renderPlayerControls(expanded: boolean) {
+    return (
+      <div className={expanded ? 'expanded-player-controls' : 'playlist-controls'}>
+        <button
+          className={expanded ? 'expanded-player-mode' : 'desktop-player-mode'}
+          type="button"
+          aria-label="Shuffle verses"
+          aria-pressed={player.isShuffle}
+          onClick={toggleShuffle}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M3 6h2c5 0 7 12 14 12h2m-4-4 4 4-4 4M3 18h2c2.4 0 3.8-2.6 5.3-5.3M14 8c1.4-1.3 2.9-2 5-2h2m-4-4 4 4-4 4" />
+          </svg>
+        </button>
+        <button
+          className="player-control"
+          type="button"
+          aria-label="Previous verse"
+          disabled={
+            player.scriptureIds.length === 0 ||
+            (player.index === 0 && !player.isLoop)
+          }
+          onClick={() => advancePlaylist(-1)}
+        >
+          <span aria-hidden="true">|◀</span>
+        </button>
+        <button
+          className="button button-primary player-play"
+          type="button"
+          disabled={filteredScriptures.length === 0}
+          aria-label={
+            player.isPlaying
+              ? player.isPaused
+                ? 'Resume playlist'
+                : 'Pause playlist'
+              : activeFolderId
+                ? 'Play folder'
+                : 'Play verses'
+          }
+          onClick={togglePlaylistPlayback}
+        >
+          <span aria-hidden="true">
+            {player.isPlaying && !player.isPaused ? 'Ⅱ' : '▶'}
+          </span>
+        </button>
+        <button
+          className="player-control"
+          type="button"
+          aria-label="Next verse"
+          disabled={
+            player.scriptureIds.length === 0 ||
+            (player.index === player.scriptureIds.length - 1 && !player.isLoop)
+          }
+          onClick={() => advancePlaylist(1)}
+        >
+          <span aria-hidden="true">▶|</span>
+        </button>
+        <button
+          className={expanded ? 'expanded-player-mode' : 'desktop-player-mode'}
+          type="button"
+          aria-label="Repeat playlist"
+          aria-pressed={player.isLoop}
+          onClick={() =>
+            updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))
+          }
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3" />
+          </svg>
+        </button>
+      </div>
+    )
+  }
+
   return (
-    <div className={`app-shell${hasCollection ? ' has-player-dock' : ' is-empty-home'}`}>
+    <div className={`app-shell${hasCollection ? ' has-player-dock' : ' is-empty-home'}${playerScripture?.audioId ? ' has-recording-dock' : ''}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseWell home">
           <span className="brand-logo-frame">
@@ -1143,7 +1410,7 @@ function App() {
           )}
         </section>
 
-        {storageMessage && (
+        {storageMessage && !isPlayerOpen && (
           <p className="notice" role="status">{storageMessage}</p>
         )}
 
@@ -1245,54 +1512,84 @@ function App() {
         ) : (
         <div className="workspace">
           <aside className="library-panel" aria-label="Your scripture library">
-            <div className="panel-heading">
-              <div>
-                <p className="eyebrow">YOUR COLLECTION</p>
-                <h2>My library <span className="count-pill">{scriptures.length}</span></h2>
-              </div>
-              <button
-                className="add-button"
-                type="button"
-                onClick={() => setIsAdding(true)}
-                aria-label="Add a verse"
-              >
-                <svg aria-hidden="true" viewBox="0 0 20 20">
-                  <path d="M10 4v12M4 10h12" />
-                </svg>
-              </button>
-            </div>
-
-            <label className="search-field">
-              <span className="visually-hidden">Search verses, folders, and tags</span>
-              <span aria-hidden="true" className="search-icon">⌕</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => {
-                  stopPlaylist(true)
-                  setQuery(event.target.value)
-                }}
-                placeholder="Find a verse..."
-              />
-            </label>
-
-            <div className="library-section">
-              <p className="sidebar-section-title">FOLDERS</p>
-              <nav className="folder-list" aria-label="Filter by folder">
+            <div className="library-header">
+              <div className="panel-heading">
+                <div>
+                  <p className="eyebrow">YOUR COLLECTION</p>
+                  <h2>My library <span className="count-pill">{scriptures.length}</span></h2>
+                  <p className="library-description">Your collection of verses, organized in folders.</p>
+                </div>
                 <button
-                  className={`folder-filter${activeFolderId === null && activeTag === null ? ' is-active' : ''}`}
+                  className="add-button"
                   type="button"
-                  aria-pressed={activeFolderId === null && activeTag === null}
-                  onClick={() => {
-                    stopPlaylist(true)
-                    setActiveFolderId(null)
-                    setActiveTag(null)
-                  }}
+                  onClick={() => setIsAdding(true)}
+                  aria-label="Add a verse"
                 >
-                  <span><span className="folder-icon" aria-hidden="true">▤</span> All verses</span>
-                  <span className="folder-count">{scriptures.length}</span>
+                  <svg aria-hidden="true" viewBox="0 0 20 20">
+                    <path d="M9 5H5a2 2 0 0 0-2 2v9h5a3 3 0 0 1 3 2V9a4 4 0 0 0-4-4M11 18a3 3 0 0 1 3-2h3v-4M15 3v6M12 6h6" />
+                  </svg>
+                  Add verse
                 </button>
-                {folders.map((folder) => (
+              </div>
+
+              <div className="library-actions">
+                <div className="folder-creation">
+                  <button
+                    ref={folderButtonRef}
+                    className="new-folder-button"
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      setFolderError('')
+                      setIsCreatingFolder(true)
+                    }}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 20 20">
+                      <path d="M2.5 5h5l1.5 2h8.5v8.5H2.5zM10 9v5M7.5 11.5h5" />
+                    </svg>
+                    Create folder
+                  </button>
+                </div>
+                <label className="search-field">
+                  <span className="visually-hidden">Search verses, folders, and tags</span>
+                  <span aria-hidden="true" className="search-icon">⌕</span>
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => {
+                      stopPlaylist(true)
+                      setQuery(event.target.value)
+                    }}
+                    placeholder="Find a verse..."
+                  />
+                </label>
+              </div>
+            </div>
+            <nav className="folder-list" aria-label="Filter by folder">
+              <button
+                className={`folder-filter all-verses-filter${activeFolderId === null && activeTag === null ? ' is-active' : ''}`}
+                type="button"
+                aria-pressed={activeFolderId === null && activeTag === null}
+                onClick={() => {
+                  stopPlaylist(true)
+                  setActiveFolderId(null)
+                  setActiveTag(null)
+                }}
+              >
+                <span className="all-verses-label">
+                  <svg className="all-verses-icon" aria-hidden="true" viewBox="0 0 32 32">
+                    <path d="m16 4 12 6-12 6L4 10zM4 16l12 6 12-6M4 22l12 6 12-6" />
+                  </svg>
+                  <span>All verses</span>
+                </span>
+                <span className="folder-count">
+                  {scriptures.length}
+                  <span className="all-verses-count-label"> {scriptures.length === 1 ? 'verse' : 'verses'}</span>
+                </span>
+              </button>
+              {folders.map((folder) => {
+                const verseCount = scriptures.filter((scripture) => scripture.folderId === folder.id).length
+                return (
                   <div className="folder-row" key={folder.id}>
                     <button
                       className={`folder-filter${activeFolderId === folder.id ? ' is-active' : ''}`}
@@ -1308,45 +1605,21 @@ function App() {
                         if (firstVerse) setSelectedId(firstVerse.id)
                       }}
                     >
-                      <span><span className="folder-icon" aria-hidden="true">▤</span> {folder.name}</span>
-                      <span className="folder-count">
-                        {scriptures.filter((scripture) => scripture.folderId === folder.id).length}
+                      <span className="folder-label">
+                        <FolderIcon name={folder.icon ?? 'folder'} className="folder-icon" />
+                        <span>{folder.name}</span>
                       </span>
+                      <span className="folder-count">{verseCount}</span>
                     </button>
-                    <button
-                      className="folder-delete-button"
-                      type="button"
-                      aria-label={`Delete ${folder.name} folder`}
-                      title={`Delete ${folder.name} folder`}
-                      onClick={() => deleteFolder(folder)}
-                    >
-                      <span aria-hidden="true">×</span>
-                    </button>
+                    <FolderActions
+                      folder={folder}
+                      onRename={(name) => renameFolder(folder, name)}
+                      onDelete={() => void deleteFolder(folder)}
+                    />
                   </div>
-                ))}
-              </nav>
-              {isCreatingFolder ? (
-                <NewFolderForm
-                  error={folderError}
-                  onCreate={createFolder}
-                  onCancel={() => {
-                    setIsCreatingFolder(false)
-                    setFolderError('')
-                  }}
-                />
-              ) : (
-                <button
-                  className="new-folder-button"
-                  type="button"
-                  onClick={() => {
-                    setFolderError('')
-                    setIsCreatingFolder(true)
-                  }}
-                >
-                  <span aria-hidden="true">+</span> Create folder
-                </button>
-              )}
-            </div>
+                )
+              })}
+            </nav>
 
             <div className="library-section tag-section">
               <p className="sidebar-section-title">TAGS</p>
@@ -1368,6 +1641,10 @@ function App() {
                         setActiveFolderId(null)
                       }}
                     >
+                      <svg className="tag-icon" aria-hidden="true" viewBox="0 0 20 20">
+                        <path d="M2.5 3.5h7l8 8-6 6-8-8z" />
+                        <circle cx="7" cy="7" r="1" />
+                      </svg>
                       #{tag}
                     </button>
                   ))}
@@ -1379,13 +1656,16 @@ function App() {
               )}
             </div>
 
+            <div className="library-content">
             <div className="verse-list-heading">
               <p className="sidebar-section-title">
-                {activeTag ? `#${activeTag}` : activeFolderId ? folderById.get(activeFolderId)?.name : 'VERSES'}
+                {activeTag
+                  ? `Verses tagged #${activeTag}`
+                  : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
               </p>
               <span className="folder-count">{filteredScriptures.length}</span>
             </div>
-            <div className="verse-list">
+            <div className="verse-list" role="region" aria-label="Verse list">
               {filteredScriptures.map((scripture) => (
                 <button
                   className={`verse-list-item${selectedScripture?.id === scripture.id ? ' is-selected' : ''}`}
@@ -1406,23 +1686,22 @@ function App() {
                 </button>
               ))}
               {filteredScriptures.length === 0 && (
-                <p className="empty-list">
-                  {scriptures.length
-                    ? 'No verses match this view.'
-                    : 'Your library is ready for its first verse.'}
-                </p>
+                <p className="empty-list">No verses match this view.</p>
               )}
             </div>
             <p className="local-note">
               <span aria-hidden="true">⌂</span> Saved privately on this device
             </p>
+            </div>
           </aside>
 
           <section className="study-panel" aria-label="Verse study">
             {activeFolderId ? (
               <section className="folder-album" aria-labelledby="folder-album-title">
                 <div className="folder-album-heading">
-                  <div className="folder-album-art" aria-hidden="true">▤</div>
+                  <div className="folder-album-art">
+                    <FolderIcon name={folderById.get(activeFolderId)?.icon ?? 'folder'} />
+                  </div>
                   <div className="folder-album-details">
                     <p className="eyebrow">VERSE COLLECTION</p>
                     <h2 id="folder-album-title">
@@ -1642,11 +1921,24 @@ function App() {
         )}
       </main>
       {hasCollection && playerScripture && (
-        <section className="bottom-player" aria-label="Verse playlist player">
-          <div className="bottom-player-track">
-            <p className="playlist-title">{playerScripture.reference}</p>
-            <p className="bottom-player-preview">{playerScripture.text}</p>
-            <p className="playlist-source">
+        <section
+          className={`bottom-player${playerScripture.audioId ? ' has-recording' : ''}`}
+          aria-label="Verse playlist player"
+          aria-hidden={isPlayerOpen}
+          onClick={() => setIsPlayerOpen(true)}
+        >
+          <button
+            className="bottom-player-track"
+            type="button"
+            aria-label={`Open player for ${playerScripture.reference}`}
+            aria-haspopup="dialog"
+            onClick={() => setIsPlayerOpen(true)}
+          >
+            <span className="playlist-title">{playerScripture.reference}</span>
+            <span className="desktop-player-translation">{playerScripture.translation}</span>
+          </button>
+          {!isPlayerOpen && (
+            <p className="visually-hidden">
               {player.isPlaying
                 ? `Playing ${player.source}`
                 : activeFolderId
@@ -1655,121 +1947,202 @@ function App() {
                     ? `Ready to play #${activeTag}`
                     : 'Ready to play this collection'}
             </p>
+          )}
+          <div className="bottom-player-controls" onClick={(event) => event.stopPropagation()}>
+            {renderPlayerControls(false)}
           </div>
-          <div className="bottom-player-controls">
-            <div className="playlist-controls">
-              <button
-                className="player-control"
-                type="button"
-                aria-label="Previous verse"
-                disabled={
-                  player.scriptureIds.length === 0 ||
-                  (player.index === 0 && !player.isLoop)
-                }
-                onClick={() => advancePlaylist(-1)}
-              >
-                |◀
-              </button>
-              <button
-                className="button button-primary player-play"
-                type="button"
-                disabled={filteredScriptures.length === 0}
-                aria-label={
-                  player.isPlaying
-                    ? player.isPaused
-                      ? 'Resume playlist'
-                      : 'Pause playlist'
-                    : activeFolderId
-                      ? 'Play folder'
-                      : 'Play verses'
-                }
-                onClick={togglePlaylistPlayback}
-              >
-                <span aria-hidden="true">
-                  {player.isPlaying && !player.isPaused ? 'Ⅱ' : '▶'}
-                </span>
-                {player.isPlaying
-                  ? player.isPaused
-                    ? 'Resume'
-                    : 'Pause'
-                  : activeFolderId
-                    ? 'Play folder'
-                    : 'Play verses'}
-              </button>
-              <button
-                className="player-control"
-                type="button"
-                aria-label="Next verse"
-                disabled={
-                  player.scriptureIds.length === 0 ||
-                  (player.index === player.scriptureIds.length - 1 &&
-                    !player.isLoop)
-                }
-                onClick={() => advancePlaylist(1)}
-              >
-                ▶|
-              </button>
-              <button
-                className={`player-mode${player.isShuffle ? ' is-active' : ''}`}
-                type="button"
-                aria-label="Shuffle verses"
-                aria-pressed={player.isShuffle}
-                onClick={toggleShuffle}
-              >
-                <span aria-hidden="true">⤨</span> Shuffle
-              </button>
-              <button
-                className={`player-mode${player.isLoop ? ' is-active' : ''}`}
-                type="button"
-                aria-label="Repeat playlist"
-                aria-pressed={player.isLoop}
-                onClick={() =>
-                  updatePlayer((current) => ({
-                    ...current,
-                    isLoop: !current.isLoop,
-                  }))
-                }
-              >
-                <span aria-hidden="true">↻</span> Loop
-              </button>
+          {!isPlayerOpen && (
+            <div className="desktop-player-settings" onClick={(event) => event.stopPropagation()}>
+              {playerScripture.audioId && (
+                <>
+                  {activeRecording && (
+                    <span className="desktop-player-time" aria-label="Recording playback time">
+                      {`${formatTime(activeRecording.currentTime)} / ${activeRecording.duration === null ? '--:--' : formatTime(activeRecording.duration)}`}
+                    </span>
+                  )}
+                  <label className="desktop-player-volume">
+                    <span className="visually-hidden">Recording volume</span>
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />
+                    </svg>
+                    <input
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value={recordingVolume}
+                      disabled={!activeRecording}
+                      title={activeRecording ? 'Recording volume' : 'Volume available during recordings'}
+                      onChange={(event) => {
+                        const volume = Number(event.target.value)
+                        recordingVolumeRef.current = volume
+                        setRecordingVolume(volume)
+                        if (uploadedAudioRef.current) uploadedAudioRef.current.volume = volume
+                      }}
+                    />
+                  </label>
+                </>
+              )}
+              <label className="desktop-player-speed">
+                <span className="visually-hidden">Playback speed</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M3 17a9 9 0 1 1 18 0M5 17h14M12 5v2M5.5 9.5l1.5 1M18.5 9.5l-1.5 1M12 16l3-4" />
+                  <circle cx="12" cy="16" r="1" />
+                </svg>
+                <select
+                  value={audioRate}
+                  title="Changing speed restarts spoken verses"
+                  onChange={(event) => changeAudioRate(Number(event.target.value))}
+                >
+                  {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
+                    <option key={rate} value={rate}>{formatRate(rate)}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="desktop-player-voice">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />
+                </svg>
+                <VoiceSelector
+                  id="dock-voice"
+                  label="Player voice"
+                  hint="next listen"
+                  availableVoices={availableVoices}
+                  selectedVoiceURI={selectedVoiceURI}
+                  disabled={!('speechSynthesis' in window)}
+                  onChange={chooseVoice}
+                  onRefresh={updateVoices}
+                  compact
+                />
+              </div>
             </div>
-            <p className="playlist-status" role="status" aria-live="polite">
+          )}
+          {!isPlayerOpen && (
+            <p className="visually-hidden" role="status" aria-live="polite">
               {player.isPlaying
                 ? player.isPaused
                   ? 'Paused'
                   : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
                 : 'Ready'}
             </p>
-          </div>
-          <div className="bottom-player-audio">
-            <VoiceSelector
-              id="audio-voice"
-              label="Voice"
-              hint="next listen"
-              availableVoices={availableVoices}
-              selectedVoiceURI={selectedVoiceURI}
-              disabled={!('speechSynthesis' in window)}
-              onChange={chooseVoice}
-            />
-            <div className="audio-speed-control">
-              <label htmlFor="audio-speed">
-                Playback speed <span className="field-hint">next listen</span>
-              </label>
-              <input
-                id="audio-speed"
-                type="range"
-                min="0.5"
-                max="2"
-                step="0.25"
-                value={audioRate}
-                onChange={(event) => setAudioRate(Number(event.target.value))}
-                aria-valuetext={formatRate(audioRate)}
+          )}
+          {audioMessage && !isPlayerOpen && <p className="bottom-player-message" role="status">{audioMessage}</p>}
+        </section>
+      )}
+      {isPlayerOpen && hasCollection && playerScripture && (
+        <dialog
+          ref={playerDialogRef}
+          className="expanded-player"
+          aria-labelledby="expanded-player-title"
+          onCancel={(event) => {
+            event.preventDefault()
+            closePlayerDialog()
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closePlayerDialog()
+          }}
+        >
+          <header className="expanded-player-header">
+            <button
+              className="expanded-player-close"
+              type="button"
+              aria-label="Close player"
+              onClick={closePlayerDialog}
+              autoFocus
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="m5 9 7 7 7-7" />
+              </svg>
+            </button>
+            <div>
+              <h2 id="expanded-player-title">VerseWell</h2>
+              <p>Practice · {folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}</p>
+            </div>
+          </header>
+          <div className="expanded-player-body">
+            <div className="expanded-verse-card">
+              <p className="expanded-card-reference">{playerScripture.reference}</p>
+              <div className="expanded-card-ornament" aria-hidden="true"><span />✝<span /></div>
+              <p className="expanded-verse-text">
+                {isPracticing && !isRevealed && selectedScripture?.id === playerScripture.id
+                  ? 'Take a breath. Say the verse from memory.'
+                  : playerScripture.text}
+              </p>
+              <span className="expanded-translation">{playerScripture.translation}</span>
+            </div>
+            {playerScripture.copyright && (
+              <p className="expanded-copyright">
+                Scripture text provided by API.Bible. {playerScripture.copyright}
+              </p>
+            )}
+            <div className="expanded-track-info">
+              <div className="expanded-track-copy">
+                <h3>{playerScripture.reference}</h3>
+                <p>{playerScripture.translation}</p>
+              </div>
+              <div className="expanded-speed">
+                <label className="expanded-speed-select">
+                  <span className="visually-hidden">Playback speed</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M4.6 17a9 9 0 1 1 14.8 0M12 14l3.5-4.5M9 17h6" />
+                    <circle cx="12" cy="14" r="1" />
+                  </svg>
+                  <select
+                    value={audioRate}
+                    aria-describedby="audio-speed-hint"
+                    onChange={(event) => changeAudioRate(Number(event.target.value))}
+                  >
+                    {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
+                      <option key={rate} value={rate}>{formatRate(rate)}</option>
+                    ))}
+                  </select>
+                  <svg className="expanded-speed-chevron" aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="m7 10 5 5 5-5" />
+                  </svg>
+                </label>
+                <span id="audio-speed-hint">Changing speed restarts spoken verses</span>
+              </div>
+            </div>
+            {renderPlayerControls(true)}
+            <p className="expanded-status" role="status" aria-live="polite">
+              {player.isPlaying
+                ? player.isPaused
+                  ? 'Paused'
+                  : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
+                : 'Ready'}
+            </p>
+            {audioMessage && <p className="expanded-audio-error" role="status">{audioMessage}</p>}
+            {storageMessage && <p className="expanded-audio-error" role="status">{storageMessage}</p>}
+            <div className="expanded-settings">
+              <VoiceSelector
+                id="audio-voice"
+                label="Voice for listening"
+                hint="next listen"
+                availableVoices={availableVoices}
+                selectedVoiceURI={selectedVoiceURI}
+                disabled={!('speechSynthesis' in window)}
+                onChange={chooseVoice}
+                onRefresh={updateVoices}
               />
-              <output htmlFor="audio-speed">{formatRate(audioRate)}</output>
             </div>
           </div>
-          {audioMessage && <p className="bottom-player-message" role="status">{audioMessage}</p>}
-        </section>
+        </dialog>
+      )}
+      {isCreatingFolder && (
+        <dialog
+          ref={folderDialogRef}
+          className="folder-dialog"
+          aria-labelledby="folder-dialog-title"
+          onCancel={(event) => {
+            event.preventDefault()
+            closeFolderDialog()
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeFolderDialog()
+          }}
+        >
+          <NewFolderForm error={folderError} onCreate={createFolder} onCancel={closeFolderDialog} />
+        </dialog>
       )}
       {isAdding && (
         <dialog
@@ -1801,6 +2174,7 @@ function App() {
             selectedVoiceURI={selectedVoiceURI}
             voiceSelectionDisabled={!('speechSynthesis' in window)}
             onChooseVoice={chooseVoice}
+            onRefreshVoices={updateVoices}
             onAdd={addScripture}
             onCancel={closeAddDialog}
           />
@@ -1822,6 +2196,7 @@ type AddScriptureFormProps = {
   selectedVoiceURI: string
   voiceSelectionDisabled: boolean
   onChooseVoice: (voiceURI: string) => void
+  onRefreshVoices: () => void
   onAdd: (
     reference: string,
     translation: string,
@@ -1841,6 +2216,7 @@ function AddScriptureForm({
   selectedVoiceURI,
   voiceSelectionDisabled,
   onChooseVoice,
+  onRefreshVoices,
   onAdd,
   onCancel,
 }: AddScriptureFormProps) {
@@ -1963,6 +2339,7 @@ function AddScriptureForm({
     const utterance = new SpeechSynthesisUtterance(previewSpeech)
     utterance.voice =
       availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
+    if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
     utterance.onend = () => {
       if (requestId !== previewRequestRef.current) return
       setIsVoicePreviewing(false)
@@ -2464,6 +2841,7 @@ function AddScriptureForm({
           availableVoices={availableVoices}
           selectedVoiceURI={selectedVoiceURI}
           disabled={voiceSelectionDisabled}
+          onRefresh={onRefreshVoices}
           onChange={(voiceURI) => {
             stopPreview()
             onChooseVoice(voiceURI)
@@ -2573,39 +2951,198 @@ function AddScriptureForm({
   )
 }
 
+type FolderActionsProps = {
+  folder: ScriptureFolder
+  onRename: (name: string) => string | null
+  onDelete: () => void
+}
+
+function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
+  const [isOpen, setIsOpen] = useState(false)
+  const [isRenaming, setIsRenaming] = useState(false)
+  const [name, setName] = useState(folder.name)
+  const [error, setError] = useState<string | null>(null)
+  const actionsRef = useRef<HTMLDivElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    if (!isOpen) return
+    function dismiss(event: PointerEvent) {
+      if (event.target instanceof Node && !actionsRef.current?.contains(event.target)) {
+        setIsOpen(false)
+        setIsRenaming(false)
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [isOpen])
+
+  function close() {
+    setIsOpen(false)
+    setIsRenaming(false)
+    setError(null)
+    buttonRef.current?.focus()
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const result = onRename(name)
+    if (result) {
+      setError(result)
+    } else {
+      close()
+    }
+  }
+
+  return (
+    <div
+      className={`folder-actions${isOpen ? ' is-open' : ''}`}
+      ref={actionsRef}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && isOpen) {
+          event.stopPropagation()
+          close()
+        }
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+          setIsOpen(false)
+          setIsRenaming(false)
+        }
+      }}
+    >
+      <button
+        ref={buttonRef}
+        className="folder-actions-button"
+        type="button"
+        aria-label={`Options for ${folder.name} folder`}
+        aria-expanded={isOpen}
+        onClick={() => {
+          setIsOpen((open) => !open)
+          setIsRenaming(false)
+          setError(null)
+        }}
+      >
+        <svg aria-hidden="true" viewBox="0 0 20 20">
+          <circle cx="4" cy="10" r="1.5" />
+          <circle cx="10" cy="10" r="1.5" />
+          <circle cx="16" cy="10" r="1.5" />
+        </svg>
+      </button>
+      {isOpen && (
+        <div className="folder-action-menu">
+          {isRenaming ? (
+            <form className="folder-rename-form" onSubmit={submit}>
+              <label>
+                Folder name
+                <input
+                  autoFocus
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={40}
+                  required
+                />
+              </label>
+              {error && <p className="form-error" role="alert">{error}</p>}
+              <button type="submit">Save</button>
+              <button type="button" onClick={close}>Cancel</button>
+            </form>
+          ) : (
+            <>
+              <button type="button" onClick={() => {
+                setName(folder.name)
+                setError(null)
+                setIsRenaming(true)
+              }}>Rename</button>
+              <button type="button" aria-label={`Delete ${folder.name} folder`} onClick={() => {
+                close()
+                onDelete()
+              }}>Delete</button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 type NewFolderFormProps = {
   error: string
-  onCreate: (name: string) => boolean
+  onCreate: (name: string, icon: FolderIconId) => boolean
   onCancel: () => void
 }
 
 function NewFolderForm({ error, onCreate, onCancel }: NewFolderFormProps) {
   const [name, setName] = useState('')
+  const [icon, setIcon] = useState<FolderIconId>('folder')
+  const [category, setCategory] = useState<FolderIconCategory>('Popular')
+  const [nameError, setNameError] = useState('')
+  const iconPickerRef = useRef<HTMLDivElement | null>(null)
+  const categories: FolderIconCategory[] = ['Popular', 'Faith', 'People', 'Places', 'Objects', 'Symbols', 'All']
+  const visibleIcons = folderIcons.filter((item) =>
+    category === 'All' || (category === 'Popular' ? item.popular : item.category === category),
+  )
+
+  useEffect(() => {
+    if (iconPickerRef.current) iconPickerRef.current.scrollTop = 0
+  }, [category])
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const cleanName = name.trim()
-    if (!cleanName) return
-    if (onCreate(cleanName)) setName('')
+    if (!cleanName) {
+      setNameError('Enter a folder name.')
+      return
+    }
+    setNameError('')
+    onCreate(cleanName, icon)
   }
 
   return (
-    <form className="folder-form" onSubmit={submit}>
-      <label className="visually-hidden" htmlFor="new-folder-name">Folder name</label>
-      <input
-        id="new-folder-name"
-        autoFocus
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        placeholder="e.g. Marriage preparation"
-        maxLength={40}
-        required
-      />
-      <div className="folder-form-actions">
-        <button className="button button-primary button-small" type="submit">Create</button>
-        <button className="text-button" type="button" onClick={onCancel}>Cancel</button>
+    <form id="new-folder-form" className="folder-form" onSubmit={submit}>
+      <button className="folder-dialog-close" type="button" aria-label="Close create folder dialog" onClick={onCancel}>
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15" /></svg>
+      </button>
+      <div className="folder-dialog-heading">
+        <div className="folder-dialog-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 5h7l2 2h9v7M3 5v14h9M17 15v7M13.5 18.5h7" /></svg>
+        </div>
+        <div>
+          <h2 id="folder-dialog-title">Create New Folder</h2>
+          <p>Organize your verses by topic, theme or study.</p>
+        </div>
       </div>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      <label className="folder-name-label" htmlFor="new-folder-name">Folder Name</label>
+      <input id="new-folder-name" autoFocus value={name} onChange={(event) => {
+        setName(event.target.value)
+        setNameError('')
+      }} placeholder="e.g., Humility, Grace, Prayer" maxLength={40} required />
+      {(nameError || error) && <p className="form-error" role="alert">{nameError || error}</p>}
+      <div className="folder-icon-heading" id="folder-icons-label">Choose an Icon</div>
+      <div className="folder-icon-categories" aria-label="Icon categories">
+        {categories.map((item) => (
+          <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>
+        ))}
+      </div>
+      <div ref={iconPickerRef} className="folder-icon-picker" role="group" aria-labelledby="folder-icons-label">
+        {visibleIcons.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-label={`${item.label} icon`}
+            title={item.label}
+            aria-pressed={icon === item.id}
+            onClick={() => setIcon(item.id)}
+          >
+            <FolderIcon name={item.id} />
+          </button>
+        ))}
+      </div>
+      {visibleIcons.length > 12 && <p className="folder-icon-scroll-hint">Scroll for more icons</p>}
+      <div className="folder-form-actions">
+        <button className="folder-cancel-button" type="button" onClick={onCancel}>Cancel</button>
+        <button className="folder-submit-button" type="submit"><span aria-hidden="true">＋</span> Create Folder</button>
+      </div>
     </form>
   )
 }

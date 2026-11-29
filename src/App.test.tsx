@@ -40,6 +40,7 @@ type TestScripture = {
 type MockUtterance = {
   text: string
   rate: number
+  lang: string
   voice: SpeechSynthesisVoice | null
   onend: (() => void) | null
   onerror: ((event: { error: string }) => void) | null
@@ -47,6 +48,7 @@ type MockUtterance = {
 
 class TestUtterance implements MockUtterance {
   rate = 1
+  lang = ''
   voice: SpeechSynthesisVoice | null = null
   onend: (() => void) | null = null
   onerror: ((event: { error: string }) => void) | null = null
@@ -56,8 +58,13 @@ class TestUtterance implements MockUtterance {
 
 type MockAudioElement = {
   playbackRate: number
+  volume: number
+  currentTime: number
+  duration: number
   onended: (() => void) | null
   onerror: (() => void) | null
+  ontimeupdate: (() => void) | null
+  ondurationchange: (() => void) | null
   play: ReturnType<typeof vi.fn>
   pause: ReturnType<typeof vi.fn>
 }
@@ -69,8 +76,13 @@ function setupAudioPlayback(
   let urlIndex = 0
   class TestAudio {
     playbackRate = 1
+    volume = 1
+    currentTime = 0
+    duration = Number.NaN
     onended: (() => void) | null = null
     onerror: (() => void) | null = null
+    ontimeupdate: (() => void) | null = null
+    ondurationchange: (() => void) | null = null
     play = vi.fn(playImplementation)
     pause = vi.fn()
 
@@ -217,6 +229,12 @@ async function openManualAddForm(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByRole('dialog', { name: 'Add a verse' }),
   ).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /Enter manually/ }))
+}
+
+async function openPlayer(user: ReturnType<typeof userEvent.setup>) {
+  const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+  await user.click(within(dock).getByRole('button', { name: /Open player for/ }))
+  return screen.getByRole('dialog', { name: 'VerseWell' })
 }
 
 describe('VerseWell application', () => {
@@ -486,7 +504,7 @@ describe('VerseWell application', () => {
     })
     await user.type(search, 'humility')
     expect(screen.getByRole('heading', { name: 'Philippians 2:3' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /John 4:8/ })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('complementary', { name: 'Your scripture library' })).queryByRole('button', { name: /John 4:8/ })).not.toBeInTheDocument()
 
     await user.clear(search)
     const marriageTag = screen.getAllByRole('button', {
@@ -496,7 +514,7 @@ describe('VerseWell application', () => {
     expect(screen.getByRole('heading', { name: 'John 4:8' })).toBeInTheDocument()
     expect(marriageTag).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(screen.getByRole('button', { name: 'All verses 3' }))
+    await user.click(screen.getByRole('button', { name: /^All verses 3/ }))
     expect(screen.getByRole('heading', { name: 'John 4:8' })).toBeInTheDocument()
     expect(
       screen.getAllByRole('button', { name: '#marriage preparation' })[0],
@@ -526,6 +544,13 @@ describe('VerseWell application', () => {
     const player = screen.getByRole('region', { name: 'Verse playlist player' })
     expect(within(player).getByText('First 1:1', { selector: '.playlist-title' })).toBeInTheDocument()
     expect(within(player).getByRole('button', { name: 'Play verses' })).toBeInTheDocument()
+    expect(within(player).queryByText('First verse in the collection.')).not.toBeInTheDocument()
+    expect(within(player).getByRole('combobox', { name: 'Playback speed' })).toBeInTheDocument()
+    expect(within(player).getByRole('combobox', { name: 'Player voice' })).toBeInTheDocument()
+    expect(within(player).queryByRole('button', { name: 'Open expanded player' })).not.toBeInTheDocument()
+    expect(within(player).queryByRole('slider', { name: 'Recording volume' })).not.toBeInTheDocument()
+    expect(within(player).getByRole('button', { name: 'Shuffle verses' })).toBeInTheDocument()
+    expect(within(player).getByRole('button', { name: 'Repeat playlist' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Prayer 2' }))
     expect(screen.getByRole('heading', { name: 'Prayer' })).toBeInTheDocument()
@@ -539,6 +564,14 @@ describe('VerseWell application', () => {
     expect(within(player).getByText('Ready to play Prayer')).toBeInTheDocument()
     expect(within(player).getByRole('button', { name: 'Play folder' })).toBeInTheDocument()
     expect(secondTrack).toHaveClass('is-selected')
+    const expanded = await openPlayer(user)
+    expect(within(expanded).getByText('Practice · Prayer')).toBeInTheDocument()
+    expect(within(expanded).getByText('Second verse in the collection.')).toBeInTheDocument()
+    expect(within(expanded).getByLabelText(/Playback speed/)).toBeInTheDocument()
+    expect(within(expanded).getByLabelText(/Voice/)).toBeInTheDocument()
+    expect(within(expanded).getByRole('button', { name: 'Shuffle verses' })).toBeInTheDocument()
+    expect(within(expanded).getByRole('button', { name: 'Repeat playlist' })).toBeInTheDocument()
+    expect(speech.synthesis.speak).not.toHaveBeenCalled()
   })
 
   it('supports empty search results and restores the collection with Show all verses', async () => {
@@ -551,6 +584,123 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Show all verses' }))
 
     expect(screen.getByRole('heading', { name: 'Psalm 23:1' })).toBeInTheDocument()
+  })
+
+  it('only shows the volume control for the current verse with a recording', async () => {
+    seedLibrary([
+      makeScripture({ id: 'speech', reference: 'First 1:1' }),
+      makeScripture({ id: 'recorded', reference: 'Second 2:2', audioId: 'recorded' }),
+    ])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    expect(within(dock).queryByLabelText('Recording volume')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Second 2:2/ }))
+    expect(within(dock).getByLabelText('Recording volume')).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: /First 1:1/ }))
+    expect(within(dock).queryByLabelText('Recording volume')).not.toBeInTheDocument()
+  })
+
+  it('keeps playback options in the expanded player and playback continues after closing', async () => {
+    seedLibrary([makeScripture()])
+    renderApp()
+    expect(screen.queryByText('Playback settings')).not.toBeInTheDocument()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.selectOptions(within(dock).getByLabelText('Playback speed'), '0.75')
+    const player = await openPlayer(user)
+    expect(within(player).getByText('Practice · No folder')).toBeInTheDocument()
+    expect(within(player).getByLabelText(/Playback speed/)).toHaveValue('0.75')
+    await user.selectOptions(screen.getByLabelText(/Voice/), 'voice-us')
+    await user.selectOptions(screen.getByLabelText(/Playback speed/), '1.5')
+    await user.click(screen.getByRole('button', { name: 'Shuffle verses' }))
+    await user.click(screen.getByRole('button', { name: 'Repeat playlist' }))
+    await user.click(within(player).getByRole('button', { name: 'Play verses' }))
+    expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('voice-us')
+    expect(lastUtterance(speech.synthesis).rate).toBe(1.5)
+    await user.click(within(player).getByRole('button', { name: 'Pause playlist' }))
+    expect(within(player).getByRole('button', { name: 'Resume playlist' })).toBeInTheDocument()
+    await user.click(within(player).getByRole('button', { name: 'Resume playlist' }))
+    await user.click(within(player).getByRole('button', { name: 'Close player' }))
+    expect(within(dock).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+    expect(within(dock).getByLabelText('Playback speed')).toHaveValue('1.5')
+    const reopened = await openPlayer(user)
+    expect(within(reopened).getByLabelText(/Playback speed/)).toHaveValue('1.5')
+    expect(within(reopened).getByRole('button', { name: 'Shuffle verses' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(reopened).getByRole('button', { name: 'Repeat playlist' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('selects and refreshes voices in the laptop player and shares the selection', async () => {
+    seedLibrary([makeScripture()])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    const voice = within(dock).getByRole('combobox', { name: 'Player voice' })
+    speech.synthesis.getVoices.mockReturnValue([makeVoice('English India', 'en_IN', 'voice-india')])
+    await user.click(voice)
+    await user.selectOptions(voice, 'voice-india')
+    expect(window.localStorage.getItem(VOICE_KEY)).toBe('voice-india')
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('voice-india')
+    const expanded = await openPlayer(user)
+    expect(within(expanded).getByLabelText(/Voice/)).toHaveValue('voice-india')
+    await user.selectOptions(within(expanded).getByLabelText(/Voice/), '')
+    await user.click(within(expanded).getByRole('button', { name: 'Close player' }))
+    expect(within(dock).getByRole('combobox', { name: 'Player voice' })).toHaveValue('')
+  })
+
+  it('can refresh an initially empty voice list from the laptop player', async () => {
+    speech.synthesis.getVoices.mockReturnValue([])
+    seedLibrary([makeScripture()])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    speech.synthesis.getVoices.mockReturnValue([makeVoice('English India', 'en_IN', 'voice-india')])
+    await user.click(within(dock).getByRole('button', { name: 'Refresh voices' }))
+    expect(within(dock).getByRole('option', { name: 'English India (en_IN)' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('updates the expanded verse and folder as the playlist advances', async () => {
+    seedLibrary(
+      [
+        makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer', text: 'First text.' }),
+        makeScripture({ id: 'two', reference: 'Second 2:2', text: 'Second text.' }),
+      ],
+      [{ id: 'prayer', name: 'Prayer' }],
+    )
+    renderApp()
+    const expanded = await openPlayer(user)
+    expect(within(expanded).getByText('Practice · Prayer')).toBeInTheDocument()
+    expect(within(expanded).getByText('First text.')).toBeInTheDocument()
+    expect(speech.synthesis.speak).not.toHaveBeenCalled()
+    await user.click(within(expanded).getByRole('button', { name: 'Play verses' }))
+    await user.click(within(expanded).getByRole('button', { name: 'Next verse' }))
+    expect(within(expanded).getByText('Practice · No folder')).toBeInTheDocument()
+    expect(within(expanded).getByText('Second text.')).toBeInTheDocument()
+    expect(within(expanded).getByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
+    fireEvent(expanded, new Event('cancel', { bubbles: false, cancelable: true }))
+    expect(screen.queryByRole('dialog', { name: 'VerseWell' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+  })
+
+  it('opens the player from the dock without opening it from playback controls', async () => {
+    seedLibrary([makeScripture()])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    expect(screen.queryByRole('dialog', { name: 'VerseWell' })).not.toBeInTheDocument()
+    await user.click(dock)
+    expect(screen.getByRole('dialog', { name: 'VerseWell' })).toBeInTheDocument()
+  })
+
+  it('keeps the verse hidden in the expanded player during recall practice', async () => {
+    seedLibrary([makeScripture()])
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Practice recall' }))
+    const expanded = await openPlayer(user)
+    expect(within(expanded).getByText('Take a breath. Say the verse from memory.')).toBeInTheDocument()
+    expect(within(expanded).queryByText('The Lord is my shepherd.')).not.toBeInTheDocument()
+    await user.click(within(expanded).getByRole('button', { name: 'Close player' }))
+    await user.click(screen.getByRole('button', { name: 'Reveal verse' }))
+    const reopened = await openPlayer(user)
+    expect(within(reopened).getByText('The Lord is my shepherd.')).toBeInTheDocument()
   })
 
   it('adds a verse with normalized tags and closes the modal after saving', async () => {
@@ -790,26 +940,48 @@ describe('VerseWell application', () => {
     if (!storedRecording) throw new Error('The audio recording was not saved.')
     expect(await readBlobText(storedRecording)).toBe('recorded verse')
 
-    fireEvent.change(screen.getByLabelText(/Playback speed/), {
-      target: { value: '1.5' },
-    })
+    const expandedPlayer = await openPlayer(user)
+    await user.selectOptions(screen.getByLabelText(/Playback speed/), '1.5')
+    await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     const audio = setupAudioPlayback()
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     const referenceUtterance = lastUtterance(speech.synthesis)
     expect(referenceUtterance.text).toBe('Romans 12:12')
+    expect(screen.getByRole('slider', { name: 'Recording volume' })).toBeDisabled()
+    expect(screen.queryByLabelText('Recording playback time')).not.toBeInTheDocument()
 
-    act(() => referenceUtterance.onend?.())
+    act(() => {
+      referenceUtterance.onend?.()
+      fireEvent.change(screen.getByLabelText('Playback speed'), { target: { value: '2' } })
+    })
     await waitFor(() => expect(audio.instances).toHaveLength(1))
-    expect(audio.instances[0].playbackRate).toBe(1.5)
+    expect(audio.instances[0].playbackRate).toBe(2)
+    expect(audio.instances[0].play).toHaveBeenCalledOnce()
+    act(() => {
+      audio.instances[0].duration = 34
+      audio.instances[0].currentTime = 12.5
+      audio.instances[0].ondurationchange?.()
+      audio.instances[0].ontimeupdate?.()
+    })
+    expect(screen.getByText('0:12 / 0:34')).toBeInTheDocument()
+    const volume = screen.getByRole('slider', { name: 'Recording volume' })
+    expect(volume).toBeEnabled()
+    fireEvent.change(volume, { target: { value: '0.5' } })
+    expect(audio.instances[0].volume).toBe(0.5)
+    await user.selectOptions(screen.getByLabelText('Playback speed'), '0.75')
+    expect(audio.instances[0].playbackRate).toBe(0.75)
+    expect(audio.instances[0].currentTime).toBe(12.5)
     expect(audio.instances[0].play).toHaveBeenCalledOnce()
 
     await user.click(screen.getByRole('button', { name: 'Stop listening' }))
+    expect(volume).toBeDisabled()
     expect(audio.instances[0].pause).toHaveBeenCalled()
     expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
 
     await user.click(screen.getByRole('button', { name: 'Play verses' }))
     act(() => lastUtterance(speech.synthesis).onend?.())
     await waitFor(() => expect(audio.instances).toHaveLength(2))
+    expect(audio.instances[1].volume).toBe(0.5)
     await user.click(screen.getByRole('button', { name: 'Pause playlist' }))
     expect(audio.instances[1].pause).toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Resume playlist' }))
@@ -1138,6 +1310,7 @@ describe('VerseWell application', () => {
     renderApp()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
 
+    await user.click(screen.getByRole('button', { name: 'Options for Recorded verses folder' }))
     await user.click(
       screen.getByRole('button', { name: 'Delete Recorded verses folder' }),
     )
@@ -1146,7 +1319,7 @@ describe('VerseWell application', () => {
     )
     await waitFor(() =>
       expect(
-        screen.queryByRole('button', { name: 'Delete Recorded verses folder' }),
+        screen.queryByRole('button', { name: 'Options for Recorded verses folder' }),
       ).not.toBeInTheDocument(),
     )
     await expect(readVerseAudio('verse-1')).resolves.toBeNull()
@@ -1163,6 +1336,7 @@ describe('VerseWell application', () => {
     renderApp()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
 
+    await user.click(screen.getByRole('button', { name: 'Options for Recorded verses folder' }))
     await user.click(
       screen.getByRole('button', { name: 'Delete Recorded verses folder' }),
     )
@@ -1190,22 +1364,33 @@ describe('VerseWell application', () => {
   it('creates folders, rejects duplicate names without changing case, and cancels creation', async () => {
     seedLibrary([makeScripture()])
     renderApp()
-    await user.click(screen.getByRole('button', { name: 'Create folder' }))
-    await user.type(screen.getByLabelText('Folder name'), '  Marriage preparation  ')
-    await user.click(screen.getByRole('button', { name: 'Create' }))
+    const header = screen.getByRole('searchbox').closest<HTMLElement>('.library-header')
+    if (!header) throw new Error('Library header is missing.')
+    const createFolderButton = within(header).getByRole('button', { name: 'Create folder' })
+    expect(within(header).getByRole('button', { name: 'Add a verse' })).toHaveTextContent('Add verse')
+    await user.click(createFolderButton)
+    const dialog = screen.getByRole('dialog', { name: 'Create New Folder' })
+    expect(within(dialog).getByLabelText('Folder Name')).toHaveFocus()
+    await user.type(within(dialog).getByLabelText('Folder Name'), '  Marriage preparation  ')
+    await user.click(within(dialog).getByRole('button', { name: 'Create Folder' }))
 
     expect(screen.getByRole('button', { name: 'Marriage preparation 0' })).toBeInTheDocument()
     expect(window.localStorage.getItem(FOLDERS_KEY)).toContain('Marriage preparation')
 
     await user.click(screen.getByRole('button', { name: 'Create folder' }))
-    await user.type(screen.getByLabelText('Folder name'), 'marriage preparation')
-    await user.click(screen.getByRole('button', { name: 'Create' }))
+    await user.type(screen.getByLabelText('Folder Name'), 'marriage preparation')
+    await user.click(within(screen.getByRole('dialog', { name: 'Create New Folder' })).getByRole('button', { name: 'Create Folder' }))
     expect(screen.getByRole('alert')).toHaveTextContent(
       'A folder with that name already exists.',
     )
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByLabelText('Folder name')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Folder Name')).not.toBeInTheDocument()
+    expect(createFolderButton).toHaveFocus()
+    await user.click(createFolderButton)
+    fireEvent(screen.getByRole('dialog', { name: 'Create New Folder' }), new Event('cancel', { cancelable: true }))
+    expect(createFolderButton).toHaveFocus()
+    expect(screen.queryByLabelText('Folder Name')).not.toBeInTheDocument()
   })
 
   it('ignores a blank folder submission and clears the error when opening folder creation', async () => {
@@ -1213,8 +1398,70 @@ describe('VerseWell application', () => {
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Create folder' }))
     fireEvent.submit(document.querySelector('.folder-form') as HTMLFormElement)
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a folder name.')
     expect(screen.queryByRole('button', { name: /folder 0/i })).not.toBeInTheDocument()
+  })
+
+  it('saves the chosen folder icon and shows it on the folder and playlist after reload and rename', async () => {
+    seedLibrary([makeScripture()])
+    const app = renderApp()
+    await user.click(screen.getByRole('button', { name: 'Create folder' }))
+    const dialog = screen.getByRole('dialog', { name: 'Create New Folder' })
+    await user.type(within(dialog).getByLabelText('Folder Name'), 'Prayer')
+    await user.click(within(dialog).getByRole('button', { name: 'Faith' }))
+    expect(within(dialog).queryByRole('button', { name: 'Heart icon' })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Prayer icon' }))
+    expect(within(dialog).getByRole('button', { name: 'Prayer icon' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(dialog).getByRole('button', { name: 'All' }))
+    expect(within(dialog).getByRole('button', { name: 'Prayer icon' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dialog).getByRole('button', { name: 'Home icon' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Create Folder' }))
+
+    expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')).toEqual([
+      { id: 'generated-1', name: 'Prayer', icon: 'prayer' },
+    ])
+    expect(screen.getByRole('button', { name: 'Prayer 0' }).querySelector('svg')).toHaveAttribute('data-icon', 'prayer')
+    expect(screen.getByRole('region', { name: 'Verse study' }).querySelector('.folder-album-art svg')).toHaveAttribute('data-icon', 'prayer')
+    await user.click(screen.getByRole('button', { name: 'Options for Prayer folder' }))
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    await user.clear(screen.getByLabelText('Folder name'))
+    await user.type(screen.getByLabelText('Folder name'), 'Daily prayer')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    app.unmount()
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Daily prayer 0' }))
+    expect(screen.getByRole('button', { name: 'Daily prayer 0' }).querySelector('svg')).toHaveAttribute('data-icon', 'prayer')
+    expect(screen.getByRole('region', { name: 'Verse study' }).querySelector('.folder-album-art svg')).toHaveAttribute('data-icon', 'prayer')
+  })
+
+  it('shows the default folder icon for previously saved folders', async () => {
+    seedLibrary([makeScripture()], [{ id: 'old', name: 'Existing' }])
+    renderApp()
+    const folder = screen.getByRole('button', { name: 'Existing 0' })
+    expect(folder.querySelector('svg')).toHaveAttribute('data-icon', 'folder')
+    await user.click(folder)
+    expect(screen.getByRole('region', { name: 'Verse study' }).querySelector('.folder-album-art svg')).toHaveAttribute('data-icon', 'folder')
+  })
+
+  it('offers at least 25 distinct icons and saves a newly added icon', async () => {
+    seedLibrary([makeScripture()])
+    const app = renderApp()
+    await user.click(screen.getByRole('button', { name: 'Create folder' }))
+    const dialog = screen.getByRole('dialog', { name: 'Create New Folder' })
+    await user.click(within(dialog).getByRole('button', { name: 'All' }))
+    const icons = within(within(dialog).getByRole('group', { name: 'Choose an Icon' })).getAllByRole('button')
+    const names = icons.map((button) => button.getAttribute('aria-label'))
+    expect(new Set(names).size).toBeGreaterThanOrEqual(25)
+    await user.click(within(dialog).getByRole('button', { name: 'Faith' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Fish icon' }))
+    await user.type(within(dialog).getByLabelText('Folder Name'), 'Faith')
+    await user.click(within(dialog).getByRole('button', { name: 'Create Folder' }))
+    app.unmount()
+    renderApp()
+    const folder = screen.getByRole('button', { name: 'Faith 0' })
+    expect(folder.querySelector('svg')).toHaveAttribute('data-icon', 'fish')
+    await user.click(folder)
+    expect(screen.getByRole('region', { name: 'Verse study' }).querySelector('.folder-album-art svg')).toHaveAttribute('data-icon', 'fish')
   })
 
   it('organizes a verse into a folder and updates its tags', async () => {
@@ -1277,6 +1524,87 @@ describe('VerseWell application', () => {
     expect(readStoredScriptures().map((verse) => verse.id)).toEqual(['second'])
   })
 
+  it('renames a folder without changing its verses and persists the name', async () => {
+    const verses = [
+      makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer', practiceCount: 2 }),
+      makeScripture({ id: 'two', reference: 'Second 2:2', folderId: 'prayer', tags: ['hope'] }),
+      makeScripture({ id: 'outside', reference: 'Outside 3:3' }),
+    ]
+    seedLibrary(verses, [{ id: 'prayer', name: 'Prayer' }])
+    const app = renderApp()
+    await user.click(screen.getByRole('button', { name: 'Prayer 2' }))
+    await user.click(screen.getByRole('button', { name: 'Play folder' }))
+    await user.click(screen.getByRole('button', { name: 'Options for Prayer folder' }))
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    await user.clear(screen.getByLabelText('Folder name'))
+    await user.type(screen.getByLabelText('Folder name'), '  Daily prayer  ')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(screen.getByText('Playing Daily prayer')).toBeInTheDocument()
+    expect(screen.getByText('Verses in Daily prayer')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Verse list' })).getAllByRole('button')).toHaveLength(2)
+    expect(readStoredScriptures()).toEqual(verses)
+    expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')).toEqual([
+      { id: 'prayer', name: 'Daily prayer' },
+    ])
+    app.unmount()
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Daily prayer 2' }))
+    expect(screen.getByText('Verses in Daily prayer')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Verse list' })).getAllByRole('button')).toHaveLength(2)
+  })
+
+  it('validates folder renames and allows cancel and escape', async () => {
+    seedLibrary([makeScripture()], [
+      { id: 'prayer', name: 'Prayer' },
+      { id: 'hope', name: 'Hope' },
+    ])
+    renderApp()
+    const options = screen.getByRole('button', { name: 'Options for Prayer folder' })
+    await user.click(options)
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    await user.clear(screen.getByLabelText('Folder name'))
+    await user.type(screen.getByLabelText('Folder name'), '   ')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a folder name.')
+    await user.clear(screen.getByLabelText('Folder name'))
+    await user.type(screen.getByLabelText('Folder name'), 'hOpE')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('A folder with that name already exists.')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(options).toHaveFocus()
+    expect(options).toHaveAttribute('aria-expanded', 'false')
+    await user.click(options)
+    await user.keyboard('{Escape}')
+    expect(options).toHaveFocus()
+    expect(options).toHaveAttribute('aria-expanded', 'false')
+    await user.click(options)
+    await user.click(screen.getByRole('searchbox'))
+    expect(options).toHaveAttribute('aria-expanded', 'false')
+    expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0].name).toBe('Prayer')
+    await user.click(options)
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    await user.clear(screen.getByLabelText('Folder name'))
+    await user.type(screen.getByLabelText('Folder name'), 'prayer')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0].name).toBe('prayer')
+  })
+
+  it('reports a storage failure when renaming a folder', async () => {
+    seedLibrary([makeScripture({ folderId: 'prayer' })], [{ id: 'prayer', name: 'Prayer' }])
+    renderApp()
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage disabled')
+    })
+    await user.click(screen.getByRole('button', { name: 'Options for Prayer folder' }))
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    await user.clear(screen.getByLabelText('Folder name'))
+    await user.type(screen.getByLabelText('Folder name'), 'New name')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByText('Could not save your folders. Check your browser storage settings.')).toBeInTheDocument()
+    expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0].name).toBe('Prayer')
+  })
+
   it('warns before deleting a folder and its verses, and leaves data intact on cancellation', async () => {
     seedLibrary(
       [
@@ -1287,6 +1615,7 @@ describe('VerseWell application', () => {
     )
     renderApp()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await user.click(screen.getByRole('button', { name: 'Options for Marriage folder' }))
     const deleteButton = screen.getByRole('button', { name: 'Delete Marriage folder' })
     await user.click(deleteButton)
     expect(confirm).toHaveBeenCalledWith(
@@ -1295,8 +1624,9 @@ describe('VerseWell application', () => {
     expect(readStoredScriptures()).toHaveLength(2)
 
     confirm.mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Options for Marriage folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Marriage folder' }))
-    expect(screen.queryByRole('button', { name: 'Delete Marriage folder' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Options for Marriage folder' })).not.toBeInTheDocument()
     expect(readStoredScriptures().map((verse) => verse.id)).toEqual(['outside'])
     expect(screen.getByRole('heading', { name: 'Outside 1:1' })).toBeInTheDocument()
   })
@@ -1312,10 +1642,12 @@ describe('VerseWell application', () => {
     )
     renderApp()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Options for Study folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Study folder' }))
     expect(confirm).toHaveBeenCalledWith(
       'Delete "Study"? Its 2 saved verses, attached audio recordings, and practice history will also be permanently deleted. This cannot be undone.',
     )
+    await user.click(screen.getByRole('button', { name: 'Options for Unused folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Unused folder' }))
     expect(confirm).toHaveBeenLastCalledWith(
       'Delete the empty folder "Unused"? This cannot be undone.',
@@ -1365,6 +1697,7 @@ describe('VerseWell application', () => {
   it('filters voices to English, persists voice choice, and speaks the reference with the verse', async () => {
     seedLibrary([makeScripture()])
     renderApp()
+    const expandedPlayer = await openPlayer(user)
     const voiceSelect = screen.getByLabelText(/Voice/)
     const options = within(voiceSelect).getAllByRole('option')
 
@@ -1377,10 +1710,12 @@ describe('VerseWell application', () => {
 
     await user.selectOptions(voiceSelect, 'voice-us')
     expect(window.localStorage.getItem(VOICE_KEY)).toBe('voice-us')
+    await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     const utterance = lastUtterance(speech.synthesis)
     expect(utterance.text).toBe('Psalm 23:1. The Lord is my shepherd.')
     expect(utterance.voice?.voiceURI).toBe('voice-us')
+    expect(utterance.lang).toBe('en-US')
     expect(screen.getByRole('button', { name: 'Stop listening' })).toBeInTheDocument()
 
     utterance.onend?.()
@@ -1410,6 +1745,7 @@ describe('VerseWell application', () => {
   it('updates voice options when browser voices change and supports system default', async () => {
     seedLibrary([makeScripture()])
     renderApp()
+    await openPlayer(user)
     expect(screen.getByText('Voices available on this device')).toBeInTheDocument()
     expect(speech.listenerCount()).toBe(1)
 
@@ -1433,25 +1769,119 @@ describe('VerseWell application', () => {
     window.localStorage.setItem(VOICE_KEY, 'missing-voice')
     speech.setVoices([])
     renderApp()
+    const expandedPlayer = await openPlayer(user)
 
-    expect(screen.getByText('Add voices in your device or browser settings')).toBeInTheDocument()
+    expect(screen.getByText(/No English voices found/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Voice/)).toHaveValue('')
+    await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     expect(lastUtterance(speech.synthesis).voice).toBeNull()
+  })
+
+  it('refreshes late-loading Android-style English voices in the player', async () => {
+    speech.synthesis.getVoices.mockReturnValue([])
+    seedLibrary([makeScripture()])
+    renderApp()
+    const player = await openPlayer(user)
+    expect(within(player).getByText(/No English voices found/)).toBeInTheDocument()
+
+    speech.synthesis.getVoices.mockReturnValue([
+      makeVoice('English India', 'en_IN', 'android-voice'),
+      makeVoice('French', 'fr_FR'),
+    ])
+    await user.click(within(player).getByRole('button', { name: 'Refresh voices' }))
+    const voice = within(player).getByLabelText(/Voice/)
+    expect(within(voice).getByRole('option', { name: 'English India (en_IN)' })).toBeInTheDocument()
+    expect(within(voice).queryByRole('option', { name: /French/ })).not.toBeInTheDocument()
+    await user.selectOptions(voice, 'android-voice')
+    await user.click(within(player).getByRole('button', { name: 'Play verses' }))
+    expect(lastUtterance(speech.synthesis).lang).toBe('en-IN')
+    expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('android-voice')
+  })
+
+  it('refreshes voices on focus without a voiceschanged event', async () => {
+    speech.synthesis.getVoices.mockReturnValue([])
+    renderApp()
+    await openManualAddForm(user)
+    speech.synthesis.getVoices.mockReturnValue([makeVoice('English UK', 'en_GB')])
+    await user.click(screen.getByLabelText(/Voice for listening/))
+    expect(screen.getByRole('option', { name: 'English UK (en_GB)' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText(/Voice for listening/), 'English UK-en_GB')
+    await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
+    await user.type(screen.getByLabelText('Verse text'), 'Be joyful in hope.')
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+    expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('English UK-en_GB')
+    expect(lastUtterance(speech.synthesis).lang).toBe('en-GB')
+  })
+
+  it('refreshes voices when returning to the app from device settings', async () => {
+    speech.synthesis.getVoices.mockReturnValue([])
+    seedLibrary([makeScripture()])
+    renderApp()
+    const player = await openPlayer(user)
+    speech.synthesis.getVoices.mockReturnValue([makeVoice('English India', 'en_IN')])
+    fireEvent(document, new Event('visibilitychange'))
+    expect(within(player).getByRole('option', { name: 'English India (en_IN)' })).toBeInTheDocument()
   })
 
   it('adjusts speech speed and handles non-cancel speech errors', async () => {
     seedLibrary([makeScripture()])
     renderApp()
+    const expandedPlayer = await openPlayer(user)
     const speed = screen.getByLabelText(/Playback speed/)
-    fireEvent.change(speed, { target: { value: '1.5' } })
-    expect(screen.getByText('1.5x')).toBeInTheDocument()
+    await user.selectOptions(speed, '1.5')
+    expect(speed).toHaveValue('1.5')
 
+    await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     const utterance = lastUtterance(speech.synthesis)
     expect(utterance.rate).toBe(1.5)
     act(() => utterance.onerror?.({ error: 'network' }))
     expect(screen.getByText('The verse could not be played. Try again.')).toBeInTheDocument()
+  })
+
+  it('immediately restarts speech at the chosen speed without changing the voice', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+    ])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    const original = lastUtterance(speech.synthesis)
+    await user.selectOptions(within(dock).getByLabelText('Playback speed'), '1.5')
+    const restarted = lastUtterance(speech.synthesis)
+    expect(restarted).not.toBe(original)
+    expect(restarted.text).toBe(original.text)
+    expect(restarted.rate).toBe(1.5)
+    expect(restarted.voice).toBeNull()
+    act(() => original.onend?.())
+    expect(screen.getByText('Verse 1 of 2')).toBeInTheDocument()
+    act(() => restarted.onend?.())
+    expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
+    expect(lastUtterance(speech.synthesis).rate).toBe(1.5)
+
+    await user.click(within(dock).getByRole('button', { name: 'Pause playlist' }))
+    await user.selectOptions(within(dock).getByLabelText('Playback speed'), '0.75')
+    expect(lastUtterance(speech.synthesis).rate).toBe(0.75)
+    expect(within(dock).getByRole('button', { name: 'Resume playlist' })).toBeInTheDocument()
+    expect(speech.synthesis.pause).toHaveBeenCalledTimes(2)
+    await user.click(within(dock).getByRole('button', { name: 'Resume playlist' }))
+    expect(speech.synthesis.resume).toHaveBeenCalledTimes(2)
+  })
+
+  it('updates the speed during a standalone listen and does not restart after stopping', async () => {
+    seedLibrary([makeScripture()])
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Listen' }))
+    const first = lastUtterance(speech.synthesis)
+    await user.selectOptions(screen.getByLabelText('Playback speed'), '2')
+    expect(lastUtterance(speech.synthesis)).not.toBe(first)
+    expect(lastUtterance(speech.synthesis).rate).toBe(2)
+    await user.click(screen.getByRole('button', { name: 'Stop listening' }))
+    const calls = speech.synthesis.speak.mock.calls.length
+    await user.selectOptions(screen.getByLabelText('Playback speed'), '1')
+    expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls)
   })
 
   it.each(['canceled', 'interrupted'])(
@@ -1469,8 +1899,10 @@ describe('VerseWell application', () => {
     seedLibrary([makeScripture()])
     Reflect.deleteProperty(window, 'speechSynthesis')
     renderApp()
+    const expandedPlayer = await openPlayer(user)
 
     expect(screen.getByLabelText(/Voice/)).toBeDisabled()
+    await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     expect(
       screen.getByText('Audio playback is not supported in this browser.'),
@@ -1538,6 +1970,7 @@ describe('VerseWell application', () => {
       makeScripture({ id: 'two', reference: 'Second 2:2' }),
     ])
     renderApp()
+    await openPlayer(user)
     await user.click(screen.getByRole('button', { name: 'Repeat playlist' }))
     expect(screen.getByRole('button', { name: 'Repeat playlist' })).toHaveAttribute(
       'aria-pressed',
@@ -1590,6 +2023,7 @@ describe('VerseWell application', () => {
     ])
     vi.spyOn(Math, 'random').mockReturnValue(0)
     renderApp()
+    await openPlayer(user)
 
     await user.click(screen.getByRole('button', { name: 'Shuffle verses' }))
     expect(screen.getByRole('button', { name: 'Shuffle verses' })).toHaveAttribute(
@@ -1653,13 +2087,14 @@ describe('VerseWell application', () => {
     renderApp()
     const tag = screen.getAllByRole('button', { name: '#hope' })[0]
     await user.click(tag)
+    expect(screen.getByText('Verses tagged #hope')).toBeInTheDocument()
     expect(screen.getByText('Ready to play #hope')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Play verses' }))
     expect(screen.getByText('Playing #hope')).toBeInTheDocument()
     expect(screen.getByText('Verse 1 of 2')).toBeInTheDocument()
     await user.click(tag)
     expect(tag).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'All verses 3' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^All verses 3/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows matching counts in folders and clears the active folder when deleted', async () => {
@@ -1676,9 +2111,62 @@ describe('VerseWell application', () => {
     await user.type(screen.getByRole('searchbox'), 'First')
     expect(screen.getByText('1 verse matching your search')).toBeInTheDocument()
     await user.clear(screen.getByRole('searchbox'))
+    await user.click(screen.getByRole('button', { name: 'Options for Prayer folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Prayer folder' }))
     expect(await screen.findByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'All verses 1' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^All verses 1/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows only the selected folder verses in the verse list', async () => {
+    seedLibrary(
+      [
+        makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer' }),
+        makeScripture({ id: 'two', reference: 'Second 2:2', folderId: 'prayer' }),
+        makeScripture({ id: 'other', reference: 'Other 3:3' }),
+      ],
+      [{ id: 'prayer', name: 'Prayer' }, { id: 'empty', name: 'Empty' }],
+    )
+    renderApp()
+    const list = screen.getByRole('region', { name: 'Verse list' })
+    await user.click(screen.getByRole('button', { name: 'Prayer 2' }))
+    expect(screen.getByText('Verses in Prayer')).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /First 1:1/ })).toBeInTheDocument()
+    await user.click(within(list).getByRole('button', { name: /Second 2:2/ }))
+    expect(screen.getByRole('button', { name: 'Open player for Second 2:2' })).toBeInTheDocument()
+    expect(within(list).queryByRole('button', { name: /Other 3:3/ })).not.toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox'), 'Second')
+    expect(within(list).queryByRole('button', { name: /First 1:1/ })).not.toBeInTheDocument()
+    await user.clear(screen.getByRole('searchbox'))
+
+    await user.click(screen.getByRole('button', { name: 'Empty 0' }))
+    expect(screen.getByText('Verses in Empty')).toBeInTheDocument()
+    expect(within(list).getByText('No verses match this view.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^All verses 3/ }))
+    expect(within(list).getByRole('button', { name: /Other 3:3/ })).toBeInTheDocument()
+  })
+
+  it('filters the verse list by tag across folders and returns to all verses', async () => {
+    seedLibrary(
+      [
+        makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer', tags: ['Hope'] }),
+        makeScripture({ id: 'two', reference: 'Second 2:2', tags: ['hope'] }),
+        makeScripture({ id: 'other', reference: 'Other 3:3', folderId: 'prayer', tags: ['faith'] }),
+      ],
+      [{ id: 'prayer', name: 'Prayer' }],
+    )
+    renderApp()
+    const folders = screen.getByRole('navigation', { name: 'Filter by folder' })
+    const list = screen.getByRole('region', { name: 'Verse list' })
+    await user.click(within(folders).getByRole('button', { name: 'Prayer 2' }))
+    const tag = within(screen.getByLabelText('Filter by tag')).getByRole('button', { name: '#hope' })
+    await user.click(tag)
+    expect(tag).toHaveAttribute('aria-pressed', 'true')
+    expect(within(list).getByRole('button', { name: /First 1:1/ })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /Second 2:2/ })).toBeInTheDocument()
+    expect(within(list).queryByRole('button', { name: /Other 3:3/ })).not.toBeInTheDocument()
+    await user.click(tag)
+    expect(within(list).getByRole('button', { name: /Other 3:3/ })).toBeInTheDocument()
+    expect(within(folders).getByRole('button', { name: /^All verses 3/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('updates only the selected verse when organizing and practicing', async () => {
@@ -1881,10 +2369,12 @@ describe('VerseWell application', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('storage disabled')
     })
+    const expandedPlayer = await openPlayer(user)
     await user.selectOptions(screen.getByLabelText(/Voice/), 'voice-us')
     expect(
       screen.getByText('Could not save your preferred voice. Check your browser storage settings.'),
     ).toBeInTheDocument()
+    await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     await user.click(screen.getByRole('button', { name: 'Dark' }))
     expect(
       screen.getByText(
@@ -1892,8 +2382,8 @@ describe('VerseWell application', () => {
       ),
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Create folder' }))
-    await user.type(screen.getByLabelText('Folder name'), 'Prayer')
-    await user.click(screen.getByRole('button', { name: 'Create' }))
+    await user.type(screen.getByLabelText('Folder Name'), 'Prayer')
+    await user.click(within(screen.getByRole('dialog', { name: 'Create New Folder' })).getByRole('button', { name: 'Create Folder' }))
     expect(
       screen.getByText('Could not save your folders. Check your browser storage settings.'),
     ).toBeInTheDocument()
@@ -1910,6 +2400,7 @@ describe('VerseWell application', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('storage disabled')
     })
+    await user.click(screen.getByRole('button', { name: 'Options for Prayer folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Prayer folder' }))
 
     expect(
@@ -1917,6 +2408,6 @@ describe('VerseWell application', () => {
         'The folder and verses were removed for now, but could not be saved to browser storage. They may return after reload.',
       ),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete Prayer folder' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Options for Prayer folder' })).not.toBeInTheDocument()
   })
 })

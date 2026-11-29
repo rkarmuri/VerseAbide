@@ -5,8 +5,12 @@ A local-first app for memorizing Scripture through listening and recall practice
 ## Features
 
 - Choose NASB, NLT, or NKJV verses from API.Bible by book, chapter, and verse, or add your own scripture; organize them with folders and tags.
+- Create folders beside the library search and choose from 30 categorized icons for each folder and playlist. Choose a folder next to **All verses**, or select a tag below the folders, to filter the verse list. Use a folder's menu to rename or delete it; deleting a folder also deletes its verses.
 - Listen with English voices, adjustable speed, or an audio recording from your device (up to 25 MB).
+- Available voices depend on the browser and device. On Android, install English voices in the device's text-to-speech settings and use **Refresh voices** if they do not appear; Chrome may not expose every installed voice.
 - Practice with hide-and-reveal recall, progress tracking, and playlist controls.
+- Open the player from the bottom bar to see the current verse and adjust voice, playback speed beside the reference, shuffle, and repeat. Speed changes apply immediately; browser-generated speech restarts the current verse. Voice changes apply on the next listen.
+- On laptop, choose a voice and playback speed directly in the bottom player. Recording time and volume are available for uploaded recordings, not browser-generated speech.
 - Choose light, dark, or system appearance.
 - Keep saved verses and recordings in browser storage. API.Bible requests are sent through a server-side proxy so the API key is not exposed in the browser.
 - Includes API.Bible copyright notices and required fair-use usage reporting.
