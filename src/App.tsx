@@ -2108,9 +2108,9 @@ function App() {
                     <path d="m7 10 5 5 5-5" />
                   </svg>
                 </label>
-                <span id="audio-speed-hint">Changing speed restarts spoken verses</span>
               </div>
             </div>
+            <p className="expanded-speed-hint" id="audio-speed-hint">Changing speed restarts spoken verses</p>
             {renderPlayerControls(true)}
             <p className="expanded-status" role="status" aria-live="polite">
               {player.isPlaying

@@ -1814,11 +1814,11 @@ body:has(.expanded-player[open]) {
   color: #f5f3ea;
 }
 
-.expanded-speed > span {
-  display: block;
-  margin-top: 4px;
+.expanded-speed-hint {
+  margin: 4px 0 0;
   color: #d6ddd1;
   font-size: 10px;
+  text-align: right;
 }
 
 .expanded-player-controls {
