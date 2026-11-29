@@ -80,6 +80,9 @@ const folderIcons = [
   { id: 'heart', label: 'Heart', category: 'Symbols', path: 'M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z', popular: true },
   { id: 'cross', label: 'Cross', category: 'Faith', path: 'M10 3h4v5h5v4h-5v9h-4v-9H5V8h5z', popular: true },
   { id: 'dove', label: 'Dove', category: 'Faith', path: 'M3 6c5 0 8 2 10 5 3-2 6-2 8-1-1 5-5 7-10 7l-4 3 1-4c-3-2-5-5-5-10z', popular: true },
+  { id: 'lamb', label: 'Lamb', category: 'Faith', path: 'M15 16H6a3 3 0 0 1-2-5 3 3 0 0 1 3-4 3 3 0 0 1 4-1 3 3 0 0 1 4 2M15 10c1-2 4-2 5 0l1 2-1 2c-1 2-4 2-5 0l-1-2 1-2ZM18 11h.01M7 16v3h2m4-3v3h2', popular: true },
+  { id: 'harp', label: 'Harp', category: 'Faith', path: 'M5 21h15M7 21V5c0-1.7 1-3 2.5-3S12 3.2 12 4.5c0 1.2-.8 2-2 2M7 8c5 0 9 2 11 5l2 8M10 8v13M13 9v12M16 11v10', popular: true },
+  { id: 'pigeon', label: 'Holy Spirit dove', category: 'Faith', path: 'M3 3c-.2 6 2 10.1 7 12.5L2 17l4 4 3.5-2.7c6 1.5 10.5-1.6 10.7-7.5l.1-1.7L23 8l-2.7-1.4C19 4 16.4 4.1 15 5.4 14 6.3 13.7 7.8 13 9 10.6 7 6.4 7 3 3Z', popular: true },
   { id: 'mountain', label: 'Mountain', category: 'Places', path: 'm2 19 7-11 4 6 3-5 6 10zM7 12l2 2 2-2', popular: true },
   { id: 'flame', label: 'Flame', category: 'Symbols', path: 'M13 3c1 5-3 6-3 10 0 2 1 3 2 3 1-2 3-3 4-5 3 3 4 5 3 7-1 3-4 4-7 4s-7-2-7-6c0-4 3-8 8-13z', popular: true },
   { id: 'anchor', label: 'Anchor', category: 'Objects', path: 'M12 8v13M8 11h8M5 15H3c0 4 4 6 9 6s9-2 9-6h-2M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', popular: true },
@@ -88,6 +91,10 @@ const folderIcons = [
   { id: 'home', label: 'Home', category: 'Places', path: 'm3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6', popular: false },
   { id: 'people', label: 'People', category: 'People', path: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20v-1c0-3 2-5 6-5s6 2 6 5v1zM16 5a3 3 0 0 1 0 6M17 14c3 0 4 2 4 5v1h-3', popular: false },
   { id: 'fish', label: 'Fish', category: 'Faith', path: 'M3 5c5 0 11 3 17 10M3 19C8 19 14 16 20 9M6 9c2 2 3 4 3 6', popular: false },
+  { id: 'tablets', label: 'Stone tablets', category: 'Faith', path: 'M3 20V7a4 4 0 0 1 8 0v13H3ZM13 20V7a4 4 0 0 1 8 0v13h-8ZM6 10h2M6 13h2M16 10h2M16 13h2', popular: false },
+  { id: 'staff', label: 'Shepherd’s staff', category: 'Faith', path: 'M10 21V7a4 4 0 0 1 8 0c0 2-1 3-3 3s-2-1-2-2', popular: false },
+  { id: 'ark', label: 'Ark', category: 'Faith', path: 'M2 14h20l-3 5H5l-3-5ZM6 14V8h12v6M5 8l7-4 7 4M10 14v-3h4v3M2 21c2-1 3-1 5 0s3 1 5 0 3-1 5 0 3 1 5 0', popular: false },
+  { id: 'bread', label: 'Bread', category: 'Faith', path: 'M4 11a8 8 0 0 1 16 0v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-6ZM9 8 7 12m6-5-2 5m6-4-2 4', popular: false },
   { id: 'church', label: 'Church', category: 'Faith', path: 'M12 2v5M9.5 4h5M4 20V10l8-5 8 5v10zM10 20v-5a2 2 0 0 1 4 0v5M7 11h1M16 11h1', popular: false },
   { id: 'chalice', label: 'Chalice', category: 'Faith', path: 'M5 4h14c0 5-2 8-7 8S5 9 5 4ZM12 12v7M8 21h8M9 19h6', popular: false },
   { id: 'scroll', label: 'Scroll', category: 'Objects', path: 'M6 5h12a3 3 0 0 1 3 3v1h-3V8a3 3 0 0 0-6 0v9a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-1h4V5ZM8 9h2M8 12h2', popular: false },
@@ -3157,7 +3164,7 @@ function NewFolderForm({ error, onCreate, onCancel }: NewFolderFormProps) {
   const iconPickerRef = useRef<HTMLDivElement | null>(null)
   const categories: FolderIconCategory[] = ['Popular', 'Faith', 'People', 'Places', 'Objects', 'Symbols', 'All']
   const visibleIcons = folderIcons.filter((item) =>
-    category === 'All' || (category === 'Popular' ? item.popular : item.category === category),
+    item.id !== 'dove' && item.id !== 'lamb' && (category === 'All' || (category === 'Popular' ? item.popular : item.category === category)),
   )
 
   useEffect(() => {

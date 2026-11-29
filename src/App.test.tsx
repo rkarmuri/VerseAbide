@@ -134,7 +134,7 @@ function makeVoice(
 
 function seedLibrary(
   scriptures: TestScripture[] = [],
-  folders: Array<{ id: string; name: string }> = [],
+  folders: Array<{ id: string; name: string; icon?: string }> = [],
 ) {
   window.localStorage.setItem(SCRIPTURES_KEY, JSON.stringify(scriptures))
   window.localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders))
@@ -1624,7 +1624,7 @@ describe('VerseWell application', () => {
     expect(screen.getByRole('region', { name: 'Verse study' }).querySelector('.folder-album-art svg')).toHaveAttribute('data-icon', 'folder')
   })
 
-  it('offers at least 25 distinct icons and saves a newly added icon', async () => {
+  it('offers new biblical icons and saves the Holy Spirit dove across reloads', async () => {
     seedLibrary([makeScripture()])
     const app = renderApp()
     await user.click(screen.getByRole('button', { name: 'Create folder' }))
@@ -1633,16 +1633,40 @@ describe('VerseWell application', () => {
     const icons = within(within(dialog).getByRole('group', { name: 'Choose an Icon' })).getAllByRole('button')
     const names = icons.map((button) => button.getAttribute('aria-label'))
     expect(new Set(names).size).toBeGreaterThanOrEqual(25)
+    expect(within(dialog).queryByRole('button', { name: 'Dove icon' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Lamb icon' })).not.toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Faith' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Fish icon' }))
+    for (const name of ['Harp', 'Stone tablets', 'Shepherd’s staff', 'Ark', 'Bread', 'Holy Spirit dove']) {
+      const icon = within(dialog).getByRole('button', { name: `${name} icon` })
+      await user.click(icon)
+      expect(icon).toHaveAttribute('aria-pressed', 'true')
+    }
     await user.type(within(dialog).getByLabelText('Folder Name'), 'Faith')
     await user.click(within(dialog).getByRole('button', { name: 'Create Folder' }))
     app.unmount()
     renderApp()
     const folder = screen.getByRole('button', { name: 'Faith 0' })
-    expect(folder.querySelector('svg')).toHaveAttribute('data-icon', 'fish')
+    expect(folder.querySelector('svg')).toHaveAttribute('data-icon', 'pigeon')
     await user.click(folder)
-    expect(screen.getByRole('region', { name: 'Verse study' }).querySelector('.folder-album-art svg')).toHaveAttribute('data-icon', 'fish')
+    expect(screen.getByRole('region', { name: 'Verse study' }).querySelector('.folder-album-art svg')).toHaveAttribute('data-icon', 'pigeon')
+  })
+
+  it('saves the harp while preserving old folder icons', async () => {
+    seedLibrary([makeScripture()], [
+      { id: 'old-dove', name: 'Peace', icon: 'dove' },
+      { id: 'old-lamb', name: 'Mercy', icon: 'lamb' },
+    ])
+    const app = renderApp()
+    await user.click(screen.getByRole('button', { name: 'Create folder' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Create New Folder' }))
+    await user.type(dialog.getByLabelText('Folder Name'), 'Grace')
+    await user.click(dialog.getByRole('button', { name: 'Harp icon' }))
+    await user.click(dialog.getByRole('button', { name: 'Create Folder' }))
+    app.unmount()
+    renderApp()
+    expect(screen.getByRole('button', { name: 'Grace 0' }).querySelector('svg')).toHaveAttribute('data-icon', 'harp')
+    expect(screen.getByRole('button', { name: 'Peace 0' }).querySelector('svg')).toHaveAttribute('data-icon', 'dove')
+    expect(screen.getByRole('button', { name: 'Mercy 0' }).querySelector('svg')).toHaveAttribute('data-icon', 'lamb')
   })
 
   it('organizes a verse into a folder and updates its tags', async () => {
