@@ -866,6 +866,84 @@ describe('VerseWell application', () => {
     })
   })
 
+  it('uses Arabic book numbers for NKJV selections without changing API identifiers', async () => {
+    const fetchBible = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      const resource = url.searchParams.get('resource')
+      const responses: Record<string, unknown> = {
+        bibles: [
+          { id: 'nkjv-id', abbreviation: 'NKJV', name: 'New King James Version' },
+          { id: 'nasb-id', abbreviation: 'NASB', name: 'New American Standard Bible' },
+        ],
+        books: [
+          { id: '1JN', name: 'I John', nameLong: 'I John' },
+          { id: '2JN', name: 'II John', nameLong: 'II John' },
+          { id: '3JN', name: '', nameLong: 'III John' },
+          { id: 'ISA', name: 'Isaiah', nameLong: 'Isaiah' },
+        ],
+        chapters: [
+          { id: '3JN.intro', number: 'intro', reference: 'III John Introduction' },
+          { id: '3JN.1', number: '1', reference: 'III John 1' },
+        ],
+        verses: [{ id: '3JN.1.1', reference: 'III John 1:1' }],
+        verse: { id: '3JN.1.1', reference: 'III John 1:1', content: 'Test verse.', copyright: 'Notice.' },
+      }
+      return { ok: true, json: async () => ({ data: responses[resource ?? ''] }) }
+    })
+    vi.stubGlobal('fetch', fetchBible)
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Translation' }), 'nkjv-id')
+    for (const name of ['1 John', '2 John', '3 John', 'Isaiah']) {
+      expect(await screen.findByRole('option', { name })).toBeInTheDocument()
+    }
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Book' }), '3JN')
+    expect(await screen.findByRole('option', { name: '3 John Introduction' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chapter' }), '3JN.1')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Verse' }), '3JN.1.1')
+    expect(await screen.findByText('3 John 1:1 — NKJV')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+    expect(lastUtterance(speech.synthesis).text).toBe('3 John 1:1. Test verse.')
+    await user.click(screen.getByRole('button', { name: 'Save verse' }))
+    expect(screen.getByRole('heading', { name: '3 John 1:1' })).toBeInTheDocument()
+    expect(readStoredScriptures()[0]).toMatchObject({ reference: '3 John 1:1', translation: 'NKJV', copyright: 'Notice.' })
+    const urls = fetchBible.mock.calls.map(([url]) => String(url))
+    expect(urls.some((url) => url.includes('bookId=3JN'))).toBe(true)
+    expect(urls.some((url) => url.includes('verseId=3JN.1.1'))).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Translation' }), 'nasb-id')
+    expect(await screen.findByRole('option', { name: 'I John' })).toBeInTheDocument()
+  })
+
+  it('formats previously saved NKJV references while leaving other references unchanged', () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'I John 1:1', translation: 'NKJV' }),
+      makeScripture({ id: 'two', reference: 'II Corinthians 1:1', translation: 'nkjv' }),
+      makeScripture({ id: 'three', reference: 'III John 1:1', translation: 'NKJV' }),
+      makeScripture({ id: 'four', reference: 'I John 1:1', translation: 'NASB' }),
+      makeScripture({ id: 'other', reference: 'I AM 1:1', translation: 'NKJV' }),
+    ])
+    renderApp()
+    const list = within(screen.getByRole('region', { name: 'Verse list' }))
+    for (const name of ['1 John 1:1', '2 Corinthians 1:1', '3 John 1:1', 'I John 1:1', 'I AM 1:1']) {
+      expect(list.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument()
+    }
+    expect(screen.getByRole('button', { name: 'Open player for 1 John 1:1' })).toBeInTheDocument()
+    expect(readStoredScriptures()[0].reference).toBe('I John 1:1')
+  })
+
+  it('normalizes manually entered NKJV references for preview and saving', async () => {
+    renderApp()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Reference'), 'II Timothy 1:7')
+    await user.type(screen.getByLabelText('Translation'), 'NKJV')
+    await user.type(screen.getByLabelText('Verse text'), 'Example text.')
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+    expect(lastUtterance(speech.synthesis).text).toBe('2 Timothy 1:7. Example text.')
+    await user.click(screen.getByRole('button', { name: 'Save verse' }))
+    expect(readStoredScriptures()[0].reference).toBe('2 Timothy 1:7')
+  })
+
   it('presents the Bible picker and manual entry as two selectable source cards', async () => {
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Add your first verse' }))

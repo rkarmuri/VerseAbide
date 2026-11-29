@@ -5,6 +5,7 @@ A local-first app for memorizing Scripture through listening and recall practice
 ## Features
 
 - Choose NASB, NLT, or NKJV verses from API.Bible by book, chapter, and verse, or add your own scripture; organize them with folders and tags.
+- NKJV numbered book names and references use Arabic numerals, such as **1 John** instead of **I John**.
 - Create folders beside the library search and choose from 30 categorized icons for each folder and playlist. Choose a folder next to **All verses**, or select a tag below the folders, to filter the verse list. Use a folder's menu to rename or delete it; deleting a folder also deletes its verses.
 - Listen with English voices, adjustable speed, or an audio recording from your device (up to 25 MB).
 - Available voices depend on the browser and device. On Android, install English voices in the device's text-to-speech settings and use **Refresh voices** if they do not appear; Chrome may not expose every installed voice.

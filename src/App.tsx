@@ -19,17 +19,25 @@ import {
 import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
 
-function bibleChapterLabel(chapter: ApiBibleChapter) {
-  return /^\d+$/.test(chapter.number)
-    ? chapter.number
-    : chapter.reference || `Chapter ${chapter.number}`
+function formatNkjvBookNumber(value: string, translation: string) {
+  if (translation.trim().toUpperCase() !== 'NKJV') return value
+  return value.replace(
+    /^(?:III|II|I)(?=\s+(?:Samuel|Kings|Chronicles|Corinthians|Thessalonians|Timothy|Peter|John)\b)/i,
+    (numeral) => String(numeral.length),
+  )
 }
 
-function bibleVerseLabel(verse: ApiBibleVerse) {
+function bibleChapterLabel(chapter: ApiBibleChapter, translation: string) {
+  return /^\d+$/.test(chapter.number)
+    ? chapter.number
+    : formatNkjvBookNumber(chapter.reference, translation) || `Chapter ${chapter.number}`
+}
+
+function bibleVerseLabel(verse: ApiBibleVerse, translation: string) {
   const separator = verse.reference.lastIndexOf(':')
   return separator >= 0
     ? verse.reference.slice(separator + 1).trim()
-    : verse.reference
+    : formatNkjvBookNumber(verse.reference, translation)
 }
 
 type Scripture = {
@@ -134,7 +142,7 @@ function parseScripture(value: unknown): Scripture | null {
 
   return {
     id: scripture.id,
-    reference: scripture.reference,
+    reference: formatNkjvBookNumber(scripture.reference, scripture.translation),
     translation: scripture.translation,
     text: scripture.text,
     folderId: typeof scripture.folderId === 'string' ? scripture.folderId : null,
@@ -977,7 +985,7 @@ function App() {
 
     const scripture: Scripture = {
       id,
-      reference,
+      reference: formatNkjvBookNumber(reference, translation),
       translation,
       text,
       folderId,
@@ -2253,8 +2261,11 @@ function AddScriptureForm({
   const [isVoicePreviewing, setIsVoicePreviewing] = useState(false)
   const [isRecordingPreviewing, setIsRecordingPreviewing] = useState(false)
   const selectedBible = availableBibles.find(({ bible }) => bible.id === translation)
+  const selectedBibleCode = selectedBible ? selectedBible.code : ''
   const previewReference =
-    entryMode === 'manual' ? reference.trim() : selectedVerse?.reference ?? ''
+    entryMode === 'manual'
+      ? formatNkjvBookNumber(reference.trim(), manualTranslation)
+      : selectedVerse?.reference ?? ''
   const previewText =
     entryMode === 'manual' ? text.trim() : selectedVerse?.content ?? ''
   const previewSpeech =
@@ -2522,7 +2533,10 @@ function AddScriptureForm({
     fetchBibleVerse(selectedBible.bible.id, verseId)
       .then(({ verse, fumsToken }) => {
         if (!active) return
-        setSelectedVerse(verse)
+        setSelectedVerse({
+          ...verse,
+          reference: formatNkjvBookNumber(verse.reference, selectedBible.code),
+        })
         trackBibleView(fumsToken)
       })
       .catch((caught: unknown) => {
@@ -2686,7 +2700,9 @@ function AddScriptureForm({
                 >
                   <option value="">{isLoadingBooks ? 'Loading books…' : 'Choose a book'}</option>
                   {books.map((book) => (
-                    <option key={book.id} value={book.id}>{book.name || book.nameLong}</option>
+                    <option key={book.id} value={book.id}>
+                      {formatNkjvBookNumber(book.name || book.nameLong, selectedBibleCode)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -2706,7 +2722,7 @@ function AddScriptureForm({
                   </option>
                   {chapters.map((chapter) => (
                     <option key={chapter.id} value={chapter.id}>
-                      {bibleChapterLabel(chapter)}
+                      {bibleChapterLabel(chapter, selectedBibleCode)}
                     </option>
                   ))}
                 </select>
@@ -2726,7 +2742,7 @@ function AddScriptureForm({
                     {isLoadingVerses ? 'Loading verses…' : 'Choose a verse'}
                   </option>
                   {verses.map((verse) => (
-                    <option key={verse.id} value={verse.id}>{bibleVerseLabel(verse)}</option>
+                    <option key={verse.id} value={verse.id}>{bibleVerseLabel(verse, selectedBibleCode)}</option>
                   ))}
                 </select>
               </label>
