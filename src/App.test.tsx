@@ -866,6 +866,64 @@ describe('VerseWell application', () => {
     })
   })
 
+  it('selects and saves an ESV verse from the Crossway proxy', async () => {
+    const fetchBible = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/esv') {
+        expect(url.searchParams.get('reference')).toBe('3 John 1:15')
+        return { ok: true, json: async () => ({ data: { id: '64001015', reference: '3 John 15', content: 'Example verse.' } }) }
+      }
+      return { ok: true, json: async () => ({ data: [] }) }
+    })
+    vi.stubGlobal('fetch', fetchBible)
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Translation' }), 'crossway-esv')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Book' }), '3John')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Chapter' }), '3John.1')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Verse' }), '3John.1.15')
+    expect(await screen.findByText('3 John 15 — ESV')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save verse' }))
+    expect(readStoredScriptures()[0]).toMatchObject({ reference: '3 John 15', translation: 'ESV', text: 'Example verse.' })
+  })
+
+  it('blocks new ESV saves when an existing ESV reference cannot be counted', async () => {
+    seedLibrary([makeScripture({ reference: 'Not a reference', translation: 'ESV' })])
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      return url.pathname === '/api/esv'
+        ? { ok: true, json: async () => ({ data: { id: '43003016', reference: 'John 3:16', content: 'Example verse.' } }) }
+        : { ok: true, json: async () => ({ data: [] }) }
+    }))
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Translation' }), 'crossway-esv')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Book' }), 'John')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Chapter' }), 'John.3')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Verse' }), 'John.3.16')
+    await screen.findByText('John 3:16 — ESV')
+    await user.click(screen.getByRole('button', { name: 'Save verse' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot count the ESV reference')
+    expect(readStoredScriptures()).toHaveLength(1)
+  })
+
+  it('shows ESV lookup failures without enabling save', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      return url.pathname === '/api/esv'
+        ? { ok: false, json: async () => ({ message: 'This verse is not available individually in the ESV.' }) }
+        : { ok: true, json: async () => ({ data: [] }) }
+    }))
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Translation' }), 'crossway-esv')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Book' }), 'Matt')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Chapter' }), 'Matt.17')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Verse' }), 'Matt.17.20')
+    expect(await screen.findByRole('alert')).toHaveTextContent('not available individually')
+    expect(screen.getByRole('button', { name: 'Save verse' })).toBeDisabled()
+  })
+
   it('uses Arabic book numbers for NKJV selections without changing API identifiers', async () => {
     const fetchBible = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost')

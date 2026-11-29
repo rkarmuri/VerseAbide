@@ -16,6 +16,7 @@ import {
   type ApiBibleVerse,
   type ApiBibleVerseText,
 } from './apiBible'
+import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } from './esv'
 import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
 
@@ -122,6 +123,11 @@ const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
 const THEME_KEY = 'versewell.theme.v1'
 const MAX_AUDIO_FILE_SIZE = 25 * 1024 * 1024
+const esvBible = {
+  bible: { id: 'crossway-esv', abbreviation: 'ESV', abbreviationLocal: 'ESV', name: 'English Standard Version', nameLocal: 'English Standard Version' },
+  code: 'ESV',
+  label: 'English Standard Version',
+}
 
 function parseScripture(value: unknown): Scripture | null {
   if (!value || typeof value !== 'object') return null
@@ -971,6 +977,12 @@ function App() {
     audioFile: File | null,
     copyright?: string,
   ): Promise<void> {
+    if (translation.trim().toUpperCase() === 'ESV') {
+      validateEsvStorage([
+        ...scriptures.filter((item) => item.translation.trim().toUpperCase() === 'ESV').map((item) => item.reference),
+        reference,
+      ])
+    }
     stopPlaylist(true)
     const id = crypto.randomUUID()
     if (audioFile) {
@@ -1918,7 +1930,7 @@ function App() {
                 <div className="empty-mark" aria-hidden="true">V</div>
                 <p className="eyebrow">START YOUR COLLECTION</p>
                 <h2>A verse worth keeping.</h2>
-                <p>Choose NASB, NLT, or NKJV—or add your own verse—to begin listening and practicing.</p>
+                <p>Choose NASB, NLT, NKJV, or ESV—or add your own verse—to begin listening and practicing.</p>
                 <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
                   Add your first verse <span aria-hidden="true">→</span>
                 </button>
@@ -2191,6 +2203,7 @@ function App() {
       <footer className="page-footer">
         <span>Made for slow mornings and steady hearts.</span>
         <span>YOUR WORDS. YOUR PACE.</span>
+        <span><a href="https://www.esv.org/">ESV.org</a> · <a href="/copyright.html">Scripture copyright</a></span>
         <span>© {new Date().getFullYear()} VerseWell. All rights reserved.</span>
       </footer>
     </div>
@@ -2260,7 +2273,9 @@ function AddScriptureForm({
   const previewRequestRef = useRef(0)
   const [isVoicePreviewing, setIsVoicePreviewing] = useState(false)
   const [isRecordingPreviewing, setIsRecordingPreviewing] = useState(false)
-  const selectedBible = availableBibles.find(({ bible }) => bible.id === translation)
+  const selectedBible = translation === 'crossway-esv'
+    ? esvBible
+    : availableBibles.find(({ bible }) => bible.id === translation)
   const selectedBibleCode = selectedBible ? selectedBible.code : ''
   const previewReference =
     entryMode === 'manual'
@@ -2443,7 +2458,10 @@ function AddScriptureForm({
     setSelectedVerse(null)
     setIsLoadingBooks(true)
     setApiError('')
-    fetchBibleBooks(selectedBible.bible.id)
+    const request = selectedBible.code === 'ESV'
+      ? Promise.resolve(esvBooks())
+      : fetchBibleBooks(selectedBible.bible.id)
+    request
       .then((result) => {
         if (active) setBooks(result)
       })
@@ -2474,7 +2492,10 @@ function AddScriptureForm({
     setSelectedVerse(null)
     setIsLoadingChapters(true)
     setApiError('')
-    fetchBibleChapters(selectedBible.bible.id, bookId)
+    const request = selectedBible.code === 'ESV'
+      ? Promise.resolve(esvChapters(bookId))
+      : fetchBibleChapters(selectedBible.bible.id, bookId)
+    request
       .then((result) => {
         if (active) setChapters(result)
       })
@@ -2503,7 +2524,10 @@ function AddScriptureForm({
     setSelectedVerse(null)
     setIsLoadingVerses(true)
     setApiError('')
-    fetchBibleVerses(selectedBible.bible.id, chapterId)
+    const request = selectedBible.code === 'ESV'
+      ? Promise.resolve(esvVerses(chapterId))
+      : fetchBibleVerses(selectedBible.bible.id, chapterId)
+    request
       .then((result) => {
         if (active) setVerses(result)
       })
@@ -2530,7 +2554,13 @@ function AddScriptureForm({
     setSelectedVerse(null)
     setIsLoadingVerseText(true)
     setApiError('')
-    fetchBibleVerse(selectedBible.bible.id, verseId)
+    const esvVerse = verses.find((verse) => verse.id === verseId)
+    const request = selectedBible.code === 'ESV'
+      ? esvVerse
+        ? fetchEsvVerse(esvVerse)
+        : Promise.reject(new Error('Choose a valid ESV verse.'))
+      : fetchBibleVerse(selectedBible.bible.id, verseId)
+    request
       .then(({ verse, fumsToken }) => {
         if (!active) return
         setSelectedVerse({
@@ -2554,7 +2584,7 @@ function AddScriptureForm({
     return () => {
       active = false
     }
-  }, [selectedBible, verseId])
+  }, [selectedBible, verseId, verses])
 
   async function saveVerse(
     verseReference: string,
@@ -2665,10 +2695,6 @@ function AddScriptureForm({
         <div className="bible-selector">
           {isLoadingBibles ? (
             <p className="field-hint" role="status">Loading available translations…</p>
-          ) : availableBibles.length === 0 && !apiError ? (
-            <p className="field-hint">
-              No NASB, NLT, or NKJV translations are available for this API key.
-            </p>
           ) : (
             <div className="bible-selection-grid">
               <label>
@@ -2682,6 +2708,7 @@ function AddScriptureForm({
                   }}
                 >
                   <option value="">Choose a translation</option>
+                  <option value="crossway-esv">ESV — English Standard Version</option>
                   {availableBibles.map(({ bible, code, label }) => (
                     <option key={bible.id} value={bible.id}>{code} — {label}</option>
                   ))}
@@ -2747,6 +2774,12 @@ function AddScriptureForm({
                 </select>
               </label>
             </div>
+          )}
+          {!isLoadingBibles && availableBibles.length === 0 && !apiError && (
+            <p className="field-hint">No NASB, NLT, or NKJV translations are available for this API key.</p>
+          )}
+          {selectedBibleCode === 'ESV' && (
+            <p className="field-hint">ESV storage is limited to 500 verses and half of any book.</p>
           )}
           {isLoadingVerseText && (
             <p className="field-hint" role="status">Loading verse text…</p>

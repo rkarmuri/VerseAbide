@@ -4,7 +4,8 @@ A local-first app for memorizing Scripture through listening and recall practice
 
 ## Features
 
-- Choose NASB, NLT, or NKJV verses from API.Bible by book, chapter, and verse, or add your own scripture; organize them with folders and tags.
+- Choose NASB, NLT, or NKJV verses from API.Bible, or ESV verses from Crossway, by book, chapter, and verse. Add your own scripture and organize verses with folders and tags.
+- ESV storage is limited to 500 verses and half of any book. Existing ESV references must be recognizable before another ESV verse can be saved.
 - NKJV numbered book names and references use Arabic numerals, such as **1 John** instead of **I John**.
 - Create folders beside the library search and choose from 30 categorized icons for each folder and playlist. Choose a folder next to **All verses**, or select a tag below the folders, to filter the verse list. Use a folder's menu to rename or delete it; deleting a folder also deletes its verses.
 - Listen with English voices, adjustable speed, or an audio recording from your device (up to 25 MB).
@@ -35,12 +36,14 @@ Requires Node.js 20.19+, 22.13+, or 24+.
 npm install
 cp .env.example .env.local
 # Add your rotated API.Bible key to API_BIBLE_KEY in .env.local
+# Add your Crossway ESV API token to ESV_API_KEY in .env.local
 npm run dev
 ```
 
-The `.env.local` file is ignored by Git. Never add the API key to a `VITE_` variable or client-side source. For deployment, configure `API_BIBLE_KEY` as a server-side environment variable in Vercel. The app's `/api/bible` function proxies the API.Bible requests.
+The `.env.local` file is ignored by Git. Never add API keys to `VITE_` variables or client-side source. For deployment, configure `API_BIBLE_KEY` and `ESV_API_KEY` as server-side environment variables in Vercel. The app's `/api/bible` and `/api/esv` functions proxy the respective providers.
 
 The API.Bible Starter plan's licensed translations are for non-commercial use. Confirm the plan and translation terms match how you intend to publish VerseWell.
+Crossway's ESV API has its own [terms of use](https://api.esv.org/), including non-commercial use, attribution, request limits, and limits on stored and displayed verses. Review those terms for your deployment.
 
 ## Checks
 
