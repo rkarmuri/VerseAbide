@@ -16,6 +16,7 @@ A local-first app for memorizing Scripture through listening and recall practice
 - Choose light, dark, or system appearance.
 - Keep saved verses and recordings in browser storage. API.Bible requests are sent through a server-side proxy so the API key is not exposed in the browser.
 - Includes API.Bible copyright notices and required fair-use usage reporting.
+- Shows ESV attribution and links to Crossway's copyright notice alongside ESV verses.
 
 ## Verses for memorization and resisting temptation (NASB 1995)
 

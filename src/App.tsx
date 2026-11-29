@@ -41,6 +41,19 @@ function bibleVerseLabel(verse: ApiBibleVerse, translation: string) {
     : formatNkjvBookNumber(verse.reference, translation)
 }
 
+function isEsvTranslation(translation: string) {
+  return translation.trim().toUpperCase() === 'ESV'
+}
+
+function EsvAttribution({ className }: { className: string }) {
+  return (
+    <small className={`esv-attribution ${className}`}>
+      ESV® Bible © 2001 Crossway. Used by permission. All rights reserved.{' '}
+      <a href="https://www.esv.org/">ESV.org</a> · <a href="/copyright.html">Copyright</a>
+    </small>
+  )
+}
+
 type Scripture = {
   id: string
   reference: string
@@ -977,9 +990,9 @@ function App() {
     audioFile: File | null,
     copyright?: string,
   ): Promise<void> {
-    if (translation.trim().toUpperCase() === 'ESV') {
+    if (isEsvTranslation(translation)) {
       validateEsvStorage([
-        ...scriptures.filter((item) => item.translation.trim().toUpperCase() === 'ESV').map((item) => item.reference),
+        ...scriptures.filter((item) => isEsvTranslation(item.translation)).map((item) => item.reference),
         reference,
       ])
     }
@@ -1709,6 +1722,9 @@ function App() {
                 <p className="empty-list">No verses match this view.</p>
               )}
             </div>
+            {filteredScriptures.some((scripture) => isEsvTranslation(scripture.translation)) && (
+              <EsvAttribution className="verse-copyright" />
+            )}
             <p className="local-note">
               <span aria-hidden="true">⌂</span> Saved privately on this device
             </p>
@@ -1766,6 +1782,9 @@ function App() {
                     <p className="empty-list">No verses match this view.</p>
                   )}
                 </div>
+                {filteredScriptures.some((scripture) => isEsvTranslation(scripture.translation)) && (
+                  <EsvAttribution className="verse-copyright" />
+                )}
               </section>
             ) : selectedScripture ? (
               <>
@@ -1846,6 +1865,9 @@ function App() {
                   <p className="verse-copyright">
                     Scripture text provided by API.Bible. {selectedScripture.copyright}
                   </p>
+                )}
+                {isEsvTranslation(selectedScripture.translation) && (
+                  <EsvAttribution className="verse-copyright" />
                 )}
 
                 <div className="action-row">
@@ -2095,6 +2117,9 @@ function App() {
                 Scripture text provided by API.Bible. {playerScripture.copyright}
               </p>
             )}
+            {isEsvTranslation(playerScripture.translation) && (
+              <EsvAttribution className="expanded-copyright" />
+            )}
             <div className="expanded-track-info">
               <div className="expanded-track-copy">
                 <h3>{playerScripture.reference}</h3>
@@ -2203,7 +2228,6 @@ function App() {
       <footer className="page-footer">
         <span>Made for slow mornings and steady hearts.</span>
         <span>YOUR WORDS. YOUR PACE.</span>
-        <span><a href="https://www.esv.org/">ESV.org</a> · <a href="/copyright.html">Scripture copyright</a></span>
         <span>© {new Date().getFullYear()} VerseWell. All rights reserved.</span>
       </footer>
     </div>
@@ -2795,6 +2819,9 @@ function AddScriptureForm({
                 {selectedVerse.copyright && (
                   <small>{selectedVerse.copyright}</small>
                 )}
+                {selectedBibleCode === 'ESV' && (
+                  <EsvAttribution className="preview-copyright" />
+                )}
               </div>
             </div>
           )}
@@ -2863,6 +2890,9 @@ function AddScriptureForm({
               required
             />
           </label>
+          {isEsvTranslation(manualTranslation) && Boolean(text.trim()) && (
+            <EsvAttribution className="verse-copyright manual-esv-attribution" />
+          )}
         </div>
       )}
       <div className="verse-organization-grid">

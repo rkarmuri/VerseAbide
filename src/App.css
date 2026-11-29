@@ -1740,6 +1740,15 @@ body:has(.expanded-player[open]) {
   line-height: 1.5;
 }
 
+.esv-attribution {
+  display: block;
+}
+
+.esv-attribution a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .expanded-track-info {
   display: flex;
   align-items: center;
@@ -2178,6 +2187,11 @@ body:has(.expanded-player[open]) {
 
 .manual-verse-text {
   grid-column: 1 / -1;
+}
+
+.manual-fields .manual-esv-attribution {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .verse-organization-grid {

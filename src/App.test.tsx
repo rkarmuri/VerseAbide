@@ -883,8 +883,48 @@ describe('VerseWell application', () => {
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Chapter' }), '3John.1')
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Verse' }), '3John.1.15')
     expect(await screen.findByText('3 John 15 — ESV')).toBeInTheDocument()
+    const preview = within(screen.getByRole('dialog', { name: 'Add a verse' }))
+    expect(preview.getByText(/ESV® Bible © 2001 Crossway/)).toBeInTheDocument()
+    expect(preview.getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
     expect(readStoredScriptures()[0]).toMatchObject({ reference: '3 John 15', translation: 'ESV', text: 'Example verse.' })
+    const study = within(screen.getByRole('region', { name: 'Verse study' }))
+    expect(study.getByText(/ESV® Bible © 2001 Crossway/)).toBeInTheDocument()
+    expect(study.getByRole('link', { name: 'Copyright' })).toHaveAttribute('href', '/copyright.html')
+    expect(within(screen.getByRole('contentinfo')).queryByRole('link', { name: 'ESV.org' })).not.toBeInTheDocument()
+    const player = await openPlayer(user)
+    expect(within(player).getByText(/ESV® Bible © 2001 Crossway/)).toBeInTheDocument()
+    expect(within(player).getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
+  })
+
+  it('keeps ESV attribution available in the verse list when another translation is selected', async () => {
+    seedLibrary([
+      makeScripture({ id: 'nasb', reference: 'John 3:16', translation: 'NASB', folderId: 'study' }),
+      makeScripture({ id: 'esv', reference: 'John 3:17', translation: 'esv', folderId: 'study' }),
+    ], [{ id: 'study', name: 'Study' }])
+    renderApp()
+    const study = within(screen.getByRole('region', { name: 'Verse study' }))
+    expect(study.queryByText(/ESV® Bible © 2001 Crossway/)).not.toBeInTheDocument()
+    const library = within(screen.getByRole('complementary', { name: 'Your scripture library' }))
+    expect(library.getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
+    await user.click(library.getByRole('button', { name: /John 3:17/ }))
+    expect(study.getByText(/ESV® Bible © 2001 Crossway/)).toBeInTheDocument()
+    await user.click(library.getByRole('button', { name: 'Study 2' }))
+    await user.click(study.getByRole('button', { name: /John 3:16/ }))
+    expect(study.getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
+  })
+
+  it('shows ESV attribution for manually entered ESV text', async () => {
+    renderApp()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Translation'), 'esv')
+    await user.type(screen.getByLabelText('Verse text'), 'Example text.')
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a verse' }))
+    expect(dialog.getByText(/ESV® Bible © 2001 Crossway/)).toBeInTheDocument()
+    expect(dialog.getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
+    await user.clear(screen.getByLabelText('Translation'))
+    await user.type(screen.getByLabelText('Translation'), 'NASB')
+    expect(dialog.queryByText(/ESV® Bible © 2001 Crossway/)).not.toBeInTheDocument()
   })
 
   it('blocks new ESV saves when an existing ESV reference cannot be counted', async () => {
