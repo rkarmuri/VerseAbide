@@ -49,7 +49,8 @@ function EsvAttribution({ className }: { className: string }) {
   return (
     <small className={`esv-attribution ${className}`}>
       ESV® Bible © 2001 Crossway. Used by permission. All rights reserved.{' '}
-      <a href="https://www.esv.org/">ESV.org</a> · <a href="/copyright.html">Copyright</a>
+      <a href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">ESV.org</a> ·{' '}
+      <a href="/copyright.html" target="_blank" rel="noopener noreferrer">Copyright</a>
     </small>
   )
 }

@@ -886,6 +886,10 @@ describe('VerseWell application', () => {
     const preview = within(screen.getByRole('dialog', { name: 'Add a verse' }))
     expect(preview.getByText(/ESV® Bible © 2001 Crossway/)).toBeInTheDocument()
     expect(preview.getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
+    for (const name of ['ESV.org', 'Copyright']) {
+      expect(preview.getByRole('link', { name })).toHaveAttribute('target', '_blank')
+      expect(preview.getByRole('link', { name })).toHaveAttribute('rel', 'noopener noreferrer')
+    }
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
     expect(readStoredScriptures()[0]).toMatchObject({ reference: '3 John 15', translation: 'ESV', text: 'Example verse.' })
     const study = within(screen.getByRole('region', { name: 'Verse study' }))
