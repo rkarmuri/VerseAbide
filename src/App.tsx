@@ -1723,9 +1723,6 @@ function App() {
                 <p className="empty-list">No verses match this view.</p>
               )}
             </div>
-            {filteredScriptures.some((scripture) => isEsvTranslation(scripture.translation)) && (
-              <EsvAttribution className="verse-copyright" />
-            )}
             <p className="local-note">
               <span aria-hidden="true">⌂</span> Saved privately on this device
             </p>

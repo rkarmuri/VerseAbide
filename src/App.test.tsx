@@ -901,7 +901,7 @@ describe('VerseWell application', () => {
     expect(within(player).getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
   })
 
-  it('keeps ESV attribution available in the verse list when another translation is selected', async () => {
+  it('shows ESV attribution in the study section, not beneath the library verse list', async () => {
     seedLibrary([
       makeScripture({ id: 'nasb', reference: 'John 3:16', translation: 'NASB', folderId: 'study' }),
       makeScripture({ id: 'esv', reference: 'John 3:17', translation: 'esv', folderId: 'study' }),
@@ -910,9 +910,10 @@ describe('VerseWell application', () => {
     const study = within(screen.getByRole('region', { name: 'Verse study' }))
     expect(study.queryByText(/ESV® Bible © 2001 Crossway/)).not.toBeInTheDocument()
     const library = within(screen.getByRole('complementary', { name: 'Your scripture library' }))
-    expect(library.getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
+    expect(library.queryByText(/ESV® Bible © 2001 Crossway/)).not.toBeInTheDocument()
     await user.click(library.getByRole('button', { name: /John 3:17/ }))
     expect(study.getByText(/ESV® Bible © 2001 Crossway/)).toBeInTheDocument()
+    expect(library.queryByText(/ESV® Bible © 2001 Crossway/)).not.toBeInTheDocument()
     await user.click(library.getByRole('button', { name: 'Study 2' }))
     await user.click(study.getByRole('button', { name: /John 3:16/ }))
     expect(study.getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
