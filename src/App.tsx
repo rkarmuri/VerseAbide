@@ -18,6 +18,7 @@ import {
 } from './apiBible'
 import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } from './esv'
 import versewellIcon from './assets/VerseWell Favicon.png'
+import { Analytics } from '@vercel/analytics/react'
 import './App.css'
 
 function formatNkjvBookNumber(value: string, translation: string) {
@@ -2228,6 +2229,7 @@ function App() {
         <span>YOUR WORDS. YOUR PACE.</span>
         <span>© {new Date().getFullYear()} VerseWell. All rights reserved.</span>
       </footer>
+      <Analytics />
     </div>
   )
 }
