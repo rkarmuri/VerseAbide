@@ -45,3 +45,6 @@ npm run test:coverage
 npm run lint
 npm run build
 ```
+
+The coverage check requires at least 95% overall statement and branch coverage
+across the app, Bible client and proxy, and audio storage modules.

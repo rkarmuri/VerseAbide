@@ -39,11 +39,11 @@ export default defineConfig(({ mode }) => {
       coverage: {
         provider: 'v8',
         reporter: ['text', 'html', 'lcov'],
-        include: ['src/App.tsx', 'src/audioStorage.ts'],
-        exclude: ['src/**/*.test.tsx', 'src/test/**'],
+        include: ['src/App.tsx', 'src/apiBible.ts', 'src/audioStorage.ts', 'api/bible.js'],
+        exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**'],
         thresholds: {
           statements: 95,
-          branches: 90,
+          branches: 95,
           functions: 90,
           lines: 95,
         },

@@ -1854,6 +1854,7 @@ function AddScriptureForm({
   const [audioFile, setAudioFile] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [apiError, setApiError] = useState('')
+  const [clearMessage, setClearMessage] = useState('')
   const [availableBibles, setAvailableBibles] = useState<
     Awaited<ReturnType<typeof fetchAvailableBibles>>
   >([])
@@ -1899,6 +1900,34 @@ function AddScriptureForm({
     }
     setIsVoicePreviewing(false)
     setIsRecordingPreviewing(false)
+  }
+
+  function clearSelection() {
+    stopPreview()
+    setEntryMode('bible')
+    setReference('')
+    setTranslation('')
+    setManualTranslation('')
+    setText('')
+    setFolderId('')
+    setTagInput('')
+    setAudioFile(null)
+    if (audioInputRef.current) audioInputRef.current.value = ''
+    setBooks([])
+    setBookId('')
+    setChapters([])
+    setChapterId('')
+    setVerses([])
+    setVerseId('')
+    setSelectedVerse(null)
+    setIsLoadingBooks(false)
+    setIsLoadingChapters(false)
+    setIsLoadingVerses(false)
+    setIsLoadingVerseText(false)
+    setError('')
+    if (availableBibles.length > 0) setApiError('')
+    if (selectedVoiceURI) onChooseVoice('')
+    setClearMessage('Selection cleared. Please choose your intended selection.')
   }
 
   useEffect(
@@ -2188,6 +2217,7 @@ function AddScriptureForm({
     <form
       className="add-form"
       onSubmit={submit}
+      onChangeCapture={() => setClearMessage('')}
       aria-busy={isLoadingBibles || isLoadingBooks || isLoadingChapters || isLoadingVerses || isLoadingVerseText}
     >
       <div className="add-form-heading">
@@ -2206,6 +2236,7 @@ function AddScriptureForm({
             stopPreview()
             setEntryMode('bible')
             setError('')
+            setClearMessage('')
           }}
         >
           <svg aria-hidden="true" viewBox="0 0 32 32">
@@ -2226,6 +2257,7 @@ function AddScriptureForm({
             stopPreview()
             setEntryMode('manual')
             setError('')
+            setClearMessage('')
           }}
         >
           <svg aria-hidden="true" viewBox="0 0 32 32">
@@ -2407,35 +2439,6 @@ function AddScriptureForm({
           </label>
         </div>
       )}
-      <div className="pre-add-audio">
-        <div className="pre-add-audio-heading">
-          <strong>Listen before adding</strong>
-          <span className="field-hint">
-            Preview the verse with your selected voice or recording.
-          </span>
-        </div>
-        <div className="pre-add-audio-controls">
-          <button
-            className="button button-secondary button-small"
-            type="button"
-            disabled={!previewSpeech || voiceSelectionDisabled}
-            onClick={toggleVoicePreview}
-          >
-            {isVoicePreviewing ? 'Stop voice preview' : 'Listen with voice'}
-          </button>
-          {audioFile && (
-            <button
-              className="button button-secondary button-small"
-              type="button"
-              onClick={() => void toggleRecordingPreview()}
-            >
-              {isRecordingPreviewing
-                ? 'Stop recording preview'
-                : 'Listen to recording'}
-            </button>
-          )}
-        </div>
-      </div>
       <div className="verse-organization-grid">
         <label>
           Folder
@@ -2451,7 +2454,7 @@ function AddScriptureForm({
           <input
             value={tagInput}
             onChange={(event) => setTagInput(event.target.value)}
-            placeholder="humility, grace, mercy, goodness, and kindness"
+            placeholder="E.g: humility, grace etc."
           />
         </label>
         <VoiceSelector
@@ -2468,7 +2471,7 @@ function AddScriptureForm({
         />
       </div>
       <label className="audio-upload-field">
-        Verse audio <span className="field-hint">Optional · maximum 25 MB</span>
+        Verse audio <span className="field-hint">Optional · maximum 25 MB (audio files such as MP3, WAV, M4A, OGG; playback depends on your browser)</span>
         <input
           ref={audioInputRef}
           type="file"
@@ -2509,9 +2512,42 @@ function AddScriptureForm({
           </button>
         </p>
       )}
+      <div className="pre-add-audio">
+        <div className="pre-add-audio-heading">
+          <strong>Listen before adding</strong>
+          <span className="field-hint">
+            Preview the verse with your selected voice or recording.
+          </span>
+        </div>
+        <div className="pre-add-audio-controls">
+          <button
+            className="button button-secondary button-small"
+            type="button"
+            disabled={!previewSpeech || voiceSelectionDisabled}
+            onClick={toggleVoicePreview}
+          >
+            {isVoicePreviewing ? 'Stop voice preview' : 'Listen with voice'}
+          </button>
+          {audioFile && (
+            <button
+              className="button button-secondary button-small"
+              type="button"
+              onClick={() => void toggleRecordingPreview()}
+            >
+              {isRecordingPreviewing
+                ? 'Stop recording preview'
+                : 'Listen to recording'}
+            </button>
+          )}
+        </div>
+      </div>
+      {clearMessage && <p className="inline-message" role="status">{clearMessage}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions">
-        <button className="text-button" type="button" onClick={onCancel}>Cancel</button>
+        <div className="add-form-secondary-actions">
+          <button className="text-button" type="button" onClick={onCancel}>Cancel</button>
+          <button className="text-button" type="button" onClick={clearSelection}>Clear selection</button>
+        </div>
         {entryMode === 'manual' ? (
           <button className="button button-primary button-small" type="submit">Save verse</button>
         ) : (

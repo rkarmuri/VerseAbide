@@ -563,7 +563,7 @@ describe('VerseWell application', () => {
     expect(within(addDialog).getByLabelText('Reference')).toBeInTheDocument()
     expect(screen.getByLabelText(/Tags/)).toHaveAttribute(
       'placeholder',
-      'humility, grace, mercy, goodness, and kindness',
+      'E.g: humility, grace etc.',
     )
     await user.type(screen.getByLabelText('Reference'), '  1 Corinthians 13:4  ')
     await user.type(screen.getByLabelText('Translation'), '  NLT ')
@@ -625,12 +625,17 @@ describe('VerseWell application', () => {
             name: '1 Kings',
             nameLong: 'The First Book of the Kings',
           },
+          { id: '1SA', name: '', nameLong: 'The First Book of Samuel' },
         ],
         chapters: [
           { id: 'GEN.intro.0', number: 'intro', reference: 'Genesis' },
+          { id: 'GEN.extra', number: 'extra', reference: '' },
           { id: 'GEN.1', number: '1', reference: 'Genesis 1' },
         ],
-        verses: [{ id: 'GEN.1.1', reference: 'Genesis 1:1' }],
+        verses: [
+          { id: 'GEN.1.1', reference: 'Genesis 1:1' },
+          { id: 'GEN.1.intro', reference: 'Introduction' },
+        ],
         verse: {
           id: 'GEN.1.1',
           reference: 'Genesis 1:1',
@@ -661,6 +666,7 @@ describe('VerseWell application', () => {
       'nasb-id',
     )
     expect(screen.getByRole('option', { name: '1 Kings' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'The First Book of Samuel' })).toBeInTheDocument()
     expect(
       screen.queryByRole('option', { name: 'The First Book of the Kings' }),
     ).not.toBeInTheDocument()
@@ -671,9 +677,11 @@ describe('VerseWell application', () => {
     const chapterSelect = await screen.findByRole('combobox', { name: 'Chapter' })
     expect(within(chapterSelect).getByRole('option', { name: '1' })).toBeInTheDocument()
     expect(within(chapterSelect).getByRole('option', { name: 'Genesis' })).toBeInTheDocument()
+    expect(within(chapterSelect).getByRole('option', { name: 'Chapter extra' })).toBeInTheDocument()
     await user.selectOptions(chapterSelect, 'GEN.1')
     const verseSelect = await screen.findByRole('combobox', { name: 'Verse' })
     expect(within(verseSelect).getByRole('option', { name: '1' })).toBeInTheDocument()
+    expect(within(verseSelect).getByRole('option', { name: 'Introduction' })).toBeInTheDocument()
     await user.selectOptions(verseSelect, 'GEN.1.1')
 
     expect(
@@ -686,6 +694,15 @@ describe('VerseWell application', () => {
       'Genesis 1:1. In the beginning God created the heavens and the earth.',
     )
     act(() => lastUtterance(speech.synthesis).onend?.())
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
+    expect(screen.getByRole('combobox', { name: 'Translation' })).toHaveValue('')
+    expect(screen.queryByText('In the beginning God created the heavens and the earth.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save verse' })).toBeDisabled()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Translation' }), 'nasb-id')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Book' }), 'GEN')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Chapter' }), 'GEN.1')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Verse' }), 'GEN.1.1')
+    await screen.findByText('In the beginning God created the heavens and the earth.')
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
 
     expect(screen.getByRole('heading', { name: 'Genesis 1:1' })).toBeInTheDocument()
@@ -840,6 +857,86 @@ describe('VerseWell application', () => {
     expect(screen.queryByText('verse.mp3')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog', { name: 'Add a verse' })).not.toBeInTheDocument()
+  })
+
+  it('clears every selection and stops an uploaded recording preview', async () => {
+    const audio = setupAudioPlayback()
+    seedLibrary([], [{ id: 'prayer', name: 'Prayer' }])
+    renderApp()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
+    await user.type(screen.getByLabelText('Translation'), 'NIV')
+    await user.type(screen.getByLabelText('Verse text'), 'Be joyful in hope.')
+    await user.selectOptions(screen.getByLabelText('Folder'), 'prayer')
+    await user.type(screen.getByLabelText(/Tags/), 'hope')
+    await user.selectOptions(screen.getByLabelText(/Voice for listening/), 'voice-us')
+    const audioInput = screen.getByLabelText(/Verse audio/) as HTMLInputElement
+    const previewHeading = screen.getByText('Listen before adding')
+    expect(screen.getByLabelText(/Voice for listening/).compareDocumentPosition(previewHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(audioInput.compareDocumentPosition(previewHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText(/audio files such as MP3, WAV, M4A, OGG/)).toBeInTheDocument()
+    const file = new File(['recording'], 'verse.mp3', { type: 'audio/mpeg' })
+    await user.upload(audioInput, file)
+    await user.click(screen.getByRole('button', { name: 'Listen to recording' }))
+    await waitFor(() => expect(audio.instances[0].play).toHaveBeenCalledOnce())
+
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
+
+    expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+    expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
+    expect(audioInput.files).toHaveLength(0)
+    expect(screen.queryByText('verse.mp3')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Listen to recording' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Folder')).toHaveValue('')
+    expect(screen.getByLabelText(/Tags/)).toHaveValue('')
+    expect(screen.getByLabelText(/Voice for listening/)).toHaveValue('')
+    expect(window.localStorage.getItem(VOICE_KEY)).toBeNull()
+    expect(screen.getByText('Selection cleared. Please choose your intended selection.')).toHaveAttribute('role', 'status')
+    expect(screen.getByRole('button', { name: /Choose from Bible/ })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: /Enter manually/ }))
+    expect(screen.getByLabelText('Reference')).toHaveValue('')
+    expect(screen.getByLabelText('Translation')).toHaveValue('')
+    expect(screen.getByLabelText('Verse text')).toHaveValue('')
+    expect(screen.queryByText('Selection cleared. Please choose your intended selection.')).not.toBeInTheDocument()
+    await user.upload(audioInput, file)
+    expect(audioInput.files).toHaveLength(1)
+  })
+
+  it('clears a pending Bible selection without restoring its late response', async () => {
+    let resolveBooks!: (value: { ok: boolean; json: () => Promise<unknown> }) => void
+    const booksResponse = new Promise<{ ok: boolean; json: () => Promise<unknown> }>(
+      (resolve) => { resolveBooks = resolve },
+    )
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const resource = new URL(String(input), 'http://localhost').searchParams.get('resource')
+      if (resource === 'books') return booksResponse
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          data: [{
+            id: 'nasb-id',
+            abbreviation: 'NASB',
+            abbreviationLocal: 'NASB',
+            name: 'New American Standard Bible',
+            nameLocal: 'New American Standard Bible',
+          }],
+        }),
+      })
+    }))
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Translation' }), 'nasb-id')
+    expect(screen.getByRole('combobox', { name: 'Book' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
+    expect(screen.getByRole('combobox', { name: 'Translation' })).toHaveValue('')
+    expect(screen.getByRole('dialog', { name: 'Add a verse' }).querySelector('form')).toHaveAttribute('aria-busy', 'false')
+    await act(async () => {
+      resolveBooks({ ok: true, json: async () => ({ data: [{ id: 'GEN', name: 'Genesis' }] }) })
+      await booksResponse
+    })
+    expect(screen.queryByRole('option', { name: 'Genesis' })).not.toBeInTheDocument()
   })
 
   it('previews the verse with the selected speech voice before saving', async () => {
@@ -1524,6 +1621,204 @@ describe('VerseWell application', () => {
     expect(speech.synthesis.cancel).toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Listen' })).toBeInTheDocument()
+  })
+
+  it('ignores stale speech callbacks after switching verses and stops a failed playlist', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+    ])
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Play verses' }))
+    const oldUtterance = lastUtterance(speech.synthesis)
+    await user.click(screen.getByRole('button', { name: /Second 2:2/ }))
+    act(() => {
+      oldUtterance.onend?.()
+      oldUtterance.onerror?.({ error: 'network' })
+    })
+    expect(screen.getByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
+    expect(screen.queryByText('The verse could not be played. Try again.')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Play verses' }))
+    act(() => lastUtterance(speech.synthesis).onerror?.({ error: 'network' }))
+    expect(screen.getByText('The verse could not be played. Try again.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Play verses' })).toBeInTheDocument()
+  })
+
+  it('plays a tag collection and clears the tag when selected again', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', tags: ['hope'] }),
+      makeScripture({ id: 'two', reference: 'Second 2:2', tags: ['hope'] }),
+      makeScripture({ id: 'three', reference: 'Third 3:3', tags: ['faith'] }),
+    ])
+    renderApp()
+    const tag = screen.getAllByRole('button', { name: '#hope' })[0]
+    await user.click(tag)
+    expect(screen.getByText('Ready to play #hope')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Play verses' }))
+    expect(screen.getByText('Playing #hope')).toBeInTheDocument()
+    expect(screen.getByText('Verse 1 of 2')).toBeInTheDocument()
+    await user.click(tag)
+    expect(tag).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'All verses 3' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows matching counts in folders and clears the active folder when deleted', async () => {
+    seedLibrary(
+      [
+        makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer' }),
+        makeScripture({ id: 'two', reference: 'Second 2:2' }),
+      ],
+      [{ id: 'prayer', name: 'Prayer' }],
+    )
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Prayer 1' }))
+    await user.type(screen.getByRole('searchbox'), 'First')
+    expect(screen.getByText('1 verse matching your search')).toBeInTheDocument()
+    await user.clear(screen.getByRole('searchbox'))
+    await user.click(screen.getByRole('button', { name: 'Delete Prayer folder' }))
+    expect(await screen.findByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'All verses 1' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('updates only the selected verse when organizing and practicing', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1', rememberedCount: 1 }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+    ])
+    renderApp()
+    expect(screen.getByText(/remembered 1 time/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Organize' }))
+    await user.type(screen.getByLabelText(/Tags/), 'hope')
+    await user.click(screen.getByRole('button', { name: 'Save organization' }))
+    await user.click(screen.getByRole('button', { name: 'Practice recall' }))
+    await user.click(screen.getByRole('button', { name: 'Reveal verse' }))
+    await user.click(screen.getByRole('button', { name: /I remembered it/ }))
+    expect(readStoredScriptures()).toMatchObject([
+      { id: 'one', tags: ['hope'], practiceCount: 1, rememberedCount: 2 },
+      { id: 'two', tags: [], practiceCount: 0, rememberedCount: 0 },
+    ])
+    expect(screen.getByText(/remembered 2 times/)).toBeInTheDocument()
+  })
+
+  it('ignores stale voice previews and reports preview playback failures', async () => {
+    renderApp()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
+    await user.type(screen.getByLabelText('Verse text'), 'Be joyful.')
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+    const oldUtterance = lastUtterance(speech.synthesis)
+    await user.click(screen.getByRole('button', { name: 'Stop voice preview' }))
+    act(() => oldUtterance.onend?.())
+    expect(screen.getByRole('button', { name: 'Listen with voice' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+    act(() => lastUtterance(speech.synthesis).onerror?.({ error: 'network' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('The spoken preview could not be played. Try again.')
+  })
+
+  it('reports recording preview errors and releases its audio URL', async () => {
+    const audio = setupAudioPlayback(async () => { throw new Error('Playback failed') })
+    renderApp()
+    await openManualAddForm(user)
+    await user.upload(
+      screen.getByLabelText(/Verse audio/),
+      new File(['recording'], 'verse.mp3', { type: 'audio/mpeg' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Listen to recording' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The uploaded recording could not be previewed. Try another file.',
+    )
+    expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+    expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
+  })
+
+  it('stops a recording preview when the add dialog closes', async () => {
+    const audio = setupAudioPlayback()
+    renderApp()
+    await openManualAddForm(user)
+    await user.upload(
+      screen.getByLabelText(/Verse audio/),
+      new File(['recording'], 'verse.mp3', { type: 'audio/mpeg' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Listen to recording' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+    expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
+  })
+
+  it('stops a voice preview when the reference or verse text is edited', async () => {
+    renderApp()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
+    await user.type(screen.getByLabelText('Verse text'), 'Be joyful.')
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+    const firstUtterance = lastUtterance(speech.synthesis)
+    await user.type(screen.getByLabelText('Reference'), 'a')
+    act(() => firstUtterance.onerror?.({ error: 'network' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+    await user.type(screen.getByLabelText('Verse text'), '!')
+    expect(screen.getByRole('button', { name: 'Listen with voice' })).toBeInTheDocument()
+  })
+
+  it('clears an attached file when the file input is cleared', async () => {
+    renderApp()
+    await openManualAddForm(user)
+    const input = screen.getByLabelText(/Verse audio/)
+    await user.upload(input, new File(['recording'], 'verse.mp3', { type: 'audio/mpeg' }))
+    fireEvent.change(input, { target: { files: [] } })
+    expect(screen.queryByText('verse.mp3')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Listen to recording' })).not.toBeInTheDocument()
+  })
+
+  it('loads persisted tags, copyright and dark appearance', () => {
+    window.localStorage.setItem(SCRIPTURES_KEY, JSON.stringify([{
+      ...makeScripture(),
+      tags: ['hope', 42, null, 'faith'],
+      copyright: 'Copyright notice.',
+    }]))
+    window.localStorage.setItem(THEME_KEY, 'dark')
+    renderApp()
+    expect(screen.getByText('Scripture text provided by API.Bible. Copyright notice.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: '#hope' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: '#faith' })).toHaveLength(2)
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+  })
+
+  it.each([
+    [SCRIPTURES_KEY, '[null]', 'Saved verses could not be read. Add a verse to start a fresh library.'],
+    [FOLDERS_KEY, '[null]', 'Saved folders could not be read. You can create new folders to continue.'],
+  ])('reports null entries in %s rather than using invalid data', (key, value, message) => {
+    window.localStorage.setItem(key, value)
+    renderApp()
+    expect(screen.getByText(message)).toBeInTheDocument()
+  })
+
+  it('uses the browser dialog API and closes when clicking its backdrop', async () => {
+    const showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    })
+    const close = vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    })
+    const showModalDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
+    const closeDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close')
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: showModal })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: close })
+    try {
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+      const dialog = screen.getByRole('dialog', { name: 'Add a verse' })
+      expect(showModal).toHaveBeenCalledOnce()
+      fireEvent.click(dialog)
+      expect(close).toHaveBeenCalledOnce()
+      expect(screen.queryByRole('dialog', { name: 'Add a verse' })).not.toBeInTheDocument()
+    } finally {
+      if (showModalDescriptor) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', showModalDescriptor)
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+      if (closeDescriptor) Object.defineProperty(HTMLDialogElement.prototype, 'close', closeDescriptor)
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
+    }
   })
 
   it('reports corrupt saved verses and folders instead of silently accepting them', () => {

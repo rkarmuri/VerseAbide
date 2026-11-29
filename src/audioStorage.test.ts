@@ -117,4 +117,77 @@ describe('local verse audio storage', () => {
 
     await expect(result).rejects.toThrow('Open failed')
   })
+
+  it('reports when IndexedDB is unavailable', async () => {
+    vi.stubGlobal('indexedDB', undefined)
+    Reflect.deleteProperty(window, 'indexedDB')
+
+    await expect(readVerseAudio('verse-1')).rejects.toThrow(
+      'IndexedDB is not available in this browser.',
+    )
+  })
+
+  it('uses a descriptive error when an IndexedDB open request has no error', async () => {
+    const request = {
+      error: null,
+      onerror: null as ((event: Event) => void) | null,
+      onupgradeneeded: null as ((event: Event) => void) | null,
+      onsuccess: null as ((event: Event) => void) | null,
+      result: undefined,
+    }
+    vi.spyOn(indexedDB, 'open').mockReturnValue(
+      request as unknown as IDBOpenDBRequest,
+    )
+    const result = readVerseAudio('verse-1')
+    request.onerror?.(new Event('error'))
+    await expect(result).rejects.toThrow('The local audio database could not be opened.')
+  })
+
+  it.each([
+    ['saving', () => saveVerseAudio('verse-1', new Blob(['recording']))],
+    ['deleting', () => deleteVerseAudio('verse-1')],
+  ])('reports an aborted transaction when %s a recording', async (_operation, run) => {
+    const originalTransaction = IDBDatabase.prototype.transaction
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, storeNames, mode, options) {
+      const transaction = originalTransaction.call(this, storeNames, mode, options)
+      queueMicrotask(() => transaction.abort())
+      return transaction
+    })
+
+    await expect(run()).rejects.toThrow(/aborted/i)
+  })
+
+  it.each([
+    ['saving', 'error', 'The audio recording could not be saved.', () => saveVerseAudio('verse-1', new Blob(['recording']))],
+    ['saving', 'abort', 'Saving the audio recording was cancelled.', () => saveVerseAudio('verse-1', new Blob(['recording']))],
+    ['deleting', 'error', 'The audio recording could not be deleted.', () => deleteVerseAudio('verse-1')],
+    ['deleting', 'abort', 'Deleting the audio recording was cancelled.', () => deleteVerseAudio('verse-1')],
+  ])('reports %s transaction %s events without an underlying error', async (_operation, eventType, message, run) => {
+    const originalTransaction = IDBDatabase.prototype.transaction
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, storeNames, mode, options) {
+      const transaction = originalTransaction.call(this, storeNames, mode, options)
+      queueMicrotask(() => {
+        const handler = eventType === 'error' ? transaction.onerror : transaction.onabort
+        handler?.call(transaction, new Event(eventType))
+      })
+      return transaction
+    })
+
+    await expect(run()).rejects.toThrow(message)
+  })
+
+  it('reports an IndexedDB read request error', async () => {
+    const request = {
+      error: null,
+      onerror: null as ((event: Event) => void) | null,
+      onsuccess: null as ((event: Event) => void) | null,
+    }
+    vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(() => {
+      queueMicrotask(() => request.onerror?.(new Event('error')))
+      return request as unknown as IDBRequest
+    })
+    await expect(readVerseAudio('verse-1')).rejects.toThrow(
+      'The audio recording could not be read.',
+    )
+  })
 })
