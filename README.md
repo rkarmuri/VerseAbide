@@ -43,6 +43,8 @@ npm run dev
 
 The `.env.local` file is ignored by Git. Never add API keys to `VITE_` variables or client-side source. For deployment, configure `API_BIBLE_KEY` and `ESV_API_KEY` as server-side environment variables in Vercel. The app's `/api/bible` and `/api/esv` functions proxy the respective providers.
 
+Vercel Web Analytics collects page-view data for the deployed app. Enable Web Analytics in the Vercel project dashboard and redeploy to activate it.
+
 The API.Bible Starter plan's licensed translations are for non-commercial use. Confirm the plan and translation terms match how you intend to publish VerseWell.
 Crossway's ESV API has its own [terms of use](https://api.esv.org/), including non-commercial use, attribution, request limits, and limits on stored and displayed verses. Review those terms for your deployment.
 
