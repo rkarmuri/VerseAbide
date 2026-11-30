@@ -2,6 +2,8 @@
 
 A local-first app for memorizing Scripture through listening and recall practice.
 
+On iPhone or iPad, use Safari's **Share > Add to Home Screen** to add VerseWell with its own icon. Safari and the home-screen app may have separate local libraries.
+
 ## Features
 
 - Choose NASB, NLT, or NKJV verses from API.Bible, or ESV verses from Crossway, by book, chapter, and verse. Add your own scripture and organize verses with folders and tags.
