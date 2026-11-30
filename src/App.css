@@ -3676,6 +3676,7 @@ body:has(.expanded-player[open]) {
 
 .book-picker { display: grid; gap: 14px; min-width: 0; }
 .picker-mobile-back { display: none; }
+.organization-icon, .manual-required { display: none; }
 .book-translation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .book-translation p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; }
 .book-translation p span { color: var(--muted); font-size: calc(10px * var(--font-scale, 1)); text-transform: uppercase; letter-spacing: .7px; }
@@ -3782,9 +3783,9 @@ body:has(.expanded-player[open]) {
   }
   .add-dialog:has(.add-form.is-translation-step) .add-dialog-close-icon { display: none; }
   .add-dialog:has(.add-form.is-translation-step) .add-dialog-back-icon { display: block; }
-  .add-dialog:has(.add-form:is(.is-book-step, .is-chapter-step, .is-verse-step)) .add-dialog-close { display: none; }
-  .add-form.is-mobile-bible-picker { gap: 12px; }
-  .is-mobile-bible-picker .add-form-mobile-brand {
+  .add-dialog:has(.add-form:is(.is-book-step, .is-chapter-step, .is-verse-step, .is-manual-entry)) .add-dialog-close { display: none; }
+  .add-form:is(.is-mobile-bible-picker, .is-manual-entry) { gap: 12px; }
+  :is(.is-mobile-bible-picker, .is-manual-entry) .add-form-mobile-brand {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3793,15 +3794,15 @@ body:has(.expanded-player[open]) {
     color: var(--ink);
     font: 600 calc(18px * var(--font-scale, 1)) var(--serif);
   }
-  .is-mobile-bible-picker .add-form-mobile-brand img { width: 25px; height: 25px; border-radius: 6px; }
+  :is(.is-mobile-bible-picker, .is-manual-entry) .add-form-mobile-brand img { width: 25px; height: 25px; border-radius: 6px; }
   .picker-mobile-back { position: absolute; left: var(--add-dialog-padding-x); top: var(--add-dialog-padding-y); display: grid; place-items: center; width: 36px; height: 36px; padding: 5px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
   .picker-mobile-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .add-dialog .is-mobile-bible-picker .add-form-heading { padding-right: 0; }
+  .add-dialog :is(.is-mobile-bible-picker, .is-manual-entry) .add-form-heading { padding-right: 0; }
   .is-mobile-bible-picker .add-form-heading .eyebrow { display: none; }
-  .add-dialog .is-mobile-bible-picker .form-title { font-size: calc(24px * var(--font-scale, 1)); }
+  .add-dialog :is(.is-mobile-bible-picker, .is-manual-entry) .form-title { font-size: calc(24px * var(--font-scale, 1)); }
   .is-mobile-bible-picker .form-title span { color: var(--green); }
-  .is-mobile-bible-picker .form-description { font-size: calc(12px * var(--font-scale, 1)); line-height: 1.4; }
-  .is-mobile-bible-picker .entry-mode {
+  :is(.is-mobile-bible-picker, .is-manual-entry) .form-description { font-size: calc(12px * var(--font-scale, 1)); line-height: 1.4; }
+  :is(.is-mobile-bible-picker, .is-manual-entry) .entry-mode {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0;
     padding: 2px;
@@ -3809,7 +3810,7 @@ body:has(.expanded-player[open]) {
     border-radius: 999px;
     background: var(--surface-alt);
   }
-  .add-form.is-mobile-bible-picker .source-option {
+  .add-form:is(.is-mobile-bible-picker, .is-manual-entry) .source-option {
     display: flex;
     justify-content: center;
     gap: 7px;
@@ -3820,14 +3821,16 @@ body:has(.expanded-player[open]) {
     background: transparent;
     box-shadow: none;
   }
-  .add-form.is-mobile-bible-picker .source-option.is-selected { background: var(--green); }
-  .add-form.is-mobile-bible-picker .source-option > svg { width: 19px; height: 19px; flex: none; }
-  .add-form.is-mobile-bible-picker .source-option.is-selected > svg { stroke: #fff; }
-  .add-form.is-mobile-bible-picker .source-option-copy strong { font-size: calc(10px * var(--font-scale, 1)); text-transform: capitalize; white-space: nowrap; }
-  .add-form.is-mobile-bible-picker .source-option.is-selected .source-option-copy strong { color: #fff; }
-  .is-mobile-bible-picker .source-option-prefix,
-  .is-mobile-bible-picker .source-option-copy > span,
-  .is-mobile-bible-picker .source-option-check { display: none; }
+  .add-form:is(.is-mobile-bible-picker, .is-manual-entry) .source-option.is-selected { background: var(--green); }
+  .add-form:is(.is-mobile-bible-picker, .is-manual-entry) .source-option > svg { width: 19px; height: 19px; flex: none; }
+  .add-form:is(.is-mobile-bible-picker, .is-manual-entry) .source-option.is-selected > svg { stroke: #fff; }
+  .add-form:is(.is-mobile-bible-picker, .is-manual-entry) .source-option-copy strong { font-size: calc(10px * var(--font-scale, 1)); text-transform: capitalize; white-space: nowrap; }
+  .add-form:is(.is-mobile-bible-picker, .is-manual-entry) .source-option.is-selected .source-option-copy strong { color: #fff; }
+  :root[data-theme='dark'] .add-form.is-manual-entry .source-option.is-selected .source-option-copy strong { color: var(--surface-alt); }
+  :root[data-theme='dark'] .add-form.is-manual-entry .source-option.is-selected > svg { stroke: var(--surface-alt); }
+  :is(.is-mobile-bible-picker, .is-manual-entry) .source-option-prefix,
+  :is(.is-mobile-bible-picker, .is-manual-entry) .source-option-copy > span,
+  :is(.is-mobile-bible-picker, .is-manual-entry) .source-option-check { display: none; }
   .is-mobile-bible-picker .bible-selector { padding: 0; border: 0; gap: 16px; min-width: 0; }
   .is-mobile-bible-picker .bible-steps {
     display: grid;
@@ -3964,4 +3967,24 @@ body:has(.expanded-player[open]) {
   .is-verse-step .verse-preview-mobile-heading { display: inline; }
   .is-verse-step .verse-preview-disclosure .selected-verse-preview { gap: 8px; padding: 0; border: 0; background: transparent; }
   .is-verse-step .verse-preview-disclosure .selected-verse-preview p { padding-left: 10px; border-left: 3px solid #d3eba1; }
+  .is-manual-entry .manual-panel { gap: 16px; padding: 0; border: 0; }
+  .is-manual-entry .manual-steps { max-width: none; }
+  .is-manual-entry .chapter-picker h3 { font-size: calc(20px * var(--font-scale, 1)); }
+  .is-manual-entry .manual-fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .is-manual-entry .manual-fields label { color: var(--ink); }
+  .is-manual-entry .manual-required { display: inline; color: #b94d46; }
+  .is-manual-entry .manual-required::after { content: '*'; }
+  .is-manual-entry .manual-fields input { min-height: 44px; }
+  .is-manual-entry .manual-fields textarea { min-height: 100px; }
+  .is-manual-entry .verse-organization-grid { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 8px; border-top: 1px solid var(--line); }
+  .is-manual-entry .organization-field, .is-manual-entry .verse-organization-grid .voice-control { display: grid; grid-template-columns: minmax(90px, .8fr) minmax(0, 1.2fr); align-items: center; gap: 8px; min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .is-manual-entry .organization-label, .is-manual-entry .voice-control label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; color: var(--ink); font-size: calc(10px * var(--font-scale, 1)); letter-spacing: 0; text-transform: none; }
+  .is-manual-entry .voice-control label { display: grid; grid-template-columns: 20px minmax(0, 1fr); }
+  .is-manual-entry .organization-icon { display: inline-block; flex: none; width: 20px; height: 20px; fill: none; stroke: var(--green); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .is-manual-entry .organization-label .field-hint, .is-manual-entry .voice-control label .field-hint { flex-basis: 100%; padding-left: 26px; }
+  .is-manual-entry .voice-control label .field-hint { grid-column: 2; padding-left: 0; }
+  .is-manual-entry .verse-organization-grid input, .is-manual-entry .verse-organization-grid select { min-width: 0; min-height: 44px; }
+  .is-manual-entry .voice-control .audio-help, .is-manual-entry .voice-control .refresh-voices { grid-column: 2; }
+  .is-manual-entry .audio-upload-field { padding-top: 8px; }
+  .is-manual-entry .audio-upload-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink); font-size: calc(10px * var(--font-scale, 1)); letter-spacing: 0; text-transform: none; }
 }

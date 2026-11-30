@@ -345,6 +345,7 @@ type VoiceSelectorProps = {
   onChange: (voiceURI: string) => void
   onRefresh: () => void
   compact?: boolean
+  showOrganizationIcon?: boolean
 }
 
 function VoiceSelector({
@@ -357,10 +358,12 @@ function VoiceSelector({
   onChange,
   onRefresh,
   compact = false,
+  showOrganizationIcon = false,
 }: VoiceSelectorProps) {
   return (
     <div className={`voice-control${compact ? ' voice-control-compact' : ''}`}>
       <label htmlFor={id} className={compact ? 'visually-hidden' : undefined}>
+        {showOrganizationIcon && <svg className="organization-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14" /></svg>}
         {label} {!compact && <span className="field-hint">{hint}</span>}
       </label>
       <select
@@ -2812,14 +2815,26 @@ function AddScriptureForm({
     </div>
   )
 
+  function returnToBible() {
+    stopPreview()
+    setEntryMode('bible')
+    setError('')
+    requestAnimationFrame(() => document.getElementById('choose-from-bible')?.focus())
+  }
+
   return (
     <form
-      className={`add-form${entryMode === 'bible' && bibleStep !== 'review' ? ' is-mobile-bible-picker' : ''}${entryMode === 'bible' && bibleStep === 'translation' ? ' is-translation-step' : ''}${entryMode === 'bible' && bibleStep === 'book' ? ' is-book-step' : ''}${entryMode === 'bible' && bibleStep === 'chapter' ? ' is-chapter-step' : ''}${entryMode === 'bible' && bibleStep === 'verse' ? ' is-verse-step' : ''}`}
+      className={`add-form${entryMode === 'bible' && bibleStep !== 'review' ? ' is-mobile-bible-picker' : ''}${entryMode === 'manual' && manualStep === 'entry' ? ' is-manual-entry' : ''}${entryMode === 'bible' && bibleStep === 'translation' ? ' is-translation-step' : ''}${entryMode === 'bible' && bibleStep === 'book' ? ' is-book-step' : ''}${entryMode === 'bible' && bibleStep === 'chapter' ? ' is-chapter-step' : ''}${entryMode === 'bible' && bibleStep === 'verse' ? ' is-verse-step' : ''}`}
       onSubmit={submit}
       onChangeCapture={() => setClearMessage('')}
       aria-busy={isLoadingBibles || isLoadingBooks || isLoadingChapters || isLoadingVerses || isLoadingVerseText}
     >
       <div className="add-form-mobile-brand">
+        {entryMode === 'manual' && manualStep === 'entry' && (
+          <button className="picker-mobile-back" type="button" aria-label="Go back to Bible selection" onClick={returnToBible}>
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10H4m6-6-6 6 6 6" /></svg>
+          </button>
+        )}
         {entryMode === 'bible' && (bibleStep === 'book' || bibleStep === 'chapter' || bibleStep === 'verse') && (
           <button className="picker-mobile-back" type="button" aria-label={bibleStep === 'book' ? 'Go back to translations' : bibleStep === 'chapter' ? 'Go back to books' : 'Go back to chapters'} onClick={() => {
             stopPreview()
@@ -3225,21 +3240,21 @@ function AddScriptureForm({
           {manualStep === 'entry' ? (
             <div className="chapter-picker">
               <h3>Enter Manually</h3>
-              <p>Add the verse details and text below.</p>
+              <p>Add a custom verse with translation, reference, and text.</p>
               <div className="manual-fields">
                 <label>
-                  Translation
+                  <span>Translation <span className="manual-required" aria-hidden="true" /></span>
                   <input
                     id="manual-translation"
                     autoFocus
                     value={manualTranslation}
                     onChange={(event) => setManualTranslation(event.target.value)}
-                    placeholder="e.g., TPT, HCSB, NRSV"
+                    placeholder="e.g., NASB, NLT, ESV, TPT"
                     required
                   />
                 </label>
                 <label>
-                  Reference
+                  <span>Reference <span className="manual-required" aria-hidden="true" /></span>
                   <input
                     value={reference}
                     onChange={(event) => {
@@ -3251,7 +3266,7 @@ function AddScriptureForm({
                   />
                 </label>
                 <label className="manual-verse-text">
-                  Verse text
+                  <span>Verse text <span className="manual-required" aria-hidden="true" /></span>
                   <textarea
                     value={text}
                     onChange={(event) => {
@@ -3268,12 +3283,7 @@ function AddScriptureForm({
                 )}
               </div>
               <div className="chapter-actions">
-                <button className="button button-secondary button-small" type="button" onClick={() => {
-                  stopPreview()
-                  setEntryMode('bible')
-                  setError('')
-                  requestAnimationFrame(() => document.getElementById('choose-from-bible')?.focus())
-                }}><span aria-hidden="true">←</span> Back</button>
+                <button className="button button-secondary button-small" type="button" onClick={returnToBible}><span aria-hidden="true">←</span> Back</button>
                 <button className="button button-primary button-small" type="submit">Next <span aria-hidden="true">→</span></button>
               </div>
             </div>
@@ -3301,8 +3311,8 @@ function AddScriptureForm({
         </div>
       )}
       <div className="verse-organization-grid">
-        <label>
-          Folder
+        <label className="organization-field">
+          <span className="organization-label"><FolderIcon name="folder" className="organization-icon" />Folder</span>
           <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
             <option value="">No folder</option>
             {folders.map((folder) => (
@@ -3310,8 +3320,8 @@ function AddScriptureForm({
             ))}
           </select>
         </label>
-        <label>
-          Tags <span className="field-hint">Separate tags with commas</span>
+        <label className="organization-field">
+          <span className="organization-label"><svg className="organization-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M2.5 3.5h7l8 8-6 6-8-8z" /><circle cx="7" cy="7" r="1" /></svg>Tags <span className="field-hint">Separate tags with commas</span></span>
           <input
             value={tagInput}
             onChange={(event) => setTagInput(event.target.value)}
@@ -3326,6 +3336,7 @@ function AddScriptureForm({
           selectedVoiceURI={selectedVoiceURI}
           disabled={voiceSelectionDisabled}
           onRefresh={onRefreshVoices}
+          showOrganizationIcon
           onChange={(voiceURI) => {
             stopPreview()
             onChooseVoice(voiceURI)
@@ -3333,7 +3344,7 @@ function AddScriptureForm({
         />
       </div>
       <div className="audio-upload-field">
-        <p className="audio-upload-heading">Verse audio <span>(Optional)</span></p>
+        <p className="audio-upload-heading"><svg className="organization-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="m10 8 6 4-6 4z" /></svg>Verse audio <span>(Optional)</span></p>
         <div className="audio-upload-controls">
           <button
             className="audio-upload-preview"

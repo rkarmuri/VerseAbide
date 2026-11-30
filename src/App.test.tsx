@@ -1645,6 +1645,25 @@ describe('VerseWell application', () => {
     expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
   })
 
+  it('keeps a manual draft and stops recording preview when returning to Bible selection', async () => {
+    const audio = setupAudioPlayback()
+    renderApp()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Translation'), 'TPT')
+    await user.upload(
+      screen.getByLabelText('Verse audio'),
+      new File(['recording'], 'verse.mp3', { type: 'audio/mpeg' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Preview uploaded recording' }))
+    await waitFor(() => expect(audio.instances[0].play).toHaveBeenCalledOnce())
+    await user.click(screen.getByRole('button', { name: 'Go back to Bible selection' }))
+    expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+    expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
+    await user.click(screen.getByRole('button', { name: /Enter manually/ }))
+    expect(screen.getByLabelText('Translation')).toHaveValue('TPT')
+    expect(screen.getByText('verse.mp3')).toBeInTheDocument()
+  })
+
   it('previews an uploaded recording and releases its temporary URL when stopped', async () => {
     const audio = setupAudioPlayback()
     renderApp()

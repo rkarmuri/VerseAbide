@@ -13,7 +13,7 @@ A local-first app for memorizing Scripture through listening and recall practice
 - Choose a chapter from a numbered grid; on mobile, the translation and book appear in a compact bar for navigating back to books.
 - Choose a verse from a numbered grid, preview it, and review it before saving. On mobile, use the translation and chapter bar to return to chapter selection.
 - Listen before adding from the verse selection and review steps, or while entering a verse manually.
-- Enter a verse and any translation manually, then review it before saving.
+- Enter a verse and any translation manually, then review it before saving. On mobile, the entry form includes compact folder, tag, voice, and audio controls.
 - ESV storage is limited to 500 verses and half of any book. Existing ESV references must be recognizable before another ESV verse can be saved.
 - NKJV numbered book names and references use Arabic numerals, such as **1 John** instead of **I John**.
 - Create folders beside the library search and choose from 35 categorized icons for each folder and playlist, including a Holy Spirit dove and other biblical symbols. Choose a folder next to **All verses**, or select a tag below the folders, to filter the verse list. Use a folder's menu to rename or delete it; deleting a folder also deletes its verses.
