@@ -1151,6 +1151,10 @@
     #fff;
 }
 
+.verse-sheet-header {
+  display: none;
+}
+
 .study-topline,
 .reference-row {
   display: flex;
@@ -3059,7 +3063,7 @@ body:has(.expanded-player[open]) {
 
   .workspace {
     grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
-    grid-template-areas: 'header header' 'folders folders' 'tags tags' 'list study';
+    grid-template-areas: 'header header' 'folders folders' 'list study';
     gap: 14px;
     min-height: 0;
     overflow: visible;
@@ -3114,10 +3118,15 @@ body:has(.expanded-player[open]) {
   }
 
   .tag-section {
-    grid-area: tags;
+    order: -1;
     margin: 0;
     padding: 0;
     border: 0;
+  }
+
+  .tag-filter-list {
+    max-height: 120px;
+    overflow-y: auto;
   }
 
   .all-verses-count-label {
@@ -3145,10 +3154,6 @@ body:has(.expanded-player[open]) {
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
-  }
-
-  .library-content .verse-list-heading {
-    margin-top: 0;
   }
 
   .study-panel {
@@ -3308,6 +3313,20 @@ body:has(.expanded-player[open]) {
     width: min(100% - 32px, 600px);
   }
 
+  .library-content .tag-section {
+    margin-top: 12px;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .library-content.is-folder-selected .tag-section {
+    margin-top: 21px;
+  }
+
+  .app-shell.has-verse-sheet {
+    padding-bottom: calc(80dvh + env(safe-area-inset-bottom, 0px));
+  }
+
   .expanded-player {
     width: 100%;
     height: 100dvh;
@@ -3324,10 +3343,146 @@ body:has(.expanded-player[open]) {
     gap: 5px;
   }
 
+  .study-panel.is-verse-sheet-open {
+    position: fixed;
+    z-index: 20;
+    right: 0;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    max-height: calc(80dvh - 72px - env(safe-area-inset-bottom, 0px));
+    padding: 8px 18px 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--surface-border);
+    border-bottom: 0;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -7px 24px rgb(34 42 29 / 12%);
+  }
+
+  .verse-sheet-header {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    min-height: 34px;
+  }
+
+  .verse-sheet-close,
+  .verse-sheet-expand {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .verse-sheet-close span {
+    width: 36px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--muted);
+  }
+
+  .verse-sheet-expand {
+    position: absolute;
+    right: 0;
+  }
+
+  .verse-sheet-expand svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+  }
+
+  .study-panel.is-verse-sheet-open .reference-row {
+    margin: 10px 0 12px;
+  }
+
+  .study-panel.is-verse-sheet-open .verse-card {
+    display: block;
+    min-height: 0;
+    max-height: 25dvh;
+    overflow-y: auto;
+    padding: 16px;
+  }
+
+  .study-panel.is-verse-sheet-open .action-row {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    padding: 8px 0;
+    background: var(--panel);
+  }
+
+  .bottom-player.is-verse-sheet-open {
+    height: calc(72px + env(safe-area-inset-bottom, 0px));
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .bottom-player.is-verse-sheet-open .bottom-player-track {
+    display: none;
+  }
+
+  .bottom-player.is-verse-sheet-open .bottom-player-controls,
+  .bottom-player.is-verse-sheet-open .playlist-controls {
+    width: 100%;
+    justify-content: space-around;
+  }
+
+  .bottom-player.is-verse-sheet-open .desktop-player-mode {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .bottom-player.is-verse-sheet-open .desktop-player-mode[aria-pressed='true'] {
+    border: 1px solid currentColor;
+    color: var(--green);
+  }
+
+  .bottom-player.is-verse-sheet-open .desktop-player-mode svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+  }
+
   .folder-album-heading {
+    flex-direction: column;
     align-items: center;
     min-height: 170px;
     padding: 20px;
+    text-align: center;
+  }
+
+  .album-title-button {
+    text-align: center;
+  }
+
+  .album-playback-actions {
+    justify-content: center;
+  }
+
+  .library-content.is-folder-selected .verse-list-heading,
+  .library-content.is-folder-selected .verse-list {
+    display: none;
   }
 
   .folder-album-art {

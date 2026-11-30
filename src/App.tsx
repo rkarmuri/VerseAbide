@@ -28,6 +28,31 @@ import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } f
 import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
 
+function animatePanel(
+  element: HTMLElement,
+  opening: boolean,
+  previous: Animation | null,
+  onFinish?: () => void,
+): Animation | null {
+  const start = opening && previous?.playState !== 'running'
+    ? 'translateY(100%)'
+    : getComputedStyle(element).transform
+  previous?.cancel()
+  if (
+    typeof element.animate !== 'function' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    onFinish?.()
+    return null
+  }
+  const animation = element.animate(
+    [{ transform: start }, { transform: opening ? 'translateY(0)' : 'translateY(100%)' }],
+    { duration: 240, easing: opening ? 'ease-out' : 'ease-in', fill: 'forwards' },
+  )
+  if (onFinish) animation.onfinish = onFinish
+  return animation
+}
+
 function formatNkjvBookNumber(value: string, translation: string) {
   if (translation.trim().toUpperCase() !== 'NKJV') return value
   return value.replace(
@@ -510,6 +535,7 @@ function App() {
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [isAdding, setIsAdding] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
+  const [isVerseSheetOpen, setIsVerseSheetOpen] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
   const [verseConfirmation, setVerseConfirmation] = useState<
@@ -546,6 +572,13 @@ function App() {
   const scripturesRef = useRef(scriptures)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
+  const playerAnimationRef = useRef<Animation | null>(null)
+  const playerClosingRef = useRef(false)
+  const verseSheetRef = useRef<HTMLElement | null>(null)
+  const verseSheetAnimationRef = useRef<Animation | null>(null)
+  const verseSheetClosingRef = useRef(false)
+  const verseSheetCloseRef = useRef<HTMLButtonElement | null>(null)
+  const verseSheetOpenerRef = useRef<HTMLButtonElement | null>(null)
   const folderDialogRef = useRef<HTMLDialogElement | null>(null)
   const confirmationDialogRef = useRef<HTMLDialogElement | null>(null)
   const confirmationOpenerRef = useRef<HTMLElement | null>(null)
@@ -714,7 +747,27 @@ function App() {
     } else {
       dialog.setAttribute('open', '')
     }
+    playerAnimationRef.current = animatePanel(dialog, true, playerAnimationRef.current)
+    return () => {
+      playerAnimationRef.current?.cancel()
+      playerAnimationRef.current = null
+      playerClosingRef.current = false
+    }
   }, [hasCollection, isPlayerOpen])
+
+  useEffect(() => {
+    if (isVerseSheetOpen && window.matchMedia('(max-width: 760px)').matches) {
+      if (verseSheetRef.current) {
+        verseSheetAnimationRef.current = animatePanel(verseSheetRef.current, true, verseSheetAnimationRef.current)
+      }
+      verseSheetCloseRef.current?.focus()
+    }
+    return () => {
+      verseSheetAnimationRef.current?.cancel()
+      verseSheetAnimationRef.current = null
+      verseSheetClosingRef.current = false
+    }
+  }, [isVerseSheetOpen])
 
   useEffect(() => {
     const systemPreference = window.matchMedia('(prefers-color-scheme: dark)')
@@ -1152,6 +1205,7 @@ function App() {
       lastPracticedAt: null,
     }
     saveScriptures([scripture, ...scriptures])
+    setIsVerseSheetOpen(false)
     setSelectedId(scripture.id)
     setActiveFolderId(folderId)
     setActiveTag(null)
@@ -1179,6 +1233,7 @@ function App() {
     }
     stopPlaylist(true)
     saveFolders([...folders, folder])
+    setIsVerseSheetOpen(false)
     setActiveFolderId(folder.id)
     setActiveTag(null)
     closeFolderDialog()
@@ -1265,6 +1320,7 @@ function App() {
     }
     if (removesSelection) {
       setSelectedId(nextScriptures[0]?.id ?? '')
+      setIsVerseSheetOpen(false)
       setIsPracticing(false)
       setIsRevealed(false)
       setIsOrganizing(false)
@@ -1506,14 +1562,39 @@ function App() {
 
   function closePlayerDialog() {
     const dialog = playerDialogRef.current
-    if (dialog?.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close()
-      } else {
-        dialog.removeAttribute('open')
+    if (playerClosingRef.current) return
+    playerClosingRef.current = true
+    function finishClosing() {
+      if (dialog?.open) {
+        if (typeof dialog.close === 'function') {
+          dialog.close()
+        } else {
+          dialog.removeAttribute('open')
+        }
       }
+      playerClosingRef.current = false
+      setIsPlayerOpen(false)
     }
-    setIsPlayerOpen(false)
+    if (dialog?.open) {
+      playerAnimationRef.current = animatePanel(dialog, false, playerAnimationRef.current, finishClosing)
+    } else {
+      finishClosing()
+    }
+  }
+
+  function closeVerseSheet() {
+    if (verseSheetClosingRef.current) return
+    verseSheetClosingRef.current = true
+    function finishClosing() {
+      verseSheetClosingRef.current = false
+      setIsVerseSheetOpen(false)
+      verseSheetOpenerRef.current?.focus()
+    }
+    if (verseSheetRef.current && window.matchMedia('(max-width: 760px)').matches) {
+      verseSheetAnimationRef.current = animatePanel(verseSheetRef.current, false, verseSheetAnimationRef.current, finishClosing)
+    } else {
+      finishClosing()
+    }
   }
 
   function chooseVoice(voiceURI: string) {
@@ -1546,6 +1627,7 @@ function App() {
   }
 
   function clearFilters() {
+    setIsVerseSheetOpen(false)
     setActiveFolderId(null)
     setActiveTag(null)
     setQuery('')
@@ -1622,7 +1704,7 @@ function App() {
   }
 
   return (
-    <div className={`app-shell${hasCollection ? ' has-player-dock' : ' is-empty-home'}${playerScripture?.audioId ? ' has-recording-dock' : ''}`}>
+    <div className={`app-shell${hasCollection ? ' has-player-dock' : ' is-empty-home'}${playerScripture?.audioId ? ' has-recording-dock' : ''}${isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseWell home">
           <span className="brand-logo-frame">
@@ -1835,6 +1917,7 @@ function App() {
                     value={query}
                     onChange={(event) => {
                       stopPlaylist(true)
+                      setIsVerseSheetOpen(false)
                       setQuery(event.target.value)
                     }}
                     placeholder="Find a verse..."
@@ -1849,6 +1932,7 @@ function App() {
                 aria-pressed={activeFolderId === null && activeTag === null}
                 onClick={() => {
                   stopPlaylist(true)
+                  setIsVerseSheetOpen(false)
                   setActiveFolderId(null)
                   setActiveTag(null)
                 }}
@@ -1874,6 +1958,7 @@ function App() {
                       aria-pressed={activeFolderId === folder.id}
                       onClick={() => {
                         stopPlaylist(true)
+                        setIsVerseSheetOpen(false)
                         setActiveFolderId(folder.id)
                         setActiveTag(null)
                         const [firstVerse] = applyFolderOrder(
@@ -1899,6 +1984,15 @@ function App() {
               })}
             </nav>
 
+            <div className={`library-content${activeFolderId ? ' is-folder-selected' : ''}`}>
+            <div className="verse-list-heading">
+              <p className="sidebar-section-title">
+                {activeTag
+                  ? `Verses tagged #${activeTag}`
+                  : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
+              </p>
+              <span className="folder-count">{filteredScriptures.length}</span>
+            </div>
             <div className="library-section tag-section">
               <p className="sidebar-section-title">TAGS</p>
               {allTags.length > 0 ? (
@@ -1911,6 +2005,7 @@ function App() {
                       aria-pressed={activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase()}
                       onClick={() => {
                         stopPlaylist(true)
+                        setIsVerseSheetOpen(false)
                         setActiveTag(
                           activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase()
                             ? null
@@ -1928,28 +2023,27 @@ function App() {
                   ))}
                 </div>
               ) : (
-                <p className="tag-empty">
-                  Add tags like humility, grace, mercy, goodness, and kindness to a verse.
-                </p>
+                <p className="tag-empty">No tags added.</p>
               )}
             </div>
 
-            <div className="library-content">
-            <div className="verse-list-heading">
-              <p className="sidebar-section-title">
-                {activeTag
-                  ? `Verses tagged #${activeTag}`
-                  : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
-              </p>
-              <span className="folder-count">{filteredScriptures.length}</span>
-            </div>
             <div className="verse-list" role="region" aria-label="Verse list">
               {filteredScriptures.map((scripture) => (
                 <button
                   className={`verse-list-item${selectedScripture?.id === scripture.id ? ' is-selected' : ''}`}
                   key={scripture.id}
                   type="button"
-                  onClick={() => selectScripture(scripture)}
+                  onClick={(event) => {
+                    if (verseSheetClosingRef.current) {
+                      if (verseSheetRef.current) {
+                        verseSheetAnimationRef.current = animatePanel(verseSheetRef.current, true, verseSheetAnimationRef.current)
+                      }
+                      verseSheetClosingRef.current = false
+                    }
+                    verseSheetOpenerRef.current = event.currentTarget
+                    selectScripture(scripture)
+                    setIsVerseSheetOpen(true)
+                  }}
                 >
                   <span className="list-item-topline">
                     <span className="list-reference">{scripture.reference}</span>
@@ -1973,7 +2067,11 @@ function App() {
             </div>
           </aside>
 
-          <section className="study-panel" aria-label="Verse study">
+          <section
+            ref={verseSheetRef}
+            className={`study-panel${isVerseSheetOpen && !activeFolderId && selectedScripture ? ' is-verse-sheet-open' : ''}`}
+            aria-label="Verse study"
+          >
             {activeFolderId ? (
               <section className="folder-album" aria-labelledby="folder-album-title">
                 <div className="folder-album-heading">
@@ -2056,6 +2154,30 @@ function App() {
               </section>
             ) : selectedScripture ? (
               <>
+                {isVerseSheetOpen && (
+                  <div className="verse-sheet-header">
+                    <button
+                      ref={verseSheetCloseRef}
+                      className="verse-sheet-close"
+                      type="button"
+                      aria-label="Collapse verse"
+                      onClick={closeVerseSheet}
+                    >
+                      <span aria-hidden="true" />
+                    </button>
+                    <button
+                      className="verse-sheet-expand"
+                      type="button"
+                      aria-label="Open full player"
+                      aria-haspopup="dialog"
+                      onClick={() => setIsPlayerOpen(true)}
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
                 <div className="study-topline">
                   <span className="section-label">YOUR VERSE</span>
                   <div className="study-tools">
@@ -2109,6 +2231,7 @@ function App() {
                         key={tag.toLocaleLowerCase()}
                         type="button"
                         onClick={() => {
+                          setIsVerseSheetOpen(false)
                           setActiveTag(tag)
                           setActiveFolderId(null)
                         }}
@@ -2232,7 +2355,7 @@ function App() {
       </main>
       {hasCollection && playerScripture && (
         <section
-          className={`bottom-player${playerScripture.audioId ? ' has-recording' : ''}`}
+          className={`bottom-player${playerScripture.audioId ? ' has-recording' : ''}${isVerseSheetOpen && !activeFolderId && selectedScripture ? ' is-verse-sheet-open' : ''}`}
           aria-label="Verse playlist player"
           aria-hidden={isPlayerOpen}
           onClick={() => setIsPlayerOpen(true)}

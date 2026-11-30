@@ -319,7 +319,7 @@ describe('VerseWell application', () => {
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Verse playlist player' })).not.toBeInTheDocument()
     expect(screen.queryByText('My library')).not.toBeInTheDocument()
-    expect(screen.queryByText('Add tags like humility, grace, mercy, goodness, and kindness to a verse.')).not.toBeInTheDocument()
+    expect(screen.queryByText('No tags added.')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Start your collection' })).toBeInTheDocument()
     expect(
       screen.getByText(`© ${new Date().getFullYear()} VerseWell. All rights reserved.`),
@@ -761,8 +761,10 @@ describe('VerseWell application', () => {
     expect(
       screen.getByText('1 Corinthians 13:4', { selector: '.bottom-player-track .playlist-title' }),
     ).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: '#humility' })).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: '#marriage preparation' })).toHaveLength(1)
+    const tagFilters = screen.getByLabelText('Filter by tag')
+    expect(tagFilters.closest('.library-content')).toBeInTheDocument()
+    expect(within(tagFilters).getByRole('button', { name: '#humility' })).toBeInTheDocument()
+    expect(within(tagFilters).getByRole('button', { name: '#marriage preparation' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Add a verse' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add a verse' }))
     expect(await screen.findByRole('dialog', { name: 'Add a verse' })).toBeInTheDocument()
@@ -2744,6 +2746,7 @@ describe('VerseWell application', () => {
     renderApp()
     const list = screen.getByRole('region', { name: 'Verse list' })
     await user.click(screen.getByRole('button', { name: 'Prayer 2' }))
+    expect(list.closest('.library-content')).toHaveClass('is-folder-selected')
     expect(screen.getByText('Verses in Prayer')).toBeInTheDocument()
     expect(within(list).getByRole('button', { name: /First 1:1/ })).toBeInTheDocument()
     await user.click(within(list).getByRole('button', { name: /Second 2:2/ }))
@@ -2757,6 +2760,7 @@ describe('VerseWell application', () => {
     expect(screen.getByText('Verses in Empty')).toBeInTheDocument()
     expect(within(list).getByText('No verses match this view.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^All verses 3/ }))
+    expect(list.closest('.library-content')).not.toHaveClass('is-folder-selected')
     expect(within(list).getByRole('button', { name: /Other 3:3/ })).toBeInTheDocument()
   })
 
@@ -2782,6 +2786,99 @@ describe('VerseWell application', () => {
     await user.click(tag)
     expect(within(list).getByRole('button', { name: /Other 3:3/ })).toBeInTheDocument()
     expect(within(folders).getByRole('button', { name: /^All verses 3/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows an empty tag message in the verse sidebar when no tags exist', () => {
+    seedLibrary([makeScripture({ tags: [] })])
+    renderApp()
+    const emptyTags = screen.getByText('No tags added.')
+    const heading = screen.getByText('Verses in All verses').parentElement
+    expect(emptyTags.closest('.library-content')).toBeInTheDocument()
+    expect(heading?.nextElementSibling).toContainElement(emptyTags)
+  })
+
+  it('opens the selected verse sheet for practice and collapses back to its list item', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+    ], [{ id: 'prayer', name: 'Prayer' }])
+    renderApp()
+    const list = screen.getByRole('region', { name: 'Verse list' })
+    const second = within(list).getByRole('button', { name: /Second 2:2/ })
+    await user.click(second)
+    const study = screen.getByRole('region', { name: 'Verse study' })
+    expect(study).toHaveClass('is-verse-sheet-open')
+    expect(within(study).getByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
+    await user.click(within(study).getByRole('button', { name: 'Practice recall' }))
+    expect(within(study).getByText('Take a breath. Say the verse from memory.')).toBeInTheDocument()
+    await user.click(within(study).getByRole('button', { name: 'Reveal verse' }))
+    await user.click(within(study).getByRole('button', { name: 'Collapse verse' }))
+    expect(study).not.toHaveClass('is-verse-sheet-open')
+    expect(second).toHaveFocus()
+    await user.click(second)
+    await user.click(screen.getByRole('button', { name: 'Prayer 0' }))
+    expect(study).not.toHaveClass('is-verse-sheet-open')
+    await user.click(screen.getByRole('button', { name: /^All verses 2/ }))
+    expect(study).not.toHaveClass('is-verse-sheet-open')
+  })
+
+  it('keeps the sheet and player open until their closing animations finish', async () => {
+    const matchMedia = window.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      ...matchMedia(query),
+      matches: query === '(max-width: 760px)',
+    }))
+    seedLibrary([makeScripture()])
+    renderApp()
+    const study = screen.getByRole('region', { name: 'Verse study' })
+    const animations: { cancel: ReturnType<typeof vi.fn>; onfinish: (() => void) | null }[] = []
+    const animate = () => {
+      const animation = { cancel: vi.fn(), onfinish: null as (() => void) | null }
+      animations.push(animation)
+      return animation
+    }
+    Object.defineProperty(study, 'animate', { value: animate, configurable: true })
+    const verse = within(screen.getByRole('region', { name: 'Verse list' })).getByRole('button', { name: /Psalm 23:1/ })
+    await user.click(verse)
+    expect(animations).toHaveLength(1)
+    await user.click(within(study).getByRole('button', { name: 'Collapse verse' }))
+    expect(study).toHaveClass('is-verse-sheet-open')
+    expect(animations[0].cancel).toHaveBeenCalled()
+    await user.click(verse)
+    expect(animations[1].cancel).toHaveBeenCalled()
+    expect(study).toHaveClass('is-verse-sheet-open')
+    await user.click(within(study).getByRole('button', { name: 'Collapse verse' }))
+    act(() => animations[3].onfinish?.())
+    expect(study).not.toHaveClass('is-verse-sheet-open')
+    expect(verse).toHaveFocus()
+
+    const player = await openPlayer(user)
+    Object.defineProperty(player, 'animate', { value: animate, configurable: true })
+    await user.click(within(player).getByRole('button', { name: 'Close player' }))
+    expect(player).toBeInTheDocument()
+    act(() => animations[4].onfinish?.())
+    expect(player).not.toBeInTheDocument()
+  })
+
+  it('opens and closes the sheet and player without animation when reduced motion is enabled', async () => {
+    const matchMedia = window.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      ...matchMedia(query),
+      matches: query === '(max-width: 760px)' || query === '(prefers-reduced-motion: reduce)',
+    }))
+    seedLibrary([makeScripture()])
+    renderApp()
+    const study = screen.getByRole('region', { name: 'Verse study' })
+    const animate = vi.fn()
+    Object.defineProperty(study, 'animate', { value: animate, configurable: true })
+    await user.click(within(screen.getByRole('region', { name: 'Verse list' })).getByRole('button', { name: /Psalm 23:1/ }))
+    await user.click(within(study).getByRole('button', { name: 'Collapse verse' }))
+    expect(study).not.toHaveClass('is-verse-sheet-open')
+    const player = await openPlayer(user)
+    Object.defineProperty(player, 'animate', { value: animate, configurable: true })
+    await user.click(within(player).getByRole('button', { name: 'Close player' }))
+    expect(player).not.toBeInTheDocument()
+    expect(animate).not.toHaveBeenCalled()
   })
 
   it('updates only the selected verse when organizing and practicing', async () => {
