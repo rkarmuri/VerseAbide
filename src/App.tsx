@@ -3128,14 +3128,10 @@ function AddScriptureForm({
             </div>
           ) : bibleStep === 'verse' ? (
             <div className="chapter-picker verse-picker">
-              <button className="chapter-mobile-context" type="button" aria-label={`Change chapter: ${selectedBible?.code ?? ''}, ${selectedBook ? bookLabel(selectedBook, selectedBibleCode) : ''} ${selectedChapter?.number ?? ''}`} onClick={() => {
-                stopPreview()
-                navigateBibleStep('chapter')
-              }}>
+              <div className="chapter-mobile-context">
                 <span>{selectedBible?.code}</span>
                 <strong>{selectedBook && bookLabel(selectedBook, selectedBibleCode)} {selectedChapter?.number}</strong>
-                <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 7 5 5 5-5" /></svg>
-              </button>
+              </div>
               <h3 id="bible-verse" tabIndex={-1}>Select a Verse</h3>
               <p>Choose a verse to add.</p>
               {preAddAudio}

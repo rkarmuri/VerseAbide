@@ -3674,7 +3674,7 @@ body:has(.expanded-player[open]) {
 .translation-card.is-selected { border-color: var(--green); background: var(--surface-selected); box-shadow: inset 0 0 0 1px var(--green); }
 .translation-check { position: absolute; top: 12px; right: 12px; color: var(--green); }
 .add-form button:disabled { opacity: .5; cursor: not-allowed; }
-.bible-steps button:focus-visible, .translation-filters button:focus-visible, .translation-card:focus-visible, .book-cards button:focus-visible, .book-view-toggle button:focus-visible, .book-group-toggle:focus-visible, .picker-mobile-back:focus-visible, .chapter-mobile-context:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.bible-steps button:focus-visible, .translation-filters button:focus-visible, .translation-card:focus-visible, .book-cards button:focus-visible, .book-view-toggle button:focus-visible, .book-group-toggle:focus-visible, .picker-mobile-back:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
 .book-picker { display: grid; gap: 14px; min-width: 0; }
 .book-picker .book-mobile-actions { display: none; }
@@ -3943,9 +3943,7 @@ body:has(.expanded-player[open]) {
   .is-book-step .book-mobile-actions { display: flex; }
   .is-chapter-step .chapter-picker { gap: 12px; }
   :is(.is-chapter-step, .is-verse-step) .chapter-mobile-context { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--surface-border); border-radius: 10px; background: var(--surface-alt); color: var(--ink); text-align: left; font: 600 calc(13px * var(--font-scale, 1)) var(--serif); }
-  .is-verse-step .chapter-mobile-context { cursor: pointer; }
   :is(.is-chapter-step, .is-verse-step) .chapter-mobile-context strong { flex: 1; min-width: 0; padding-left: 12px; border-left: 1px solid var(--surface-border); overflow-wrap: anywhere; }
-  :is(.is-chapter-step, .is-verse-step) .chapter-mobile-context svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .is-chapter-step .chapter-picker h3 { font-size: calc(20px * var(--font-scale, 1)); }
   .is-chapter-step .chapter-instruction, .is-chapter-step .chapter-context > svg, .is-chapter-step .chapter-context > strong { display: none; }
   .is-chapter-step .chapter-context { display: contents; }
