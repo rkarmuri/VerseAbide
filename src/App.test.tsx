@@ -32,6 +32,8 @@ type TestScripture = {
   folderId: string | null
   tags: string[]
   audioId: string | null
+  isManual?: boolean
+  copyright?: string
   practiceCount: number
   rememberedCount: number
   lastPracticedAt: string | null
@@ -134,7 +136,7 @@ function makeVoice(
 
 function seedLibrary(
   scriptures: TestScripture[] = [],
-  folders: Array<{ id: string; name: string; icon?: string }> = [],
+  folders: Array<{ id: string; name: string; description?: string; icon?: string; verseOrder?: string[] }> = [],
 ) {
   window.localStorage.setItem(SCRIPTURES_KEY, JSON.stringify(scriptures))
   window.localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders))
@@ -579,12 +581,12 @@ describe('VerseWell application', () => {
     expect(within(player).getByRole('button', { name: 'Play folder' })).toBeInTheDocument()
 
     const album = within(screen.getByRole('region', { name: 'Verse study' }))
-    const secondTrack = album.getByRole('button', { name: /Second 2:2/ })
+    const secondTrack = album.getByRole('button', { name: /^Second 2:2/ })
     await user.click(secondTrack)
     expect(within(player).getByText('Second 2:2', { selector: '.playlist-title' })).toBeInTheDocument()
-    expect(within(player).getByText('Ready to play Prayer')).toBeInTheDocument()
-    expect(within(player).getByRole('button', { name: 'Play folder' })).toBeInTheDocument()
-    expect(secondTrack).toHaveClass('is-selected')
+    expect(lastUtterance(speech.synthesis).text).toContain('Second verse in the collection.')
+    expect(within(player).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+    expect(secondTrack.closest('.playlist-track')).toHaveClass('is-selected')
     const expanded = await openPlayer(user)
     expect(within(expanded).getByText('Practice · Prayer')).toBeInTheDocument()
     expect(within(expanded).getByText('Second verse in the collection.')).toBeInTheDocument()
@@ -592,7 +594,6 @@ describe('VerseWell application', () => {
     expect(within(expanded).getByLabelText(/Voice/)).toBeInTheDocument()
     expect(within(expanded).getByRole('button', { name: 'Shuffle verses' })).toBeInTheDocument()
     expect(within(expanded).getByRole('button', { name: 'Repeat playlist' })).toBeInTheDocument()
-    expect(speech.synthesis.speak).not.toHaveBeenCalled()
   })
 
   it('supports empty search results and restores the collection with Show all verses', async () => {
@@ -755,7 +756,7 @@ describe('VerseWell application', () => {
     expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Marriage preparation' })).toBeInTheDocument()
     expect(
-      screen.getByText('Love is patient.', { selector: '.album-track-preview' }),
+      screen.getByText('Love is patient.', { selector: '.playlist-track-preview' }),
     ).toBeInTheDocument()
     expect(
       screen.getByText('1 Corinthians 13:4', { selector: '.bottom-player-track .playlist-title' }),
@@ -1016,7 +1017,7 @@ describe('VerseWell application', () => {
     expect(study.getByText(/ESV® Bible © 2001 Crossway/)).toBeInTheDocument()
     expect(library.queryByText(/ESV® Bible © 2001 Crossway/)).not.toBeInTheDocument()
     await user.click(library.getByRole('button', { name: 'Study 2' }))
-    await user.click(study.getByRole('button', { name: /John 3:16/ }))
+    await user.click(study.getByRole('button', { name: /^John 3:16/ }))
     expect(study.getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
   })
 
@@ -1823,12 +1824,10 @@ describe('VerseWell application', () => {
     seedLibrary([makeScripture({ audioId: 'verse-1' })])
     await saveVerseAudio('verse-1', new Blob(['recording'], { type: 'audio/mpeg' }))
     renderApp()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-
     await user.click(screen.getByRole('button', { name: 'Remove Psalm 23:1' }))
-    expect(window.confirm).toHaveBeenCalledWith(
-      'Remove Psalm 23:1 and its uploaded audio recording from your library?',
-    )
+    const dialog = screen.getByRole('dialog', { name: 'Delete verse?' })
+    expect(dialog).toHaveTextContent('its uploaded audio recording')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete verse' }))
     await waitFor(() =>
       expect(
         screen.getByRole('heading', { name: 'Keep the words close.' }),
@@ -1846,9 +1845,8 @@ describe('VerseWell application', () => {
       throw new Error('IndexedDB unavailable')
     })
     renderApp()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-
     await user.click(screen.getByRole('button', { name: 'Remove Psalm 23:1' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete verse?' })).getByRole('button', { name: 'Delete verse' }))
 
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
@@ -1865,15 +1863,14 @@ describe('VerseWell application', () => {
     )
     await saveVerseAudio('verse-1', new Blob(['recording'], { type: 'audio/mpeg' }))
     renderApp()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-
     await user.click(screen.getByRole('button', { name: 'Options for Recorded verses folder' }))
     await user.click(
       screen.getByRole('button', { name: 'Delete Recorded verses folder' }),
     )
-    expect(window.confirm).toHaveBeenCalledWith(
+    expect(screen.getByRole('dialog', { name: 'Delete playlist?' })).toHaveTextContent(
       'Delete "Recorded verses"? Its 1 saved verse, attached audio recordings, and practice history will also be permanently deleted. This cannot be undone.',
     )
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
     await waitFor(() =>
       expect(
         screen.queryByRole('button', { name: 'Options for Recorded verses folder' }),
@@ -1891,12 +1888,11 @@ describe('VerseWell application', () => {
       throw new Error('IndexedDB unavailable')
     })
     renderApp()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-
     await user.click(screen.getByRole('button', { name: 'Options for Recorded verses folder' }))
     await user.click(
       screen.getByRole('button', { name: 'Delete Recorded verses folder' }),
     )
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
 
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
@@ -1950,6 +1946,29 @@ describe('VerseWell application', () => {
     expect(screen.queryByLabelText('Folder Name')).not.toBeInTheDocument()
   })
 
+  it('creates a folder with an optional description that persists and appears in its playlist', async () => {
+    seedLibrary([makeScripture()])
+    const app = renderApp()
+    await user.click(screen.getByRole('button', { name: 'Create folder' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Create New Folder' }))
+    await user.type(dialog.getByLabelText('Folder Name'), 'Humility')
+    await user.type(dialog.getByLabelText('Description (optional)'), '  Verses on humility  ')
+    await user.click(dialog.getByRole('button', { name: 'Create Folder' }))
+    expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0]).toMatchObject({
+      name: 'Humility',
+      description: 'Verses on humility',
+    })
+    expect(screen.getByText('Verses on humility', { selector: '.album-description' })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Filter by folder' })).queryByText('Verses on humility')).not.toBeInTheDocument()
+
+    app.unmount()
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Humility 0' }))
+    expect(screen.getByText('Verses on humility', { selector: '.album-description' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('region', { name: 'Verse study' })).getByRole('button', { name: 'Humility' }))
+    expect(screen.getByLabelText('Description (optional)')).toHaveValue('Verses on humility')
+  })
+
   it('ignores a blank folder submission and clears the error when opening folder creation', async () => {
     seedLibrary([makeScripture()])
     renderApp()
@@ -1983,7 +2002,7 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Rename' }))
     await user.clear(screen.getByLabelText('Folder name'))
     await user.type(screen.getByLabelText('Folder name'), 'Daily prayer')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     app.unmount()
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Daily prayer 0' }))
@@ -2094,13 +2113,16 @@ describe('VerseWell application', () => {
       makeScripture({ id: 'second', reference: 'Second 2:2' }),
     ])
     renderApp()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await user.click(screen.getByRole('button', { name: 'Remove First 1:1' }))
-    expect(confirm).toHaveBeenCalledWith('Remove First 1:1 from your library?')
+    const dialog = screen.getByRole('dialog', { name: 'Delete verse?' })
+    expect(dialog).toHaveTextContent('Delete First 1:1 from your library?')
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(readStoredScriptures()).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Remove First 1:1' })).toHaveFocus()
 
-    confirm.mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'Remove First 1:1' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete verse?' })).getByRole('button', { name: 'Delete verse' }))
     expect(screen.getByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
     expect(readStoredScriptures().map((verse) => verse.id)).toEqual(['second'])
   })
@@ -2119,19 +2141,27 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Rename' }))
     await user.clear(screen.getByLabelText('Folder name'))
     await user.type(screen.getByLabelText('Folder name'), '  Daily prayer  ')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.type(screen.getByLabelText('Description (optional)'), 'A quiet collection')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(screen.getByText('Playing Daily prayer')).toBeInTheDocument()
     expect(screen.getByText('Verses in Daily prayer')).toBeInTheDocument()
+    expect(screen.getByText('A quiet collection', { selector: '.album-description' })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Filter by folder' })).queryByText('A quiet collection')).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Verse list' })).getAllByRole('button')).toHaveLength(2)
     expect(readStoredScriptures()).toEqual(verses)
     expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')).toEqual([
-      { id: 'prayer', name: 'Daily prayer' },
+      { id: 'prayer', name: 'Daily prayer', description: 'A quiet collection' },
     ])
     app.unmount()
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Daily prayer 2' }))
     expect(screen.getByText('Verses in Daily prayer')).toBeInTheDocument()
+    expect(screen.getByText('A quiet collection', { selector: '.album-description' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Options for Daily prayer folder' }))
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    expect(screen.getByLabelText('Description (optional)')).toHaveValue('A quiet collection')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(within(screen.getByRole('region', { name: 'Verse list' })).getAllByRole('button')).toHaveLength(2)
   })
 
@@ -2146,11 +2176,11 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Rename' }))
     await user.clear(screen.getByLabelText('Folder name'))
     await user.type(screen.getByLabelText('Folder name'), '   ')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a folder name.')
     await user.clear(screen.getByLabelText('Folder name'))
     await user.type(screen.getByLabelText('Folder name'), 'hOpE')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(screen.getByRole('alert')).toHaveTextContent('A folder with that name already exists.')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(options).toHaveFocus()
@@ -2167,7 +2197,7 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Rename' }))
     await user.clear(screen.getByLabelText('Folder name'))
     await user.type(screen.getByLabelText('Folder name'), 'prayer')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0].name).toBe('prayer')
   })
 
@@ -2181,8 +2211,10 @@ describe('VerseWell application', () => {
     await user.click(screen.getByRole('button', { name: 'Rename' }))
     await user.clear(screen.getByLabelText('Folder name'))
     await user.type(screen.getByLabelText('Folder name'), 'New name')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByText('Could not save your folders. Check your browser storage settings.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(within(screen.getByRole('dialog', { name: 'Edit folder' })).getByRole('alert')).toHaveTextContent(
+      'Could not save your folders. Check your browser storage settings.',
+    )
     expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0].name).toBe('Prayer')
   })
 
@@ -2195,18 +2227,18 @@ describe('VerseWell application', () => {
       [{ id: 'marriage', name: 'Marriage' }],
     )
     renderApp()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await user.click(screen.getByRole('button', { name: 'Options for Marriage folder' }))
     const deleteButton = screen.getByRole('button', { name: 'Delete Marriage folder' })
     await user.click(deleteButton)
-    expect(confirm).toHaveBeenCalledWith(
+    expect(screen.getByRole('dialog', { name: 'Delete playlist?' })).toHaveTextContent(
       'Delete "Marriage"? Its 1 saved verse, attached audio recordings, and practice history will also be permanently deleted. This cannot be undone.',
     )
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Cancel' }))
     expect(readStoredScriptures()).toHaveLength(2)
 
-    confirm.mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'Options for Marriage folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Marriage folder' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
     expect(screen.queryByRole('button', { name: 'Options for Marriage folder' })).not.toBeInTheDocument()
     expect(readStoredScriptures().map((verse) => verse.id)).toEqual(['outside'])
     expect(screen.getByRole('heading', { name: 'Outside 1:1' })).toBeInTheDocument()
@@ -2222,17 +2254,18 @@ describe('VerseWell application', () => {
       [{ id: 'empty-at-first', name: 'Study' }, { id: 'empty', name: 'Unused' }],
     )
     renderApp()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'Options for Study folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Study folder' }))
-    expect(confirm).toHaveBeenCalledWith(
+    expect(screen.getByRole('dialog', { name: 'Delete playlist?' })).toHaveTextContent(
       'Delete "Study"? Its 2 saved verses, attached audio recordings, and practice history will also be permanently deleted. This cannot be undone.',
     )
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
     await user.click(screen.getByRole('button', { name: 'Options for Unused folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Unused folder' }))
-    expect(confirm).toHaveBeenLastCalledWith(
+    expect(screen.getByRole('dialog', { name: 'Delete playlist?' })).toHaveTextContent(
       'Delete the empty folder "Unused"? This cannot be undone.',
     )
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
     expect(readStoredScriptures().map((verse) => verse.id)).toEqual(['outside'])
     expect(screen.getByRole('heading', { name: 'Outside 1:1' })).toBeInTheDocument()
     expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')).toEqual([])
@@ -2687,7 +2720,6 @@ describe('VerseWell application', () => {
       ],
       [{ id: 'prayer', name: 'Prayer' }],
     )
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Prayer 1' }))
     await user.type(screen.getByRole('searchbox'), 'First')
@@ -2695,6 +2727,7 @@ describe('VerseWell application', () => {
     await user.clear(screen.getByRole('searchbox'))
     await user.click(screen.getByRole('button', { name: 'Options for Prayer folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Prayer folder' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
     expect(await screen.findByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^All verses 1/ })).toHaveAttribute('aria-pressed', 'true')
   })
@@ -2979,12 +3012,12 @@ describe('VerseWell application', () => {
       [{ id: 'folder', name: 'Prayer' }],
     )
     renderApp()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('storage disabled')
     })
     await user.click(screen.getByRole('button', { name: 'Options for Prayer folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Prayer folder' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
 
     expect(
       screen.getByText(
@@ -2992,5 +3025,246 @@ describe('VerseWell application', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Options for Prayer folder' })).not.toBeInTheDocument()
+  })
+
+  describe('folder playlist verses', () => {
+    function seedPlaylist() {
+      seedLibrary(
+        [
+          makeScripture({ id: 'a', reference: 'Alpha 1:1', text: 'Alpha text.', translation: 'NASB', copyright: 'NASB copyright', isManual: false, folderId: 'humility' }),
+          makeScripture({ id: 'b', reference: 'Beta 2:2', text: 'Beta text.', translation: 'Custom', isManual: true, folderId: 'humility' }),
+          makeScripture({ id: 'c', reference: 'Gamma 3:3', text: 'Gamma text.', translation: 'Custom', isManual: true, folderId: 'humility' }),
+        ],
+        [
+          { id: 'humility', name: 'Humility' },
+          { id: 'grace', name: 'Grace' },
+        ],
+      )
+    }
+
+    function trackReferences() {
+      return Array.from(document.querySelectorAll('.playlist-track-reference')).map(
+        (element) => element.textContent,
+      )
+    }
+
+    it('synchronizes playlist shuffle and repeat with the player and repeats playback', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const album = within(screen.getByRole('region', { name: 'Verse study' }))
+      const dock = within(screen.getByRole('region', { name: 'Verse playlist player' }))
+      await user.click(album.getByRole('button', { name: 'Shuffle playlist' }))
+      expect(dock.getByRole('button', { name: 'Shuffle verses' })).toHaveAttribute('aria-pressed', 'true')
+      await user.click(dock.getByRole('button', { name: 'Shuffle verses' }))
+      expect(album.getByRole('button', { name: 'Shuffle playlist' })).toHaveAttribute('aria-pressed', 'false')
+      await user.click(album.getByRole('button', { name: 'Repeat this playlist' }))
+      expect(dock.getByRole('button', { name: 'Repeat playlist' })).toHaveAttribute('aria-pressed', 'true')
+      await user.click(album.getByRole('button', { name: 'Play collection' }))
+      for (let i = 0; i < 3; i += 1) {
+        act(() => lastUtterance(speech.synthesis).onend?.())
+      }
+      expect(lastUtterance(speech.synthesis).text).toContain('Alpha text.')
+      expect(dock.getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+    })
+
+    it('edits the folder name and description in a modal and persists them', async () => {
+      seedPlaylist()
+      const app = renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const album = within(screen.getByRole('region', { name: 'Verse study' }))
+      const nameButton = album.getByRole('button', { name: 'Humility' })
+      expect(nameButton).toHaveAttribute('aria-haspopup', 'dialog')
+      expect(screen.queryByRole('button', { name: 'Delete playlist' })).not.toBeInTheDocument()
+      await user.click(nameButton)
+      let dialog = within(screen.getByRole('dialog', { name: 'Edit folder' }))
+      expect(dialog.getByLabelText('Folder name')).toHaveFocus()
+      await user.clear(dialog.getByLabelText('Folder name'))
+      await user.type(dialog.getByLabelText('Folder name'), 'Not saved')
+      await user.type(dialog.getByLabelText('Description (optional)'), 'Not saved')
+      await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+      expect(nameButton).toHaveFocus()
+      expect(screen.getByRole('heading', { name: 'Humility' })).toBeInTheDocument()
+
+      await user.click(nameButton)
+      dialog = within(screen.getByRole('dialog', { name: 'Edit folder' }))
+      const name = dialog.getByLabelText('Folder name')
+      await user.clear(name)
+      await user.type(name, 'Grace')
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }))
+      expect(dialog.getByRole('alert')).toHaveTextContent('A folder with that name already exists.')
+      await user.clear(name)
+      await user.type(name, 'Kindness')
+      await user.type(dialog.getByLabelText('Description (optional)'), 'Verses about kindness')
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }))
+      expect(screen.getByRole('heading', { name: 'Kindness' })).toBeInTheDocument()
+      expect(screen.getByText('Verses about kindness')).toBeInTheDocument()
+      expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0]).toMatchObject({
+        name: 'Kindness',
+        description: 'Verses about kindness',
+      })
+      expect(readStoredScriptures()).toHaveLength(3)
+
+      app.unmount()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Kindness 3' }))
+      expect(screen.getByText('Verses about kindness')).toBeInTheDocument()
+      await user.click(within(screen.getByRole('region', { name: 'Verse study' })).getByRole('button', { name: 'Kindness' }))
+      expect(screen.getByLabelText('Description (optional)')).toHaveValue('Verses about kindness')
+    })
+
+    it('keeps the edit modal open and reports a storage failure', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      await user.click(within(screen.getByRole('region', { name: 'Verse study' })).getByRole('button', { name: 'Humility' }))
+      const dialog = within(screen.getByRole('dialog', { name: 'Edit folder' }))
+      await user.type(dialog.getByLabelText('Description (optional)'), 'Not persisted')
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('storage disabled')
+      })
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }))
+      expect(dialog.getByRole('alert')).toHaveTextContent('Could not save your folders.')
+      await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByText('Not persisted')).not.toBeInTheDocument()
+    })
+
+    it('lists verses without numbers or time estimates and plays a verse on click', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+
+      expect(screen.getByRole('heading', { name: 'Playlist (3)' })).toBeInTheDocument()
+      expect(screen.getByText('Drag to reorder verses')).toBeInTheDocument()
+      expect(document.querySelector('.album-track-number')).not.toBeInTheDocument()
+      expect(screen.queryByText(/est\./)).not.toBeInTheDocument()
+      expect(
+        screen.getByText('Playlist order is custom for this folder and does not change the order in All verses.'),
+      ).toBeInTheDocument()
+
+      await user.click(
+        within(screen.getByRole('region', { name: 'Verse study' })).getByRole('button', { name: /^Beta 2:2/ }),
+      )
+      expect(lastUtterance(speech.synthesis).text).toContain('Beta text.')
+    })
+
+    it('offers the verse options and only lets manual verses be edited', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+
+      await user.click(screen.getByRole('button', { name: 'Options for Alpha 1:1' }))
+      expect(screen.queryByRole('button', { name: 'Edit verse' })).not.toBeInTheDocument()
+      for (const name of ['Move to another folder', 'Remove from this folder', 'Copy verse / reference', 'Delete verse']) {
+        expect(screen.getByRole('button', { name })).toBeInTheDocument()
+      }
+      expect(screen.queryByRole('button', { name: 'Practice recall' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Play this verse' })).not.toBeInTheDocument()
+      await user.keyboard('{Escape}')
+
+      await user.click(screen.getByRole('button', { name: 'Options for Beta 2:2' }))
+      expect(screen.getByRole('button', { name: 'Edit verse' })).toBeInTheDocument()
+    })
+
+    it('edits a manual verse', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      await user.click(screen.getByRole('button', { name: 'Options for Beta 2:2' }))
+      await user.click(screen.getByRole('button', { name: 'Edit verse' }))
+      const text = screen.getByLabelText('Verse text')
+      await user.clear(text)
+      await user.type(text, 'Edited text.')
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      expect(screen.getByText('Edited text.', { selector: '.playlist-track-preview' })).toBeInTheDocument()
+      expect(readStoredScriptures().find((verse) => verse.id === 'b')?.text).toBe('Edited text.')
+    })
+
+    it('reorders verses with the keyboard, keeps All verses unchanged, and plays in the custom order', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      expect(trackReferences()).toEqual(['Alpha 1:1', 'Beta 2:2', 'Gamma 3:3'])
+
+      screen.getByRole('button', { name: 'Reorder Gamma 3:3' }).focus()
+      await user.keyboard('{ArrowUp}{ArrowUp}')
+      expect(trackReferences()).toEqual(['Gamma 3:3', 'Alpha 1:1', 'Beta 2:2'])
+      expect(screen.getByRole('button', { name: 'Reorder Gamma 3:3' })).toHaveFocus()
+      expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0].verseOrder).toEqual(['c', 'a', 'b'])
+
+      await user.click(screen.getByRole('button', { name: /^All verses/ }))
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      await user.click(screen.getByRole('button', { name: 'Play collection' }))
+      expect(lastUtterance(speech.synthesis).text).toContain('Gamma text.')
+
+      await user.click(screen.getByRole('button', { name: /^All verses/ }))
+      const list = within(screen.getByRole('region', { name: 'Verse list' }))
+      expect(list.getAllByRole('button').map((button) => button.querySelector('.list-reference')?.textContent)).toEqual([
+        'Alpha 1:1',
+        'Beta 2:2',
+        'Gamma 3:3',
+      ])
+    })
+
+    it('reorders verses by dragging the handle', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const handle = screen.getByRole('button', { name: 'Reorder Alpha 1:1' })
+      const gamma = document.querySelector('[data-track-id="c"]') as HTMLElement
+      const original = document.elementFromPoint
+      document.elementFromPoint = () => gamma
+      try {
+        fireEvent.pointerDown(handle, { button: 0, pointerId: 1 })
+        fireEvent.pointerMove(handle, { pointerId: 1, clientX: 5, clientY: 5 })
+        fireEvent.pointerUp(handle, { pointerId: 1 })
+      } finally {
+        document.elementFromPoint = original
+      }
+      expect(trackReferences()).toEqual(['Beta 2:2', 'Gamma 3:3', 'Alpha 1:1'])
+    })
+
+    it('moves, removes, copies, and deletes verses from the options menu', async () => {
+      seedPlaylist()
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+
+      await user.click(screen.getByRole('button', { name: 'Options for Alpha 1:1' }))
+      await user.click(screen.getByRole('button', { name: 'Copy verse / reference' }))
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('“Alpha text.” — Alpha 1:1 (NASB) NASB copyright'))
+      expect(screen.getByText('Copied Alpha 1:1.')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Options for Alpha 1:1' }))
+      await user.click(screen.getByRole('button', { name: 'Move to another folder' }))
+      await user.click(screen.getByRole('button', { name: 'Grace' }))
+      expect(readStoredScriptures().find((verse) => verse.id === 'a')?.folderId).toBe('grace')
+
+      await user.click(screen.getByRole('button', { name: 'Options for Beta 2:2' }))
+      await user.click(screen.getByRole('button', { name: 'Remove from this folder' }))
+      const removeDialog = screen.getByRole('dialog', { name: 'Remove from folder?' })
+      expect(removeDialog).toHaveTextContent('It will remain in All verses.')
+      await user.click(within(removeDialog).getByRole('button', { name: 'Cancel' }))
+      expect(readStoredScriptures().find((verse) => verse.id === 'b')?.folderId).toBe('humility')
+      expect(screen.getByRole('button', { name: 'Options for Beta 2:2' })).toHaveFocus()
+      await user.click(screen.getByRole('button', { name: 'Options for Beta 2:2' }))
+      await user.click(screen.getByRole('button', { name: 'Remove from this folder' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'Remove from folder?' })).getByRole('button', { name: 'Remove from folder' }))
+      expect(readStoredScriptures().find((verse) => verse.id === 'b')?.folderId).toBeNull()
+
+      await user.click(screen.getByRole('button', { name: 'Options for Gamma 3:3' }))
+      await user.click(screen.getByRole('button', { name: 'Delete verse' }))
+      const deleteDialog = screen.getByRole('dialog', { name: 'Delete verse?' })
+      fireEvent(deleteDialog, new Event('cancel', { cancelable: true }))
+      expect(readStoredScriptures().find((verse) => verse.id === 'c')).toBeDefined()
+      await user.click(screen.getByRole('button', { name: 'Options for Gamma 3:3' }))
+      await user.click(screen.getByRole('button', { name: 'Delete verse' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'Delete verse?' })).getByRole('button', { name: 'Delete verse' }))
+      expect(readStoredScriptures().map((verse) => verse.id)).not.toContain('c')
+      expect(trackReferences()).toEqual([])
+    })
   })
 })

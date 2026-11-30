@@ -1,4 +1,12 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  FormEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   deleteVerseAudio,
   readVerseAudio,
@@ -99,6 +107,7 @@ type Scripture = {
   tags: string[]
   audioId: string | null
   copyright?: string
+  isManual: boolean
   practiceCount: number
   rememberedCount: number
   lastPracticedAt: string | null
@@ -156,10 +165,39 @@ function FolderIcon({ name, className }: { name: FolderIconId; className?: strin
   )
 }
 
+function ShuffleIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M3 6h2c5 0 7 12 14 12h2m-4-4 4 4-4 4M3 18h2c2.4 0 3.8-2.6 5.3-5.3M14 8c1.4-1.3 2.9-2 5-2h2m-4-4 4 4-4 4" />
+    </svg>
+  )
+}
+
+function RepeatIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3" />
+    </svg>
+  )
+}
+
 type ScriptureFolder = {
   id: string
   name: string
+  description?: string
   icon?: FolderIconId
+  verseOrder?: string[]
+}
+
+// Verses missing from a folder's saved order (for example newly added ones) stay first, in library order.
+function applyFolderOrder<T extends { id: string }>(items: T[], verseOrder: string[] | undefined): T[] {
+  if (!verseOrder || verseOrder.length === 0) return items
+  const position = new Map(verseOrder.map((id, index) => [id, index]))
+  const unlisted = items.filter((item) => !position.has(item.id))
+  const listed = items
+    .filter((item) => position.has(item.id))
+    .sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0))
+  return [...unlisted, ...listed]
 }
 
 type PlaylistState = {
@@ -214,6 +252,12 @@ function parseScripture(value: unknown): Scripture | null {
     audioId: typeof scripture.audioId === 'string' ? scripture.audioId : null,
     copyright:
       typeof scripture.copyright === 'string' ? scripture.copyright : undefined,
+    // Verses saved before this flag existed are manual unless they came with a Bible copyright or ESV text.
+    isManual:
+      typeof scripture.isManual === 'boolean'
+        ? scripture.isManual
+        : typeof scripture.copyright !== 'string' &&
+          !isEsvTranslation(scripture.translation),
     practiceCount: scripture.practiceCount,
     rememberedCount: scripture.rememberedCount,
     lastPracticedAt: scripture.lastPracticedAt,
@@ -225,7 +269,10 @@ function isScriptureFolder(value: unknown): value is ScriptureFolder {
 
   const folder = value as Record<string, unknown>
   return typeof folder.id === 'string' && typeof folder.name === 'string' &&
-    (folder.icon === undefined || folderIcons.some((icon) => icon.id === folder.icon))
+    (folder.description === undefined || typeof folder.description === 'string') &&
+    (folder.icon === undefined || folderIcons.some((icon) => icon.id === folder.icon)) &&
+    (folder.verseOrder === undefined ||
+      (Array.isArray(folder.verseOrder) && folder.verseOrder.every((id) => typeof id === 'string')))
 }
 
 function readScriptures(): { scriptures: Scripture[]; error: string | null } {
@@ -464,6 +511,12 @@ function App() {
   const [isAdding, setIsAdding] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
+  const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
+  const [verseConfirmation, setVerseConfirmation] = useState<
+    | { action: 'remove-folder' | 'delete'; scripture: Scripture }
+    | { action: 'delete-folder'; folder: ScriptureFolder }
+    | null
+  >(null)
   const [folderError, setFolderError] = useState('')
   const [isOrganizing, setIsOrganizing] = useState(false)
   const [isPracticing, setIsPracticing] = useState(false)
@@ -494,7 +547,10 @@ function App() {
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
   const folderDialogRef = useRef<HTMLDialogElement | null>(null)
+  const confirmationDialogRef = useRef<HTMLDialogElement | null>(null)
+  const confirmationOpenerRef = useRef<HTMLElement | null>(null)
   const folderButtonRef = useRef<HTMLButtonElement | null>(null)
+  const folderEditOpenerRef = useRef<HTMLElement | null>(null)
   const speechRequestRef = useRef(0)
   const activeSpeechRef = useRef<{ scripture: Scripture; continuePlaylist: boolean } | null>(null)
   const uploadedAudioRef = useRef<HTMLAudioElement | null>(null)
@@ -531,7 +587,7 @@ function App() {
   }, [])
 
   const folderById = new Map(folders.map((folder) => [folder.id, folder]))
-  const filteredScriptures = scriptures.filter((scripture) => {
+  const matchingScriptures = scriptures.filter((scripture) => {
     const matchesFolder =
       activeFolderId === null || scripture.folderId === activeFolderId
     const matchesTag =
@@ -554,6 +610,9 @@ function App() {
       searchableText.includes(query.trim().toLocaleLowerCase())
     )
   })
+  const filteredScriptures = activeFolderId
+    ? applyFolderOrder(matchingScriptures, folderById.get(activeFolderId)?.verseOrder)
+    : matchingScriptures
   const selectedScripture =
     filteredScriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0]
@@ -635,6 +694,18 @@ function App() {
   }, [isCreatingFolder])
 
   useEffect(() => {
+    if (!verseConfirmation) return
+    const dialog = confirmationDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal()
+    } else {
+      dialog.setAttribute('open', '')
+    }
+    dialog.querySelector<HTMLButtonElement>('[data-confirm-cancel]')?.focus()
+  }, [verseConfirmation])
+
+  useEffect(() => {
     if (!isPlayerOpen || !hasCollection) return
     const dialog = playerDialogRef.current
     if (!dialog || dialog.open) return
@@ -684,13 +755,14 @@ function App() {
     }
   }
 
-  function saveFolders(nextFolders: ScriptureFolder[]): boolean {
-    setFolders(nextFolders)
+  function saveFolders(nextFolders: ScriptureFolder[], applyOnFailure = true): boolean {
     try {
       window.localStorage.setItem(FOLDERS_KEY, JSON.stringify(nextFolders))
+      setFolders(nextFolders)
       setStorageMessage(null)
       return true
     } catch {
+      if (applyOnFailure) setFolders(nextFolders)
       setStorageMessage(
         'Could not save your folders. Check your browser storage settings.',
       )
@@ -868,17 +940,17 @@ function App() {
     }
   }
 
-  function startPlaylist() {
-    if (!selectedScripture || filteredScriptures.length === 0) return
+  function startPlaylist(startScripture = selectedScripture) {
+    if (!startScripture || filteredScriptures.length === 0) return
     if (!('speechSynthesis' in window)) {
       setAudioMessage('Audio playback is not supported in this browser.')
       return
     }
     const remaining = filteredScriptures
-      .filter((scripture) => scripture.id !== selectedScripture.id)
+      .filter((scripture) => scripture.id !== startScripture.id)
       .map((scripture) => scripture.id)
     const scriptureIds = [
-      selectedScripture.id,
+      startScripture.id,
       ...(playerRef.current.isShuffle ? shuffle(remaining) : remaining),
     ]
     const source = activeFolderId
@@ -899,7 +971,17 @@ function App() {
     }))
     setIsPracticing(false)
     setIsRevealed(false)
-    speakScripture(selectedScripture, true)
+    speakScripture(startScripture, true)
+  }
+
+  function playFromPlaylist(scripture: Scripture) {
+    const current = playerRef.current
+    if (current.isPlaying && current.scriptureIds[current.index] === scripture.id) {
+      togglePlaylistPlayback()
+      return
+    }
+    selectScripture(scripture)
+    startPlaylist(scripture)
   }
 
   function togglePlaylistPlayback() {
@@ -1035,6 +1117,7 @@ function App() {
     tags: string[],
     audioFile: File | null,
     copyright?: string,
+    isManual = false,
   ): Promise<void> {
     if (isEsvTranslation(translation)) {
       validateEsvStorage([
@@ -1063,6 +1146,7 @@ function App() {
       tags,
       audioId: audioFile ? id : null,
       copyright,
+      isManual,
       practiceCount: 0,
       rememberedCount: 0,
       lastPracticedAt: null,
@@ -1076,7 +1160,7 @@ function App() {
     setIsRevealed(false)
   }
 
-  function createFolder(name: string, icon: FolderIconId): boolean {
+  function createFolder(name: string, icon: FolderIconId, description: string): boolean {
     const cleanName = name.trim()
     if (
       folders.some(
@@ -1087,7 +1171,12 @@ function App() {
       return false
     }
 
-    const folder = { id: crypto.randomUUID(), name: cleanName, icon }
+    const folder = {
+      id: crypto.randomUUID(),
+      name: cleanName,
+      icon,
+      ...(description ? { description } : {}),
+    }
     stopPlaylist(true)
     saveFolders([...folders, folder])
     setActiveFolderId(folder.id)
@@ -1096,7 +1185,11 @@ function App() {
     return true
   }
 
-  function renameFolder(folder: ScriptureFolder, name: string): string | null {
+  function renameFolder(
+    folder: ScriptureFolder,
+    name: string,
+    description: string,
+  ): string | null {
     const cleanName = name.trim()
     if (!cleanName) return 'Enter a folder name.'
     if (folders.some(
@@ -1105,26 +1198,26 @@ function App() {
       return 'A folder with that name already exists.'
     }
 
-    saveFolders(folders.map((item) =>
-      item.id === folder.id ? { ...item, name: cleanName } : item,
-    ))
-    if (activeFolderId === folder.id && playerRef.current.source === folder.name) {
+    const saved = saveFolders(folders.map((item) =>
+      item.id === folder.id ? { ...item, name: cleanName, description } : item,
+    ), false)
+    if (saved && activeFolderId === folder.id && playerRef.current.source === folder.name) {
       updatePlayer((current) => ({ ...current, source: cleanName }))
     }
-    return null
+    return saved ? null : 'Could not save your folders. Check your browser storage settings.'
+  }
+
+  function editFolder(folder: ScriptureFolder) {
+    folderEditOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+    setEditingFolder(folder)
   }
 
   async function deleteFolder(folder: ScriptureFolder) {
     const folderScriptures = scriptures.filter(
       (scripture) => scripture.folderId === folder.id,
     )
-    const confirmation = folderScriptures.length > 0
-      ? `Delete "${folder.name}"? Its ${folderScriptures.length} saved ${
-          folderScriptures.length === 1 ? 'verse' : 'verses'
-        }, attached audio recordings, and practice history will also be permanently deleted. This cannot be undone.`
-      : `Delete the empty folder "${folder.name}"? This cannot be undone.`
-    if (!window.confirm(confirmation)) return
-
     stopPlaylist(true)
     const audioIds = folderScriptures.flatMap((scripture) =>
       scripture.audioId ? [scripture.audioId] : [],
@@ -1178,26 +1271,71 @@ function App() {
     }
   }
 
-  async function deleteSelectedScripture() {
-    if (!selectedScripture) return
-    const confirmation = selectedScripture.audioId
-      ? `Remove ${selectedScripture.reference} and its uploaded audio recording from your library?`
-      : `Remove ${selectedScripture.reference} from your library?`
-    if (!window.confirm(confirmation)) {
-      return
-    }
+  function deleteSelectedScripture() {
+    if (selectedScripture) requestVerseConfirmation('delete', selectedScripture)
+  }
 
+  function requestVerseConfirmation(action: 'remove-folder' | 'delete', scripture: Scripture) {
+    const active = document.activeElement
+    confirmationOpenerRef.current = active instanceof HTMLElement
+      ? active.closest('.playlist-track-actions')?.querySelector<HTMLButtonElement>('.playlist-track-menu-button') ?? active
+      : null
+    setVerseConfirmation({ action, scripture })
+  }
+
+  function requestFolderConfirmation(folder: ScriptureFolder) {
+    confirmationOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+    setVerseConfirmation({ action: 'delete-folder', folder })
+  }
+
+  function folderDeletionWarning(folder: ScriptureFolder) {
+    const count = scriptures.filter((scripture) => scripture.folderId === folder.id).length
+    return count > 0
+      ? `Delete "${folder.name}"? Its ${count} saved ${count === 1 ? 'verse' : 'verses'}, attached audio recordings, and practice history will also be permanently deleted. This cannot be undone.`
+      : `Delete the empty folder "${folder.name}"? This cannot be undone.`
+  }
+
+  function closeVerseConfirmation() {
+    const dialog = confirmationDialogRef.current
+    if (dialog?.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close()
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+    setVerseConfirmation(null)
+    confirmationOpenerRef.current?.focus()
+    confirmationOpenerRef.current = null
+  }
+
+  function confirmVerseAction() {
+    if (!verseConfirmation) return
+    const confirmation = verseConfirmation
+    closeVerseConfirmation()
+    if (confirmation.action === 'remove-folder') {
+      moveScriptureToFolder(confirmation.scripture, null)
+    } else if (confirmation.action === 'delete-folder') {
+      void deleteFolder(confirmation.folder)
+    } else {
+      void deleteScripture(confirmation.scripture)
+    }
+  }
+
+  async function deleteScripture(target: Scripture) {
     stopPlaylist(true)
     let audioRemovalFailed = false
-    if (selectedScripture.audioId) {
+    if (target.audioId) {
       try {
-        await deleteVerseAudio(selectedScripture.audioId)
+        await deleteVerseAudio(target.audioId)
       } catch {
         audioRemovalFailed = true
       }
     }
     const nextScriptures = scriptures.filter(
-      (scripture) => scripture.id !== selectedScripture.id,
+      (scripture) => scripture.id !== target.id,
     )
     if (nextScriptures.length === 0) setIsPlayerOpen(false)
     const saved = saveScriptures(nextScriptures)
@@ -1225,6 +1363,70 @@ function App() {
       ),
     )
     setIsOrganizing(false)
+  }
+
+  function moveScriptureToFolder(target: Scripture, folderId: string | null) {
+    stopPlaylist(true)
+    saveScriptures(
+      scriptures.map((scripture) =>
+        scripture.id === target.id ? { ...scripture, folderId } : scripture,
+      ),
+    )
+  }
+
+  function reorderFolderVerses(folderId: string, orderedIds: string[]) {
+    const folder = folders.find((item) => item.id === folderId)
+    if (!folder) return
+    const folderVerseIds = applyFolderOrder(
+      scriptures.filter((scripture) => scripture.folderId === folderId),
+      folder.verseOrder,
+    ).map((scripture) => scripture.id)
+    // A search can show only some verses; keep the hidden ones in their slots.
+    const reordered = new Set(orderedIds)
+    let next = 0
+    const verseOrder = folderVerseIds.map((id) => (reordered.has(id) ? orderedIds[next++] : id))
+    saveFolders(folders.map((item) => (item.id === folderId ? { ...item, verseOrder } : item)))
+  }
+
+  function updateManualScripture(
+    target: Scripture,
+    reference: string,
+    translation: string,
+    text: string,
+  ): string | null {
+    if (!target.isManual) return 'Only manually added verses can be edited.'
+    const cleanReference = reference.trim()
+    const cleanTranslation = translation.trim()
+    const cleanText = text.trim()
+    if (!cleanReference || !cleanTranslation || !cleanText) {
+      return 'Add a reference, translation, and verse text.'
+    }
+    if (isEsvTranslation(cleanTranslation)) {
+      try {
+        validateEsvStorage([
+          ...scriptures
+            .filter((item) => item.id !== target.id && isEsvTranslation(item.translation))
+            .map((item) => item.reference),
+          cleanReference,
+        ])
+      } catch (caught) {
+        return caught instanceof Error ? caught.message : 'This ESV verse could not be saved.'
+      }
+    }
+    stopPlaylist(true)
+    saveScriptures(
+      scriptures.map((scripture) =>
+        scripture.id === target.id
+          ? {
+              ...scripture,
+              reference: formatNkjvBookNumber(cleanReference, cleanTranslation),
+              translation: cleanTranslation,
+              text: cleanText,
+            }
+          : scripture,
+      ),
+    )
+    return null
   }
 
   function startPractice() {
@@ -1359,9 +1561,7 @@ function App() {
           aria-pressed={player.isShuffle}
           onClick={toggleShuffle}
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M3 6h2c5 0 7 12 14 12h2m-4-4 4 4-4 4M3 18h2c2.4 0 3.8-2.6 5.3-5.3M14 8c1.4-1.3 2.9-2 5-2h2m-4-4 4 4-4 4" />
-          </svg>
+          <ShuffleIcon />
         </button>
         <button
           className="player-control"
@@ -1415,9 +1615,7 @@ function App() {
             updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))
           }
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3" />
-          </svg>
+          <RepeatIcon />
         </button>
       </div>
     )
@@ -1678,8 +1876,9 @@ function App() {
                         stopPlaylist(true)
                         setActiveFolderId(folder.id)
                         setActiveTag(null)
-                        const firstVerse = scriptures.find(
-                          (scripture) => scripture.folderId === folder.id,
+                        const [firstVerse] = applyFolderOrder(
+                          scriptures.filter((scripture) => scripture.folderId === folder.id),
+                          folder.verseOrder,
                         )
                         if (firstVerse) setSelectedId(firstVerse.id)
                       }}
@@ -1692,8 +1891,8 @@ function App() {
                     </button>
                     <FolderActions
                       folder={folder}
-                      onRename={(name) => renameFolder(folder, name)}
-                      onDelete={() => void deleteFolder(folder)}
+                      onRename={() => editFolder(folder)}
+                      onDelete={() => requestFolderConfirmation(folder)}
                     />
                   </div>
                 )
@@ -1782,49 +1981,75 @@ function App() {
                     <FolderIcon name={folderById.get(activeFolderId)?.icon ?? 'folder'} />
                   </div>
                   <div className="folder-album-details">
-                    <p className="eyebrow">VERSE COLLECTION</p>
+                    <p className="eyebrow">FOLDER PLAYLIST</p>
                     <h2 id="folder-album-title">
-                      {folderById.get(activeFolderId)?.name ?? 'Folder'}
+                      <button
+                        className="album-title-button"
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          const folder = folderById.get(activeFolderId)
+                          if (folder) editFolder(folder)
+                        }}
+                      >
+                        {folderById.get(activeFolderId)?.name ?? 'Folder'}
+                      </button>
                     </h2>
+                    {folderById.get(activeFolderId)?.description && (
+                      <p className="album-description">{folderById.get(activeFolderId)?.description}</p>
+                    )}
                     <p>
                       {filteredScriptures.length} {filteredScriptures.length === 1 ? 'verse' : 'verses'}
-                      {query.trim() ? ' matching your search' : ' · ready for a listening session'}
+                      {query.trim() ? ' matching your search' : ''}
                     </p>
-                    {filteredScriptures.length > 0 && (
+                    <div className="album-playback-actions">
+                      {filteredScriptures.length > 0 && (
+                        <button
+                          className="button button-primary album-play-button"
+                          type="button"
+                          onClick={togglePlaylistPlayback}
+                        >
+                          <span aria-hidden="true">▶</span> Play collection
+                        </button>
+                      )}
                       <button
-                        className="button button-primary album-play-button"
+                        className="album-mode-button"
                         type="button"
-                        onClick={togglePlaylistPlayback}
+                        aria-label="Shuffle playlist"
+                        aria-pressed={player.isShuffle}
+                        onClick={toggleShuffle}
                       >
-                        <span aria-hidden="true">▶</span> Play collection
+                        <ShuffleIcon />
                       </button>
-                    )}
+                      <button
+                        className="album-mode-button"
+                        type="button"
+                        aria-label="Repeat this playlist"
+                        aria-pressed={player.isLoop}
+                        onClick={() => updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))}
+                      >
+                        <RepeatIcon />
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <div className="album-track-list" aria-label="Verses in this collection">
-                  {filteredScriptures.map((scripture, index) => (
-                    <button
-                      className={`album-track${playerScripture?.id === scripture.id ? ' is-selected' : ''}`}
-                      key={scripture.id}
-                      type="button"
-                      onClick={() => selectScripture(scripture)}
-                    >
-                      <span className="album-track-number" aria-hidden="true">
-                        {playerScripture?.id === scripture.id && player.isPlaying && !player.isPaused
-                          ? '♫'
-                          : String(index + 1).padStart(2, '0')}
-                      </span>
-                      <span className="album-track-copy">
-                        <span className="album-track-reference">{scripture.reference}</span>
-                        <span className="album-track-preview">{scripture.text}</span>
-                      </span>
-                      <span className="album-track-translation">{scripture.translation}</span>
-                    </button>
-                  ))}
-                  {filteredScriptures.length === 0 && (
-                    <p className="empty-list">No verses match this view.</p>
-                  )}
-                </div>
+                <FolderPlaylist
+                  scriptures={filteredScriptures}
+                  folders={folders}
+                  folderId={activeFolderId}
+                  currentId={playerScripture?.id}
+                  onPlay={playFromPlaylist}
+                  onReorder={(ids) => reorderFolderVerses(activeFolderId, ids)}
+                  onMove={(scripture, folderId) => {
+                    if (folderId === null) {
+                      requestVerseConfirmation('remove-folder', scripture)
+                    } else {
+                      moveScriptureToFolder(scripture, folderId)
+                    }
+                  }}
+                  onEdit={updateManualScripture}
+                  onDelete={(scripture) => requestVerseConfirmation('delete', scripture)}
+                />
                 {filteredScriptures.some((scripture) => isEsvTranslation(scripture.translation)) && (
                   <EsvAttribution className="verse-copyright" />
                 )}
@@ -2216,6 +2441,59 @@ function App() {
           </div>
         </dialog>
       )}
+      {editingFolder && (
+        <FolderDetailsDialog
+          folder={editingFolder}
+          onSave={(name, description) => renameFolder(editingFolder, name, description)}
+          onClose={() => {
+            setEditingFolder(null)
+            folderEditOpenerRef.current?.focus()
+            folderEditOpenerRef.current = null
+          }}
+        />
+      )}
+      {verseConfirmation && (
+        <dialog
+          ref={confirmationDialogRef}
+          className="verse-confirmation-dialog"
+          aria-labelledby="verse-confirmation-title"
+          aria-describedby="verse-confirmation-description"
+          onCancel={(event) => {
+            event.preventDefault()
+            closeVerseConfirmation()
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeVerseConfirmation()
+          }}
+        >
+          <h2 id="verse-confirmation-title">
+            {verseConfirmation.action === 'remove-folder'
+              ? 'Remove from folder?'
+              : verseConfirmation.action === 'delete-folder'
+                ? 'Delete playlist?'
+                : 'Delete verse?'}
+          </h2>
+          <p id="verse-confirmation-description">
+            {verseConfirmation.action === 'delete-folder'
+              ? folderDeletionWarning(verseConfirmation.folder)
+              : verseConfirmation.action === 'remove-folder'
+              ? `Remove ${verseConfirmation.scripture.reference} from this folder? It will remain in All verses.`
+              : `Delete ${verseConfirmation.scripture.reference} from your library? This permanently removes the verse${verseConfirmation.scripture.audioId ? ', its uploaded audio recording,' : ''} and its practice history. This cannot be undone.`}
+          </p>
+          <div className="verse-confirmation-actions">
+            <button className="button button-secondary" type="button" data-confirm-cancel onClick={closeVerseConfirmation}>
+              Cancel
+            </button>
+            <button className="button verse-confirmation-danger" type="button" onClick={confirmVerseAction}>
+              {verseConfirmation.action === 'remove-folder'
+                ? 'Remove from folder'
+                : verseConfirmation.action === 'delete-folder'
+                  ? 'Delete playlist'
+                  : 'Delete verse'}
+            </button>
+          </div>
+        </dialog>
+      )}
       {isCreatingFolder && (
         <dialog
           ref={folderDialogRef}
@@ -2296,6 +2574,7 @@ type AddScriptureFormProps = {
     tags: string[],
     audioFile: File | null,
     copyright?: string,
+    isManual?: boolean,
   ) => Promise<void>
   onCancel: () => void
 }
@@ -2736,6 +3015,7 @@ function AddScriptureForm({
     verseTranslation: string,
     verseText: string,
     copyright?: string,
+    isManual = false,
   ) {
     try {
       await onAdd(
@@ -2746,6 +3026,7 @@ function AddScriptureForm({
         parseTags(tagInput),
         audioFile,
         copyright,
+        isManual,
       )
     } catch (caught) {
       setError(
@@ -2782,7 +3063,13 @@ function AddScriptureForm({
       requestAnimationFrame(() => document.getElementById('manual-review')?.focus())
       return
     }
-    await saveVerse(reference.trim(), manualTranslation.trim(), text.trim())
+    await saveVerse(
+      reference.trim(),
+      manualTranslation.trim(),
+      text.trim(),
+      undefined,
+      true,
+    )
   }
 
   const preAddAudio = (
@@ -3459,17 +3746,475 @@ function AddScriptureForm({
   )
 }
 
+type FolderPlaylistProps = {
+  scriptures: Scripture[]
+  folders: ScriptureFolder[]
+  folderId: string
+  currentId: string | undefined
+  onPlay: (scripture: Scripture) => void
+  onReorder: (orderedIds: string[]) => void
+  onMove: (scripture: Scripture, folderId: string | null) => void
+  onEdit: (scripture: Scripture, reference: string, translation: string, text: string) => string | null
+  onDelete: (scripture: Scripture) => void
+}
+
+function copyableVerse(scripture: Scripture) {
+  const notice = scripture.copyright
+    ? ` ${scripture.copyright}`
+    : isEsvTranslation(scripture.translation)
+      ? ' ESV® Bible © 2001 Crossway. Used by permission. All rights reserved.'
+      : ''
+  return `“${scripture.text}” — ${scripture.reference} (${scripture.translation})${notice}`
+}
+
+function FolderPlaylist({
+  scriptures,
+  folders,
+  folderId,
+  currentId,
+  onPlay,
+  onReorder,
+  onMove,
+  onEdit,
+  onDelete,
+}: FolderPlaylistProps) {
+  const [draftIds, setDraftIds] = useState<string[] | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [movingId, setMovingId] = useState<string | null>(null)
+  const [menuOpensUp, setMenuOpensUp] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editValues, setEditValues] = useState({ reference: '', translation: '', text: '' })
+  const [editError, setEditError] = useState('')
+  const [notice, setNotice] = useState('')
+  const draggingIdRef = useRef<string | null>(null)
+  const draftRef = useRef<string[] | null>(null)
+  const focusHandleIdRef = useRef<string | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  const byId = new Map(scriptures.map((scripture) => [scripture.id, scripture]))
+  const displayed = (draftIds ?? scriptures.map((scripture) => scripture.id))
+    .map((id) => byId.get(id))
+    .filter((scripture): scripture is Scripture => Boolean(scripture))
+  const otherFolders = folders.filter((folder) => folder.id !== folderId)
+
+  useEffect(() => {
+    if (!openMenuId) return
+    function dismiss(event: PointerEvent) {
+      if (event.target instanceof Element && !event.target.closest('.playlist-track-actions')) {
+        setOpenMenuId(null)
+        setMovingId(null)
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [openMenuId])
+
+  useEffect(() => {
+    const id = focusHandleIdRef.current
+    if (!id) return
+    focusHandleIdRef.current = null
+    listRef.current?.querySelector<HTMLElement>(`[data-handle-id="${id}"]`)?.focus()
+  })
+
+  function moveInOrder(ids: string[], id: string, targetIndex: number) {
+    const next = ids.filter((item) => item !== id)
+    next.splice(targetIndex, 0, id)
+    return next
+  }
+
+  function startDrag(event: ReactPointerEvent<HTMLButtonElement>, id: string) {
+    if (event.button > 0 || scriptures.length < 2) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const ids = scriptures.map((scripture) => scripture.id)
+    draggingIdRef.current = id
+    draftRef.current = ids
+    setDraftIds(ids)
+    setDragId(id)
+    setOpenMenuId(null)
+  }
+
+  function dragOver(event: ReactPointerEvent<HTMLButtonElement>) {
+    const id = draggingIdRef.current
+    const current = draftRef.current
+    if (!id || !current) return
+    const row = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>('[data-track-id]')
+    const targetId = row?.dataset.trackId
+    if (!targetId || targetId === id || !current.includes(targetId)) return
+    const next = moveInOrder(current, id, current.indexOf(targetId))
+    draftRef.current = next
+    setDraftIds(next)
+  }
+
+  function endDrag() {
+    const id = draggingIdRef.current
+    const finalIds = draftRef.current
+    draggingIdRef.current = null
+    draftRef.current = null
+    setDraftIds(null)
+    setDragId(null)
+    if (!id || !finalIds) return
+    if (finalIds.some((value, index) => value !== scriptures[index]?.id)) {
+      focusHandleIdRef.current = id
+      onReorder(finalIds)
+    }
+  }
+
+  function keyboardMove(event: ReactKeyboardEvent<HTMLButtonElement>, id: string) {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+    event.preventDefault()
+    const ids = scriptures.map((scripture) => scripture.id)
+    const index = ids.indexOf(id)
+    const target = event.key === 'ArrowUp' ? index - 1 : index + 1
+    if (target < 0 || target >= ids.length) return
+    focusHandleIdRef.current = id
+    onReorder(moveInOrder(ids, id, target))
+    setNotice(`${byId.get(id)?.reference ?? 'Verse'} moved to position ${target + 1} of ${ids.length}.`)
+  }
+
+  async function copyVerse(scripture: Scripture) {
+    setOpenMenuId(null)
+    try {
+      await navigator.clipboard.writeText(copyableVerse(scripture))
+      setNotice(`Copied ${scripture.reference}.`)
+    } catch {
+      setNotice('Copying is not available in this browser.')
+    }
+  }
+
+  function startEdit(scripture: Scripture) {
+    setOpenMenuId(null)
+    setEditValues({
+      reference: scripture.reference,
+      translation: scripture.translation,
+      text: scripture.text,
+    })
+    setEditError('')
+    setEditingId(scripture.id)
+  }
+
+  function submitEdit(event: FormEvent<HTMLFormElement>, scripture: Scripture) {
+    event.preventDefault()
+    const result = onEdit(scripture, editValues.reference, editValues.translation, editValues.text)
+    if (result) {
+      setEditError(result)
+    } else {
+      setEditingId(null)
+      setNotice(`Updated ${editValues.reference.trim()}.`)
+    }
+  }
+
+  return (
+    <div className="playlist-section">
+      <div className="playlist-section-heading">
+        <h3>Playlist ({scriptures.length})</h3>
+        {scriptures.length > 1 && (
+          <span className="playlist-reorder-hint">
+            <svg aria-hidden="true" viewBox="0 0 20 20">
+              <circle cx="7" cy="5" r="1.4" />
+              <circle cx="13" cy="5" r="1.4" />
+              <circle cx="7" cy="10" r="1.4" />
+              <circle cx="13" cy="10" r="1.4" />
+              <circle cx="7" cy="15" r="1.4" />
+              <circle cx="13" cy="15" r="1.4" />
+            </svg>
+            Drag to reorder verses
+          </span>
+        )}
+      </div>
+      <div
+        className={`playlist-track-list${draftIds ? ' is-dragging' : ''}`}
+        ref={listRef}
+        aria-label="Verses in this collection"
+        role="list"
+      >
+        {displayed.map((scripture) => {
+          const isOpen = openMenuId === scripture.id
+          const isCurrent = currentId === scripture.id
+          return (
+            <div
+              className={`playlist-track${isCurrent ? ' is-selected' : ''}${dragId === scripture.id ? ' is-drag-source' : ''}`}
+              data-track-id={scripture.id}
+              key={scripture.id}
+              role="listitem"
+            >
+              <div className="playlist-track-row">
+                <button
+                  className="playlist-track-handle"
+                  type="button"
+                  data-handle-id={scripture.id}
+                  aria-label={`Reorder ${scripture.reference}`}
+                  title="Drag to reorder, or use the up and down arrow keys"
+                  disabled={scriptures.length < 2}
+                  onPointerDown={(event) => startDrag(event, scripture.id)}
+                  onPointerMove={dragOver}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                  onKeyDown={(event) => keyboardMove(event, scripture.id)}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 20 20">
+                    <circle cx="7" cy="5" r="1.4" />
+                    <circle cx="13" cy="5" r="1.4" />
+                    <circle cx="7" cy="10" r="1.4" />
+                    <circle cx="13" cy="10" r="1.4" />
+                    <circle cx="7" cy="15" r="1.4" />
+                    <circle cx="13" cy="15" r="1.4" />
+                  </svg>
+                </button>
+                <button
+                  className="playlist-track-main"
+                  type="button"
+                  aria-current={isCurrent ? 'true' : undefined}
+                  onClick={() => onPlay(scripture)}
+                >
+                  <span className="playlist-track-reference">{scripture.reference}</span>
+                  <span className="playlist-track-preview">{scripture.text}</span>
+                </button>
+                <span className="playlist-track-translation">{scripture.translation}</span>
+                <div
+                  className="playlist-track-actions"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && isOpen) {
+                      event.stopPropagation()
+                      setOpenMenuId(null)
+                      setMovingId(null)
+                      event.currentTarget.querySelector<HTMLElement>('.playlist-track-menu-button')?.focus()
+                    }
+                  }}
+                >
+                  <button
+                    className="playlist-track-menu-button"
+                    type="button"
+                    aria-label={`Options for ${scripture.reference}`}
+                    aria-expanded={isOpen}
+                    onClick={(event) => {
+                      // Leave room for the fixed bottom player.
+                      setMenuOpensUp(event.currentTarget.getBoundingClientRect().bottom + 290 > window.innerHeight - 90)
+                      setOpenMenuId(isOpen ? null : scripture.id)
+                      setMovingId(null)
+                    }}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 20 20">
+                      <circle cx="4" cy="10" r="1.5" />
+                      <circle cx="10" cy="10" r="1.5" />
+                      <circle cx="16" cy="10" r="1.5" />
+                    </svg>
+                  </button>
+                  {isOpen && (
+                    <div className={`playlist-track-menu${menuOpensUp ? ' opens-up' : ''}`}>
+                      {scripture.isManual && (
+                        <button type="button" onClick={() => startEdit(scripture)}>
+                          Edit verse
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-expanded={movingId === scripture.id}
+                        onClick={() => setMovingId(movingId === scripture.id ? null : scripture.id)}
+                      >
+                        Move to another folder
+                      </button>
+                      {movingId === scripture.id && (
+                        <div className="playlist-track-move-list" aria-label="Choose a folder">
+                          {otherFolders.length > 0 ? (
+                            otherFolders.map((folder) => (
+                              <button
+                                type="button"
+                                key={folder.id}
+                                onClick={() => {
+                                  setOpenMenuId(null)
+                                  setMovingId(null)
+                                  onMove(scripture, folder.id)
+                                }}
+                              >
+                                {folder.name}
+                              </button>
+                            ))
+                          ) : (
+                            <p>Create another folder to move verses.</p>
+                          )}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          onMove(scripture, null)
+                        }}
+                      >
+                        Remove from this folder
+                      </button>
+                      <button type="button" onClick={() => void copyVerse(scripture)}>
+                        Copy verse / reference
+                      </button>
+                      <button
+                        className="is-danger"
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          onDelete(scripture)
+                        }}
+                      >
+                        Delete verse
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+              {editingId === scripture.id && (
+                <form className="playlist-edit-form" onSubmit={(event) => submitEdit(event, scripture)}>
+                  <label>
+                    Reference
+                    <input
+                      autoFocus
+                      value={editValues.reference}
+                      onChange={(event) => setEditValues({ ...editValues, reference: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Translation
+                    <input
+                      value={editValues.translation}
+                      onChange={(event) => setEditValues({ ...editValues, translation: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Verse text
+                    <textarea
+                      rows={4}
+                      value={editValues.text}
+                      onChange={(event) => setEditValues({ ...editValues, text: event.target.value })}
+                      required
+                    />
+                  </label>
+                  {editError && <p className="form-error" role="alert">{editError}</p>}
+                  <div className="playlist-edit-actions">
+                    <button className="button button-secondary button-small" type="button" onClick={() => setEditingId(null)}>
+                      Cancel
+                    </button>
+                    <button className="button button-primary button-small" type="submit">
+                      Save changes
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )
+        })}
+        {scriptures.length === 0 && <p className="empty-list">No verses match this view.</p>}
+      </div>
+      {notice && <p className="playlist-notice" role="status">{notice}</p>}
+      <p className="playlist-order-note">
+        <svg aria-hidden="true" viewBox="0 0 20 20">
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M10 9v5M10 6.2v.1" />
+        </svg>
+        Playlist order is custom for this folder and does not change the order in All verses.
+      </p>
+    </div>
+  )
+}
+
+function FolderDetailsDialog({
+  folder,
+  onSave,
+  onClose,
+}: {
+  folder: ScriptureFolder
+  onSave: (name: string, description: string) => string | null
+  onClose: () => void
+}) {
+  const [name, setName] = useState(folder.name)
+  const [description, setDescription] = useState(folder.description ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDialogElement | null>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal()
+    } else {
+      dialog.setAttribute('open', '')
+    }
+    dialog.querySelector<HTMLInputElement>('#edit-folder-name')?.focus()
+  }, [])
+
+  function close() {
+    const dialog = dialogRef.current
+    if (dialog?.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close()
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+    onClose()
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const result = onSave(name, description.trim())
+    if (result) {
+      setError(result)
+    } else {
+      close()
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="folder-dialog folder-details-dialog"
+      aria-labelledby="edit-folder-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close()
+      }}
+    >
+      <form className="folder-details-form" onSubmit={submit}>
+        <h2 id="edit-folder-title">Edit folder</h2>
+        <label htmlFor="edit-folder-name">Folder name</label>
+        <input
+          id="edit-folder-name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={40}
+          required
+        />
+        <label htmlFor="edit-folder-description">Description (optional)</label>
+        <textarea
+          id="edit-folder-description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          rows={4}
+        />
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <div className="folder-details-actions">
+          <button className="button button-secondary" type="button" onClick={close}>Cancel</button>
+          <button className="button button-primary" type="submit">Save changes</button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
 type FolderActionsProps = {
   folder: ScriptureFolder
-  onRename: (name: string) => string | null
+  onRename: () => void
   onDelete: () => void
 }
 
 function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const [isRenaming, setIsRenaming] = useState(false)
-  const [name, setName] = useState(folder.name)
-  const [error, setError] = useState<string | null>(null)
   const actionsRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
 
@@ -3478,7 +4223,6 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
     function dismiss(event: PointerEvent) {
       if (event.target instanceof Node && !actionsRef.current?.contains(event.target)) {
         setIsOpen(false)
-        setIsRenaming(false)
       }
     }
     document.addEventListener('pointerdown', dismiss)
@@ -3487,19 +4231,7 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
 
   function close() {
     setIsOpen(false)
-    setIsRenaming(false)
-    setError(null)
     buttonRef.current?.focus()
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const result = onRename(name)
-    if (result) {
-      setError(result)
-    } else {
-      close()
-    }
   }
 
   return (
@@ -3515,7 +4247,6 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           setIsOpen(false)
-          setIsRenaming(false)
         }
       }}
     >
@@ -3527,8 +4258,6 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
         aria-expanded={isOpen}
         onClick={() => {
           setIsOpen((open) => !open)
-          setIsRenaming(false)
-          setError(null)
         }}
       >
         <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -3539,35 +4268,14 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
       </button>
       {isOpen && (
         <div className="folder-action-menu">
-          {isRenaming ? (
-            <form className="folder-rename-form" onSubmit={submit}>
-              <label>
-                Folder name
-                <input
-                  autoFocus
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  maxLength={40}
-                  required
-                />
-              </label>
-              {error && <p className="form-error" role="alert">{error}</p>}
-              <button type="submit">Save</button>
-              <button type="button" onClick={close}>Cancel</button>
-            </form>
-          ) : (
-            <>
-              <button type="button" onClick={() => {
-                setName(folder.name)
-                setError(null)
-                setIsRenaming(true)
-              }}>Rename</button>
-              <button type="button" aria-label={`Delete ${folder.name} folder`} onClick={() => {
-                close()
-                onDelete()
-              }}>Delete</button>
-            </>
-          )}
+          <button type="button" onClick={() => {
+            close()
+            onRename()
+          }}>Rename</button>
+          <button type="button" aria-label={`Delete ${folder.name} folder`} onClick={() => {
+            close()
+            onDelete()
+          }}>Delete</button>
         </div>
       )}
     </div>
@@ -3576,12 +4284,13 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
 
 type NewFolderFormProps = {
   error: string
-  onCreate: (name: string, icon: FolderIconId) => boolean
+  onCreate: (name: string, icon: FolderIconId, description: string) => boolean
   onCancel: () => void
 }
 
 function NewFolderForm({ error, onCreate, onCancel }: NewFolderFormProps) {
   const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
   const [icon, setIcon] = useState<FolderIconId>('folder')
   const [category, setCategory] = useState<FolderIconCategory>('Popular')
   const [nameError, setNameError] = useState('')
@@ -3603,7 +4312,7 @@ function NewFolderForm({ error, onCreate, onCancel }: NewFolderFormProps) {
       return
     }
     setNameError('')
-    onCreate(cleanName, icon)
+    onCreate(cleanName, icon, description.trim())
   }
 
   return (
@@ -3626,6 +4335,13 @@ function NewFolderForm({ error, onCreate, onCancel }: NewFolderFormProps) {
         setNameError('')
       }} placeholder="e.g., Humility, Grace, Prayer" maxLength={40} required />
       {(nameError || error) && <p className="form-error" role="alert">{nameError || error}</p>}
+      <label className="folder-description-label" htmlFor="new-folder-description">Description (optional)</label>
+      <textarea
+        id="new-folder-description"
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+        rows={3}
+      />
       <div className="folder-icon-heading" id="folder-icons-label">Choose an Icon</div>
       <div className="folder-icon-categories" aria-label="Icon categories">
         {categories.map((item) => (
