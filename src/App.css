@@ -2092,13 +2092,19 @@ body:has(.expanded-player[open]) {
   display: flex;
   align-items: center;
   gap: 16px;
-  font-size: 25px;
+  color: #788e6b;
 }
 
 .expanded-card-ornament span {
   width: 40px;
   height: 1px;
   background: #9baa85;
+}
+
+.expanded-card-ornament svg {
+  width: 25px;
+  height: 25px;
+  fill: currentColor;
 }
 
 .expanded-verse-text {
@@ -2116,6 +2122,19 @@ body:has(.expanded-player[open]) {
   font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.6px;
+}
+
+:root[data-theme='dark'] .expanded-verse-card {
+  background: #293d2e;
+  color: #f0f3e9;
+}
+
+:root[data-theme='dark'] .expanded-card-ornament {
+  color: #adc59e;
+}
+
+:root[data-theme='dark'] .expanded-translation {
+  background: #435b46;
 }
 
 .expanded-copyright {

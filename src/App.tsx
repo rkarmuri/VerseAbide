@@ -2490,7 +2490,9 @@ function App() {
           <div className="expanded-player-body">
             <div className="expanded-verse-card">
               <p className="expanded-card-reference">{playerScripture.reference}</p>
-              <div className="expanded-card-ornament" aria-hidden="true"><span />✝<span /></div>
+              <div className="expanded-card-ornament" aria-hidden="true">
+                <span /><FolderIcon name="cross" /><span />
+              </div>
               <p className="expanded-verse-text">
                 {isPracticing && !isRevealed && selectedScripture?.id === playerScripture.id
                   ? 'Take a breath. Say the verse from memory.'
