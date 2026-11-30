@@ -10,6 +10,7 @@ A local-first app for memorizing Scripture through listening and recall practice
 - Start over clears the verse form, including its folder, tags, voice selection, and audio.
 - Choose a chapter from a numbered grid, with navigation back to the selected book.
 - Choose a verse from a numbered grid, preview it, and review it before saving.
+- Listen before adding from the verse selection and review steps, or while entering a verse manually.
 - Enter a verse and any translation manually, then review it before saving.
 - ESV storage is limited to 500 verses and half of any book. Existing ESV references must be recognizable before another ESV verse can be saved.
 - NKJV numbered book names and references use Arabic numerals, such as **1 John** instead of **I John**.

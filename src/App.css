@@ -3595,7 +3595,6 @@ body:has(.expanded-player[open]) {
 .bible-selector, .manual-panel { grid-column: 2; grid-row: 1 / span 5; padding: 30px 0 0 26px; border-left: 1px solid var(--line); }
 .manual-panel { display: grid; align-content: start; gap: 24px; min-width: 0; }
 .manual-fields textarea { min-height: 140px; }
-.pre-add-audio { grid-column: 2; grid-row: 6; }
 .add-form > .inline-message, .add-form > .form-error { grid-column: 1 / -1; }
 .add-form > .form-actions { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 16px; }
 
@@ -3724,7 +3723,7 @@ body:has(.expanded-player[open]) {
 .verse-preview .selected-verse-preview p { line-height: 1.5; }
 @media (max-width: 760px) {
   .add-form { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .add-form-heading, .entry-mode, .verse-organization-grid, .audio-upload-field, .audio-file-name, .bible-selector, .manual-panel, .pre-add-audio { grid-column: 1; grid-row: auto; }
+  .add-form-heading, .entry-mode, .verse-organization-grid, .audio-upload-field, .audio-file-name, .bible-selector, .manual-panel { grid-column: 1; grid-row: auto; }
   .bible-selector, .manual-panel { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); }
   .verse-organization-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .translation-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -2740,6 +2740,36 @@ function AddScriptureForm({
     await saveVerse(reference.trim(), manualTranslation.trim(), text.trim())
   }
 
+  const preAddAudio = (
+    <div className="pre-add-audio">
+      <div className="pre-add-audio-heading">
+        <strong>Listen before adding</strong>
+        <span className="field-hint">
+          Preview the verse with your selected voice or recording.
+        </span>
+      </div>
+      <div className="pre-add-audio-controls">
+        <button
+          className="button button-secondary button-small"
+          type="button"
+          disabled={!previewSpeech || voiceSelectionDisabled}
+          onClick={toggleVoicePreview}
+        >
+          {isVoicePreviewing ? 'Stop voice preview' : 'Listen with voice'}
+        </button>
+        {audioFile && (
+          <button
+            className="button button-secondary button-small"
+            type="button"
+            onClick={() => void toggleRecordingPreview()}
+          >
+            {isRecordingPreviewing ? 'Stop recording preview' : 'Listen to recording'}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+
   return (
     <form
       className="add-form"
@@ -2965,6 +2995,7 @@ function AddScriptureForm({
             <div className="chapter-picker verse-picker">
               <h3 id="bible-verse" tabIndex={-1}>Select a Verse</h3>
               <p>Choose the verse from the selected chapter.</p>
+              {preAddAudio}
               <div className="chapter-context">
                 <svg aria-hidden="true" viewBox="0 0 32 32">
                   <path d="M4.5 6.5h8a4 4 0 0 1 4 4v15a4 4 0 0 0-4-4h-8zM27.5 6.5h-8a4 4 0 0 0-4 4v15a4 4 0 0 1 4-4h8z" />
@@ -3017,6 +3048,7 @@ function AddScriptureForm({
             <div className="chapter-picker">
               <h3 id="bible-review" tabIndex={-1}>Review &amp; Save</h3>
               <p>Review your verse and collection settings before saving.</p>
+              {preAddAudio}
               {versePreview}
               <div className="chapter-actions">
                 <button className="button button-secondary button-small" type="button" onClick={() => {
@@ -3147,6 +3179,7 @@ function AddScriptureForm({
               </div>
             </div>
           )}
+          {preAddAudio}
         </div>
       )}
       <div className="verse-organization-grid">
@@ -3248,35 +3281,6 @@ function AddScriptureForm({
           </button>
         </p>
       )}
-      <div className="pre-add-audio">
-        <div className="pre-add-audio-heading">
-          <strong>Listen before adding</strong>
-          <span className="field-hint">
-            Preview the verse with your selected voice or recording.
-          </span>
-        </div>
-        <div className="pre-add-audio-controls">
-          <button
-            className="button button-secondary button-small"
-            type="button"
-            disabled={!previewSpeech || voiceSelectionDisabled}
-            onClick={toggleVoicePreview}
-          >
-            {isVoicePreviewing ? 'Stop voice preview' : 'Listen with voice'}
-          </button>
-          {audioFile && (
-            <button
-              className="button button-secondary button-small"
-              type="button"
-              onClick={() => void toggleRecordingPreview()}
-            >
-              {isRecordingPreviewing
-                ? 'Stop recording preview'
-                : 'Listen to recording'}
-            </button>
-          )}
-        </div>
-      </div>
       {clearMessage && <p className="inline-message" role="status">{clearMessage}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions">

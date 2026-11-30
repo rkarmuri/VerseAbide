@@ -954,6 +954,32 @@ describe('VerseWell application', () => {
     expect(within(player).getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
   })
 
+  it('shows listening controls only from verse selection onward', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      return url.pathname === '/api/esv'
+        ? { ok: true, json: async () => ({ data: { id: '01001001', reference: 'Genesis 1:1', content: 'Example verse.' } }) }
+        : { ok: true, json: async () => ({ data: [] }) }
+    }))
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    expect(screen.queryByText('Listen before adding')).not.toBeInTheDocument()
+    await chooseBibleTranslation(user, 'ESV')
+    expect(screen.queryByText('Listen before adding')).not.toBeInTheDocument()
+    await chooseBibleBook(user, 'Genesis')
+    expect(screen.queryByText('Listen before adding')).not.toBeInTheDocument()
+    await chooseBibleChapter(user, '1')
+    expect(screen.getByText('Listen before adding')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Listen with voice' })).toBeDisabled()
+    await chooseBibleVerse(user, '1')
+    expect(await screen.findByRole('heading', { name: 'Review & Save' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Listen with voice' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Back to verses' }))
+    expect(screen.getByText('Listen before adding')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.queryByText('Listen before adding')).not.toBeInTheDocument()
+  })
+
   it('shows ESV attribution in the study section, not beneath the library verse list', async () => {
     seedLibrary([
       makeScripture({ id: 'nasb', reference: 'John 3:16', translation: 'NASB', folderId: 'study' }),
@@ -1434,9 +1460,7 @@ describe('VerseWell application', () => {
     await user.type(screen.getByLabelText(/Tags/), 'hope')
     await user.selectOptions(screen.getByLabelText(/Voice for listening/), 'voice-us')
     const audioInput = screen.getByLabelText(/Verse audio/) as HTMLInputElement
-    const previewHeading = screen.getByText('Listen before adding')
-    expect(screen.getByLabelText(/Voice for listening/).compareDocumentPosition(previewHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(audioInput.compareDocumentPosition(previewHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('Listen before adding')).toBeInTheDocument()
     expect(screen.getByText(/Add your own recording \(MP3, WAV, M4A, OGG\) up to 25 MB/)).toBeInTheDocument()
     const audioPreview = screen.getByRole('button', { name: 'Preview uploaded recording' })
     expect(audioPreview).toBeDisabled()
