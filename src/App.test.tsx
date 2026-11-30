@@ -2074,6 +2074,9 @@ describe('VerseWell application', () => {
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Organize' }))
 
+    const dialog = screen.getByRole('dialog', { name: 'Organize verse' })
+    expect(dialog).toHaveTextContent('Psalm 23:1')
+    expect(within(dialog).getByLabelText('Folder')).toHaveFocus()
     expect(screen.getByLabelText(/Tags/)).toHaveAttribute(
       'placeholder',
       'humility, grace, mercy, goodness, and kindness',
@@ -2083,6 +2086,8 @@ describe('VerseWell application', () => {
     await user.type(screen.getByLabelText(/Tags/), '#new, NEW, quiet')
     await user.click(screen.getByRole('button', { name: 'Save organization' }))
 
+    expect(screen.queryByRole('dialog', { name: 'Organize verse' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Organize' })).toHaveFocus()
     expect(screen.getByText('Prayer', { selector: '.verse-folder-badge' })).toBeInTheDocument()
     expect(document.querySelector('.tag-chip')).toHaveTextContent('#new')
     expect(document.querySelectorAll('.tag-chip')[1]).toHaveTextContent('#quiet')
@@ -2107,6 +2112,36 @@ describe('VerseWell application', () => {
     expect(document.querySelector('.tag-chip')).toHaveTextContent('#original')
     expect(document.querySelector('.tag-chip')).not.toHaveTextContent('#changed')
     expect(readStoredScriptures()[0].tags).toEqual(['original'])
+  })
+
+  it('closes the organize modal on Escape and returns focus without saving', async () => {
+    seedLibrary([makeScripture({ tags: ['original'] })])
+    renderApp()
+    const button = screen.getByRole('button', { name: 'Organize' })
+    await user.click(button)
+    const dialog = screen.getByRole('dialog', { name: 'Organize verse' })
+    await user.clear(within(dialog).getByLabelText(/Tags/))
+    await user.type(within(dialog).getByLabelText(/Tags/), 'changed')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Organize verse' })).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
+    expect(readStoredScriptures()[0].tags).toEqual(['original'])
+  })
+
+  it('organizes the originally opened verse if playback advances', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+    ])
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Play verses' }))
+    await user.click(screen.getByRole('button', { name: 'Organize' }))
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    const dialog = screen.getByRole('dialog', { name: 'Organize verse' })
+    expect(dialog).toHaveTextContent('First 1:1')
+    await user.type(within(dialog).getByLabelText(/Tags/), 'hope')
+    await user.click(within(dialog).getByRole('button', { name: 'Save organization' }))
+    expect(readStoredScriptures().map((verse) => verse.tags)).toEqual([['hope'], []])
   })
 
   it('requires confirmation before removing a verse and selects the next verse afterward', async () => {
@@ -3308,18 +3343,86 @@ describe('VerseWell application', () => {
       seedPlaylist()
       renderApp()
       await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      vi.stubGlobal('PointerEvent', class extends MouseEvent {
+        pointerId: number
+        constructor(type: string, init: PointerEventInit) {
+          super(type, init)
+          this.pointerId = init.pointerId ?? 0
+        }
+      })
       const handle = screen.getByRole('button', { name: 'Reorder Alpha 1:1' })
-      const gamma = document.querySelector('[data-track-id="c"]') as HTMLElement
-      const original = document.elementFromPoint
-      document.elementFromPoint = () => gamma
-      try {
-        fireEvent.pointerDown(handle, { button: 0, pointerId: 1 })
-        fireEvent.pointerMove(handle, { pointerId: 1, clientX: 5, clientY: 5 })
-        fireEvent.pointerUp(handle, { pointerId: 1 })
-      } finally {
-        document.elementFromPoint = original
+      const list = screen.getByRole('list', { name: 'Verses in this collection' })
+      const rows = within(list).getAllByRole('listitem')
+      const capture = vi.fn()
+      const animate = rows.map(() => vi.fn(() => ({ cancel: vi.fn(), onfinish: null })))
+      Object.defineProperty(list, 'setPointerCapture', { value: capture })
+      vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 300))
+      for (const [index, row] of rows.entries()) {
+        const top = () => Array.from(list.children).indexOf(row) * 100
+        Object.defineProperty(row, 'offsetTop', { get: top })
+        Object.defineProperty(row, 'offsetHeight', { value: 80 })
+        Object.defineProperty(row, 'animate', { value: animate[index] })
+        vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => {
+          const translate = Number.parseFloat(row.style.transform.match(/translateY\(([-.\d]+)px\)/)?.[1] ?? '0')
+          return new DOMRect(0, top() + translate, 200, 80)
+        })
       }
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 10 })
+      expect(capture).toHaveBeenCalledWith(1)
+      fireEvent.pointerMove(list, { pointerId: 1, clientY: 260 })
       expect(trackReferences()).toEqual(['Beta 2:2', 'Gamma 3:3', 'Alpha 1:1'])
+      expect(rows[0]).toHaveStyle({ transform: 'translateY(50px)' })
+      expect(animate[1]).toHaveBeenCalled()
+      expect(animate[2]).toHaveBeenCalled()
+      fireEvent.pointerUp(list, { pointerId: 1 })
+      expect(rows[0].style.transform).toBe('')
+      expect(animate[0]).toHaveBeenCalledWith(
+        [{ transform: 'translateY(50px)' }, { transform: 'translateY(0)' }],
+        expect.objectContaining({ duration: 180 }),
+      )
+      expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0].verseOrder).toEqual(['b', 'c', 'a'])
+    })
+
+    it('limits drag auto-scroll to the untransformed end of the playlist', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      vi.stubGlobal('PointerEvent', class extends MouseEvent {
+        pointerId: number
+        constructor(type: string, init: PointerEventInit) {
+          super(type, init)
+          this.pointerId = init.pointerId ?? 0
+        }
+      })
+      const callbacks: FrameRequestCallback[] = []
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+        callbacks.push(callback)
+        return callbacks.length
+      })
+      const list = screen.getByRole('list', { name: 'Verses in this collection' })
+      const rows = within(list).getAllByRole('listitem')
+      Object.defineProperty(list, 'clientHeight', { value: 200 })
+      Object.defineProperty(list, 'scrollHeight', { value: 480 })
+      vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 200))
+      for (const row of rows) {
+        const top = () => Array.from(list.children).indexOf(row) * 100
+        Object.defineProperty(row, 'offsetTop', { get: top })
+        Object.defineProperty(row, 'offsetHeight', { value: 80 })
+        vi.spyOn(row, 'getBoundingClientRect').mockImplementation(
+          () => new DOMRect(0, top() - list.scrollTop, 200, 80),
+        )
+      }
+      list.scrollTop = 75
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Reorder Alpha 1:1' }), {
+        button: 0, pointerId: 1, clientY: 10,
+      })
+      fireEvent.pointerMove(list, { pointerId: 1, clientY: 195 })
+      act(() => callbacks.shift()?.(0))
+      expect(list.scrollTop).toBe(80)
+      act(() => callbacks.shift()?.(0))
+      expect(list.scrollTop).toBe(80)
+      expect(callbacks).toHaveLength(0)
+      fireEvent.pointerUp(list, { pointerId: 1 })
     })
 
     it('moves, removes, copies, and deletes verses from the options menu', async () => {

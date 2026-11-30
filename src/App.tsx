@@ -4,9 +4,11 @@ import {
   PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
   deleteVerseAudio,
   readVerseAudio,
@@ -544,7 +546,7 @@ function App() {
     | null
   >(null)
   const [folderError, setFolderError] = useState('')
-  const [isOrganizing, setIsOrganizing] = useState(false)
+  const [organizingScripture, setOrganizingScripture] = useState<Scripture | null>(null)
   const [isPracticing, setIsPracticing] = useState(false)
   const [isRevealed, setIsRevealed] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
@@ -579,6 +581,7 @@ function App() {
   const verseSheetClosingRef = useRef(false)
   const verseSheetCloseRef = useRef<HTMLButtonElement | null>(null)
   const verseSheetOpenerRef = useRef<HTMLButtonElement | null>(null)
+  const organizeButtonRef = useRef<HTMLButtonElement | null>(null)
   const folderDialogRef = useRef<HTMLDialogElement | null>(null)
   const confirmationDialogRef = useRef<HTMLDialogElement | null>(null)
   const confirmationOpenerRef = useRef<HTMLElement | null>(null)
@@ -1159,7 +1162,7 @@ function App() {
     setSelectedId(scripture.id)
     setIsPracticing(false)
     setIsRevealed(false)
-    setIsOrganizing(false)
+    setOrganizingScripture(null)
   }
 
   async function addScripture(
@@ -1323,7 +1326,7 @@ function App() {
       setIsVerseSheetOpen(false)
       setIsPracticing(false)
       setIsRevealed(false)
-      setIsOrganizing(false)
+      setOrganizingScripture(null)
     }
   }
 
@@ -1405,20 +1408,19 @@ function App() {
     setSelectedId(nextScriptures[0]?.id ?? '')
     setIsPracticing(false)
     setIsRevealed(false)
-    setIsOrganizing(false)
+    setOrganizingScripture(null)
   }
 
   function saveOrganization(folderId: string | null, tags: string[]) {
-    if (!selectedScripture) return
+    if (!organizingScripture) return
     stopPlaylist(true)
     saveScriptures(
       scriptures.map((scripture) =>
-        scripture.id === selectedScripture.id
+        scripture.id === organizingScripture.id
           ? { ...scripture, folderId, tags }
           : scripture,
       ),
     )
-    setIsOrganizing(false)
   }
 
   function moveScriptureToFolder(target: Scripture, folderId: string | null) {
@@ -2182,12 +2184,14 @@ function App() {
                   <span className="section-label">YOUR VERSE</span>
                   <div className="study-tools">
                     <button
+                      ref={organizeButtonRef}
                       className="text-button"
                       type="button"
-                      onClick={() => setIsOrganizing((current) => !current)}
-                      aria-expanded={isOrganizing}
+                      onClick={() => setOrganizingScripture(selectedScripture)}
+                      aria-haspopup="dialog"
+                      aria-expanded={Boolean(organizingScripture)}
                     >
-                      {isOrganizing ? 'Close organize' : 'Organize'}
+                      Organize
                     </button>
                     <button
                       className="text-button delete-button"
@@ -2199,15 +2203,6 @@ function App() {
                     </button>
                   </div>
                 </div>
-                {isOrganizing && (
-                  <OrganizeScriptureForm
-                    key={selectedScripture.id}
-                    scripture={selectedScripture}
-                    folders={folders}
-                    onSave={saveOrganization}
-                    onCancel={() => setIsOrganizing(false)}
-                  />
-                )}
                 <div className="reference-row">
                   <div>
                     <h2 className="verse-reference">{selectedScripture.reference}</h2>
@@ -2563,6 +2558,17 @@ function App() {
             </div>
           </div>
         </dialog>
+      )}
+      {organizingScripture && (
+        <OrganizeScriptureForm
+          scripture={organizingScripture}
+          folders={folders}
+          onSave={saveOrganization}
+          onCancel={() => {
+            setOrganizingScripture(null)
+            organizeButtonRef.current?.focus()
+          }}
+        />
       )}
       {editingFolder && (
         <FolderDetailsDialog
@@ -3905,15 +3911,27 @@ function FolderPlaylist({
   const [dragId, setDragId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [movingId, setMovingId] = useState<string | null>(null)
-  const [menuOpensUp, setMenuOpensUp] = useState(false)
+  const [menuPosition, setMenuPosition] = useState<{
+    right: number
+    top?: number
+    bottom?: number
+    maxHeight: number
+  } | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editValues, setEditValues] = useState({ reference: '', translation: '', text: '' })
   const [editError, setEditError] = useState('')
   const [notice, setNotice] = useState('')
   const draggingIdRef = useRef<string | null>(null)
   const draftRef = useRef<string[] | null>(null)
+  const dragPointerRef = useRef<{ id: number; offset: number; y: number } | null>(null)
+  const dragRowRef = useRef<HTMLElement | null>(null)
+  const rowPositionsRef = useRef<Map<string, number> | null>(null)
+  const rowAnimationsRef = useRef(new Map<HTMLElement, Animation>())
   const focusHandleIdRef = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const menuOpenerRef = useRef<HTMLButtonElement | null>(null)
+  const dragScrollFrameRef = useRef<number | null>(null)
 
   const byId = new Map(scriptures.map((scripture) => [scripture.id, scripture]))
   const displayed = (draftIds ?? scriptures.map((scripture) => scripture.id))
@@ -3924,13 +3942,24 @@ function FolderPlaylist({
   useEffect(() => {
     if (!openMenuId) return
     function dismiss(event: PointerEvent) {
-      if (event.target instanceof Element && !event.target.closest('.playlist-track-actions')) {
+      if (event.target instanceof Element && !event.target.closest('.playlist-track-actions, .playlist-track-menu')) {
         setOpenMenuId(null)
         setMovingId(null)
       }
     }
+    function dismissOnScroll(event: Event) {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
+      setOpenMenuId(null)
+      setMovingId(null)
+    }
     document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
+    document.addEventListener('scroll', dismissOnScroll, true)
+    window.addEventListener('resize', dismissOnScroll)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('scroll', dismissOnScroll, true)
+      window.removeEventListener('resize', dismissOnScroll)
+    }
   }, [openMenuId])
 
   useEffect(() => {
@@ -3940,43 +3969,155 @@ function FolderPlaylist({
     listRef.current?.querySelector<HTMLElement>(`[data-handle-id="${id}"]`)?.focus()
   })
 
+  useLayoutEffect(() => {
+    const positions = rowPositionsRef.current
+    const list = listRef.current
+    if (!positions || !list) return
+    rowPositionsRef.current = null
+    for (const row of list.querySelectorAll<HTMLElement>('[data-track-id]')) {
+      if (row === dragRowRef.current) continue
+      const previousTop = positions.get(row.dataset.trackId ?? '')
+      rowAnimationsRef.current.get(row)?.cancel()
+      rowAnimationsRef.current.delete(row)
+      if (previousTop === undefined) continue
+      const distance = previousTop - row.getBoundingClientRect().top
+      animateRow(row, distance)
+    }
+    updateDragPosition()
+  }, [draftIds])
+
+  useEffect(() => {
+    const animations = rowAnimationsRef.current
+    return () => {
+      if (dragScrollFrameRef.current !== null) cancelAnimationFrame(dragScrollFrameRef.current)
+      for (const animation of animations.values()) animation.cancel()
+      animations.clear()
+    }
+  }, [])
+
   function moveInOrder(ids: string[], id: string, targetIndex: number) {
     const next = ids.filter((item) => item !== id)
     next.splice(targetIndex, 0, id)
     return next
   }
 
+  function animateRow(row: HTMLElement, distance: number) {
+    if (
+      !distance ||
+      typeof row.animate !== 'function' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) return
+    const animation = row.animate(
+      [{ transform: `translateY(${distance}px)` }, { transform: 'translateY(0)' }],
+      { duration: 180, easing: 'ease-out' },
+    )
+    rowAnimationsRef.current.set(row, animation)
+    animation.onfinish = () => {
+      if (rowAnimationsRef.current.get(row) === animation) rowAnimationsRef.current.delete(row)
+    }
+  }
+
   function startDrag(event: ReactPointerEvent<HTMLButtonElement>, id: string) {
     if (event.button > 0 || scriptures.length < 2) return
+    const list = listRef.current
+    const row = event.currentTarget.closest<HTMLElement>('[data-track-id]')
+    if (!list || !row) return
+    const rowTop = row.getBoundingClientRect().top
+    rowAnimationsRef.current.get(row)?.cancel()
+    rowAnimationsRef.current.delete(row)
     event.preventDefault()
-    event.currentTarget.setPointerCapture?.(event.pointerId)
+    list.setPointerCapture?.(event.pointerId)
     const ids = scriptures.map((scripture) => scripture.id)
     draggingIdRef.current = id
     draftRef.current = ids
+    dragPointerRef.current = { id: event.pointerId, offset: event.clientY - rowTop, y: event.clientY }
+    dragRowRef.current = row
+    updateDragPosition()
     setDraftIds(ids)
     setDragId(id)
     setOpenMenuId(null)
   }
 
-  function dragOver(event: ReactPointerEvent<HTMLButtonElement>) {
+  function updateDragPosition() {
+    const list = listRef.current
+    const row = dragRowRef.current
+    const pointer = dragPointerRef.current
+    if (!list || !row || !pointer) return
+    const top = list.getBoundingClientRect().top + row.offsetTop - list.scrollTop
+    row.style.transform = `translateY(${pointer.y - pointer.offset - top}px)`
+  }
+
+  function updateDrag(y: number) {
     const id = draggingIdRef.current
     const current = draftRef.current
-    if (!id || !current) return
-    const row = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>('[data-track-id]')
-    const targetId = row?.dataset.trackId
-    if (!targetId || targetId === id || !current.includes(targetId)) return
-    const next = moveInOrder(current, id, current.indexOf(targetId))
+    const pointer = dragPointerRef.current
+    const list = listRef.current
+    if (!id || !current || !pointer || !list) return
+    pointer.y = y
+    updateDragPosition()
+    const listTop = list.getBoundingClientRect().top - list.scrollTop
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-track-id]')]
+    const target = rows.filter((row) =>
+      row !== dragRowRef.current && y > listTop + row.offsetTop + row.offsetHeight / 2,
+    ).length
+    if (target === current.indexOf(id)) return
+    rowPositionsRef.current = new Map(
+      rows.map((row) => [row.dataset.trackId ?? '', row.getBoundingClientRect().top]),
+    )
+    const next = moveInOrder(current, id, target)
     draftRef.current = next
     setDraftIds(next)
   }
 
-  function endDrag() {
+  function scrollDuringDrag() {
+    dragScrollFrameRef.current = null
+    const list = listRef.current
+    const pointer = dragPointerRef.current
+    if (!list || !pointer || list.scrollHeight <= list.clientHeight) return
+    const bounds = list.getBoundingClientRect()
+    const edge = 36
+    const distance = pointer.y < bounds.top + edge
+      ? -Math.min(12, Math.max(0, (bounds.top + edge - pointer.y) / 3))
+      : pointer.y > bounds.bottom - edge
+        ? Math.min(12, Math.max(0, (pointer.y - bounds.bottom + edge) / 3))
+        : 0
+    if (!distance) return
+    const lastRow = list.querySelector<HTMLElement>('[data-track-id]:last-child')
+    if (!lastRow) return
+    const maxScroll = Math.max(0, lastRow.offsetTop + lastRow.offsetHeight - list.clientHeight)
+    const previous = list.scrollTop
+    list.scrollTop = Math.max(0, Math.min(maxScroll, previous + distance))
+    if (list.scrollTop === previous) return
+    updateDrag(pointer.y)
+    dragScrollFrameRef.current = requestAnimationFrame(scrollDuringDrag)
+  }
+
+  function dragOver(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerId !== dragPointerRef.current?.id) return
+    updateDrag(event.clientY)
+    if (dragScrollFrameRef.current === null) {
+      dragScrollFrameRef.current = requestAnimationFrame(scrollDuringDrag)
+    }
+  }
+
+  function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
     const id = draggingIdRef.current
     const finalIds = draftRef.current
+    if (event.pointerId !== dragPointerRef.current?.id) return
+    if (dragScrollFrameRef.current !== null) {
+      cancelAnimationFrame(dragScrollFrameRef.current)
+      dragScrollFrameRef.current = null
+    }
+    const row = dragRowRef.current
+    if (row) {
+      const currentTop = row.getBoundingClientRect().top
+      row.style.transform = ''
+      animateRow(row, currentTop - row.getBoundingClientRect().top)
+    }
     draggingIdRef.current = null
     draftRef.current = null
+    dragPointerRef.current = null
+    dragRowRef.current = null
     setDraftIds(null)
     setDragId(null)
     if (!id || !finalIds) return
@@ -4053,6 +4194,12 @@ function FolderPlaylist({
         ref={listRef}
         aria-label="Verses in this collection"
         role="list"
+        onPointerMove={dragOver}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onScroll={() => {
+          if (dragPointerRef.current) updateDrag(dragPointerRef.current.y)
+        }}
       >
         {displayed.map((scripture) => {
           const isOpen = openMenuId === scripture.id
@@ -4073,9 +4220,6 @@ function FolderPlaylist({
                   title="Drag to reorder, or use the up and down arrow keys"
                   disabled={scriptures.length < 2}
                   onPointerDown={(event) => startDrag(event, scripture.id)}
-                  onPointerMove={dragOver}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
                   onKeyDown={(event) => keyboardMove(event, scripture.id)}
                 >
                   <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -4114,8 +4258,19 @@ function FolderPlaylist({
                     aria-label={`Options for ${scripture.reference}`}
                     aria-expanded={isOpen}
                     onClick={(event) => {
-                      // Leave room for the fixed bottom player.
-                      setMenuOpensUp(event.currentTarget.getBoundingClientRect().bottom + 290 > window.innerHeight - 90)
+                      const button = event.currentTarget
+                      const bounds = button.getBoundingClientRect()
+                      const spaceAbove = bounds.top - 8
+                      const spaceBelow = window.innerHeight - 90 - bounds.bottom
+                      const opensUp = spaceBelow < 290 && spaceAbove > spaceBelow
+                      menuOpenerRef.current = button
+                      setMenuPosition({
+                        right: Math.max(8, window.innerWidth - bounds.right),
+                        ...(opensUp
+                          ? { bottom: window.innerHeight - bounds.top + 4 }
+                          : { top: bounds.bottom + 4 }),
+                        maxHeight: Math.max(0, opensUp ? spaceAbove : spaceBelow),
+                      })
                       setOpenMenuId(isOpen ? null : scripture.id)
                       setMovingId(null)
                     }}
@@ -4126,8 +4281,8 @@ function FolderPlaylist({
                       <circle cx="16" cy="10" r="1.5" />
                     </svg>
                   </button>
-                  {isOpen && (
-                    <div className={`playlist-track-menu${menuOpensUp ? ' opens-up' : ''}`}>
+                  {isOpen && menuPosition && createPortal(
+                    <div ref={menuRef} className="playlist-track-menu" style={menuPosition}>
                       {scripture.isManual && (
                         <button type="button" onClick={() => startEdit(scripture)}>
                           Edit verse
@@ -4165,6 +4320,7 @@ function FolderPlaylist({
                         type="button"
                         onClick={() => {
                           setOpenMenuId(null)
+                          menuOpenerRef.current?.focus()
                           onMove(scripture, null)
                         }}
                       >
@@ -4178,12 +4334,14 @@ function FolderPlaylist({
                         type="button"
                         onClick={() => {
                           setOpenMenuId(null)
+                          menuOpenerRef.current?.focus()
                           onDelete(scripture)
                         }}
                       >
                         Delete verse
                       </button>
-                    </div>
+                    </div>,
+                    document.body,
                   )}
                 </div>
               </div>
@@ -4509,14 +4667,59 @@ function OrganizeScriptureForm({
 }: OrganizeScriptureFormProps) {
   const [folderId, setFolderId] = useState(scripture.folderId ?? '')
   const [tagInput, setTagInput] = useState(scripture.tags.join(', '))
+  const dialogRef = useRef<HTMLDialogElement | null>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal()
+    } else {
+      dialog.setAttribute('open', '')
+    }
+    dialog.querySelector<HTMLSelectElement>('select')?.focus()
+  }, [])
+
+  function close() {
+    const dialog = dialogRef.current
+    if (dialog?.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close()
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+    onCancel()
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     onSave(folderId || null, parseTags(tagInput))
+    close()
   }
 
   return (
+    <dialog
+      ref={dialogRef}
+      className="folder-dialog folder-details-dialog"
+      aria-labelledby="organize-dialog-title"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault()
+          close()
+        }
+      }}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close()
+      }}
+    >
     <form className="organize-form" onSubmit={submit}>
+      <h2 id="organize-dialog-title">Organize verse</h2>
+      <p>{scripture.reference}</p>
       <label>
         Folder
         <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
@@ -4535,10 +4738,11 @@ function OrganizeScriptureForm({
         />
       </label>
       <div className="form-actions">
-        <button className="text-button" type="button" onClick={onCancel}>Cancel</button>
-        <button className="button button-primary button-small" type="submit">Save organization</button>
+        <button className="button button-secondary" type="button" onClick={close}>Cancel</button>
+        <button className="button button-primary" type="submit">Save organization</button>
       </div>
     </form>
+    </dialog>
   )
 }
 
