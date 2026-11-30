@@ -3158,7 +3158,7 @@ body:has(.expanded-player[open]) {
   .library-content .verse-list {
     flex: 0 0 auto;
     min-height: 0;
-    max-height: 554px;
+    max-height: 501px;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
