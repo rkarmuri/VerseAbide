@@ -28,17 +28,29 @@ function formatNkjvBookNumber(value: string, translation: string) {
   )
 }
 
-function bibleChapterLabel(chapter: ApiBibleChapter, translation: string) {
-  return /^\d+$/.test(chapter.number)
-    ? chapter.number
-    : formatNkjvBookNumber(chapter.reference, translation) || `Chapter ${chapter.number}`
-}
-
 function bibleVerseLabel(verse: ApiBibleVerse, translation: string) {
   const separator = verse.reference.lastIndexOf(':')
   return separator >= 0
     ? verse.reference.slice(separator + 1).trim()
     : formatNkjvBookNumber(verse.reference, translation)
+}
+
+const testamentBookIds = {
+  'Old Testament': new Set([
+    ...esvBooks().slice(0, 39).map((book) => book.id.toUpperCase()),
+    ...'GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL'.split(' '),
+  ]),
+  'New Testament': new Set([
+    ...esvBooks().slice(39).map((book) => book.id.toUpperCase()),
+    ...'MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV'.split(' '),
+  ]),
+}
+
+function bookTestament(book: ApiBibleBook): 'Old Testament' | 'New Testament' | 'Other books' {
+  const id = book.id.toUpperCase()
+  if (testamentBookIds['Old Testament'].has(id)) return 'Old Testament'
+  if (testamentBookIds['New Testament'].has(id)) return 'New Testament'
+  return 'Other books'
 }
 
 function isEsvTranslation(translation: string) {
@@ -2271,8 +2283,14 @@ function AddScriptureForm({
   onCancel,
 }: AddScriptureFormProps) {
   const [entryMode, setEntryMode] = useState<'bible' | 'manual'>('bible')
+  const [manualStep, setManualStep] = useState<'entry' | 'review'>('entry')
   const [reference, setReference] = useState('')
   const [translation, setTranslation] = useState('')
+  const [bibleStep, setBibleStep] = useState<'translation' | 'book' | 'chapter' | 'verse' | 'review'>('translation')
+  const [translationQuery, setTranslationQuery] = useState('')
+  const [translationFilter, setTranslationFilter] = useState<'All' | 'Popular' | 'Literal' | 'Thought-for-Thought' | 'Paraphrase'>('All')
+  const [bookQuery, setBookQuery] = useState('')
+  const [testamentFilter, setTestamentFilter] = useState<'All' | 'Old Testament' | 'New Testament'>('All')
   const [manualTranslation, setManualTranslation] = useState('')
   const [text, setText] = useState('')
   const [folderId, setFolderId] = useState(defaultFolderId ?? '')
@@ -2296,16 +2314,42 @@ function AddScriptureForm({
   const [selectedVerse, setSelectedVerse] = useState<ApiBibleVerseText | null>(null)
   const [isLoadingVerses, setIsLoadingVerses] = useState(false)
   const [isLoadingVerseText, setIsLoadingVerseText] = useState(false)
+  const [booksRequestVersion, setBooksRequestVersion] = useState(0)
+  const [chaptersRequestVersion, setChaptersRequestVersion] = useState(0)
+  const [versesRequestVersion, setVersesRequestVersion] = useState(0)
+  const [verseRequestVersion, setVerseRequestVersion] = useState(0)
   const audioInputRef = useRef<HTMLInputElement | null>(null)
   const previewAudioRef = useRef<HTMLAudioElement | null>(null)
   const previewAudioUrlRef = useRef<string | null>(null)
   const previewRequestRef = useRef(0)
+  const pendingVerseAdvanceRef = useRef<string | null>(null)
   const [isVoicePreviewing, setIsVoicePreviewing] = useState(false)
   const [isRecordingPreviewing, setIsRecordingPreviewing] = useState(false)
   const selectedBible = translation === 'crossway-esv'
     ? esvBible
     : availableBibles.find(({ bible }) => bible.id === translation)
   const selectedBibleCode = selectedBible ? selectedBible.code : ''
+  const translationChoices = [...availableBibles, esvBible].filter(({ code, label }) => {
+    const matchesQuery = `${code} ${label}`.toLowerCase().includes(translationQuery.trim().toLowerCase())
+    const matchesFilter = translationFilter === 'All' || translationFilter === 'Popular' ||
+      (translationFilter === 'Literal' && ['NASB', 'NKJV', 'ESV'].includes(code)) ||
+      (translationFilter === 'Thought-for-Thought' && code === 'NLT')
+    return matchesQuery && matchesFilter
+  })
+  const selectedBook = books.find((book) => book.id === bookId)
+  const selectedChapter = chapters.find((chapter) => chapter.id === chapterId)
+  const numberedChapters = chapters.filter((chapter) => /^\d+$/.test(chapter.number))
+  const verseCount = verses.filter((verse) => /^\d/.test(bibleVerseLabel(verse, selectedBibleCode))).length
+  const bookGroups = (['Old Testament', 'New Testament', 'Other books'] as const).map((testament) => {
+    const testamentBooks = books.filter((book) => bookTestament(book) === testament)
+    return {
+      testament,
+      count: testamentBooks.length,
+      books: testamentBooks.filter((book) =>
+        formatNkjvBookNumber(book.name || book.nameLong, selectedBibleCode).toLowerCase().includes(bookQuery.trim().toLowerCase()),
+      ),
+    }
+  }).filter((group) => (testamentFilter === 'All' || group.testament === testamentFilter) && group.books.length > 0)
   const previewReference =
     entryMode === 'manual'
       ? formatNkjvBookNumber(reference.trim(), manualTranslation)
@@ -2314,6 +2358,17 @@ function AddScriptureForm({
     entryMode === 'manual' ? text.trim() : selectedVerse?.content ?? ''
   const previewSpeech =
     previewReference && previewText ? `${previewReference}. ${previewText}` : ''
+  const versePreview = selectedVerse && (
+    <div className="verse-preview">
+      <h4>Verse preview</h4>
+      <div className="selected-verse-preview">
+        <strong>{selectedVerse.reference} — {selectedBible?.code}</strong>
+        <p>{selectedVerse.content}</p>
+        {selectedVerse.copyright && <small>{selectedVerse.copyright}</small>}
+        {selectedBibleCode === 'ESV' && <EsvAttribution className="preview-copyright" />}
+      </div>
+    </div>
+  )
 
   function stopPreview() {
     previewRequestRef.current += 1
@@ -2333,11 +2388,25 @@ function AddScriptureForm({
     setIsRecordingPreviewing(false)
   }
 
+  const navigateBibleStep = useCallback((step: typeof bibleStep) => {
+    pendingVerseAdvanceRef.current = null
+    setBibleStep(step)
+    const target = step === 'translation' ? 'translation-search' : step === 'book' ? 'book-search' : `bible-${step}`
+    requestAnimationFrame(() => document.getElementById(target)?.focus())
+  }, [])
+
   function clearSelection() {
     stopPreview()
+    pendingVerseAdvanceRef.current = null
     setEntryMode('bible')
+    setManualStep('entry')
     setReference('')
     setTranslation('')
+    navigateBibleStep('translation')
+    setTranslationQuery('')
+    setTranslationFilter('All')
+    setBookQuery('')
+    setTestamentFilter('All')
     setManualTranslation('')
     setText('')
     setFolderId('')
@@ -2509,7 +2578,7 @@ function AddScriptureForm({
     return () => {
       active = false
     }
-  }, [selectedBible, translation])
+  }, [booksRequestVersion, selectedBible, translation])
 
   useEffect(() => {
     if (!selectedBible || !bookId) return
@@ -2543,7 +2612,7 @@ function AddScriptureForm({
     return () => {
       active = false
     }
-  }, [bookId, selectedBible])
+  }, [bookId, chaptersRequestVersion, selectedBible])
 
   useEffect(() => {
     if (!selectedBible || !chapterId) return
@@ -2575,7 +2644,7 @@ function AddScriptureForm({
     return () => {
       active = false
     }
-  }, [chapterId, selectedBible])
+  }, [chapterId, selectedBible, versesRequestVersion])
 
   useEffect(() => {
     if (!selectedBible || !verseId) return
@@ -2597,9 +2666,11 @@ function AddScriptureForm({
           reference: formatNkjvBookNumber(verse.reference, selectedBible.code),
         })
         trackBibleView(fumsToken)
+        if (pendingVerseAdvanceRef.current === verseId) navigateBibleStep('review')
       })
       .catch((caught: unknown) => {
         if (active) {
+          pendingVerseAdvanceRef.current = null
           setApiError(
             caught instanceof Error
               ? caught.message
@@ -2613,7 +2684,7 @@ function AddScriptureForm({
     return () => {
       active = false
     }
-  }, [selectedBible, verseId, verses])
+  }, [navigateBibleStep, selectedBible, verseId, verses, verseRequestVersion])
 
   async function saveVerse(
     verseReference: string,
@@ -2660,6 +2731,12 @@ function AddScriptureForm({
       setError('Add a reference, translation, and verse text.')
       return
     }
+    if (manualStep === 'entry') {
+      setError('')
+      setManualStep('review')
+      requestAnimationFrame(() => document.getElementById('manual-review')?.focus())
+      return
+    }
     await saveVerse(reference.trim(), manualTranslation.trim(), text.trim())
   }
 
@@ -2679,6 +2756,7 @@ function AddScriptureForm({
       </div>
       <div className="entry-mode" role="group" aria-label="Verse source">
         <button
+          id="choose-from-bible"
           className={`source-option${entryMode === 'bible' ? ' is-selected' : ''}`}
           type="button"
           aria-pressed={entryMode === 'bible'}
@@ -2695,7 +2773,7 @@ function AddScriptureForm({
           </svg>
           <span className="source-option-copy">
             <strong>Choose from Bible</strong>
-            <span>Select the book, chapter, and verse.</span>
+            <span>Pick a translation, book, chapter, and verse.</span>
           </span>
           <span className="source-option-check" aria-hidden="true">✓</span>
         </button>
@@ -2705,6 +2783,7 @@ function AddScriptureForm({
           aria-pressed={entryMode === 'manual'}
           onClick={() => {
             stopPreview()
+            pendingVerseAdvanceRef.current = null
             setEntryMode('manual')
             setError('')
             setClearMessage('')
@@ -2722,113 +2801,235 @@ function AddScriptureForm({
       </div>
       {entryMode === 'bible' ? (
         <div className="bible-selector">
-          {isLoadingBibles ? (
-            <p className="field-hint" role="status">Loading available translations…</p>
-          ) : (
-            <div className="bible-selection-grid">
-              <label>
-                Translation
-                <select
-                  aria-label="Translation"
-                  value={translation}
-                  onChange={(event) => {
+          <nav className="bible-steps" aria-label="Verse selection steps">
+            {(['translation', 'book', 'chapter', 'verse'] as const).map((step, index) => {
+              return (
+                <button
+                  type="button"
+                  key={step}
+                  className={step === bibleStep || (step === 'verse' && bibleStep === 'review') ? 'is-active' : ''}
+                  aria-current={step === bibleStep || (step === 'verse' && bibleStep === 'review') ? 'step' : undefined}
+                  disabled={index > 0 && (!translation || (index > 1 && !bookId) || (index > 2 && !chapterId))}
+                  onClick={() => {
                     stopPreview()
-                    setTranslation(event.target.value)
+                    navigateBibleStep(step)
                   }}
                 >
-                  <option value="">Choose a translation</option>
-                  <option value="crossway-esv">ESV — English Standard Version</option>
-                  {availableBibles.map(({ bible, code, label }) => (
-                    <option key={bible.id} value={bible.id}>{code} — {label}</option>
-                  ))}
-                </select>
+                  <span>{index + 1}.</span> {step[0].toUpperCase() + step.slice(1)}
+                </button>
+              )
+            })}
+          </nav>
+          {bibleStep === 'translation' && (
+            <div className="translation-picker">
+              <h3>Choose a Translation</h3>
+              <p>Select the Bible translation you want to use for this verse.</p>
+              <label className="translation-search">
+                <span className="visually-hidden">Search translations</span>
+                <input
+                  id="translation-search"
+                  type="search"
+                  placeholder="Search translations..."
+                  value={translationQuery}
+                  onChange={(event) => setTranslationQuery(event.target.value)}
+                />
               </label>
-              <label>
-                Book
-                <select
-                  aria-label="Book"
-                  value={bookId}
-                  disabled={!translation || isLoadingBooks}
-                  onChange={(event) => {
-                    stopPreview()
-                    setBookId(event.target.value)
-                  }}
-                >
-                  <option value="">{isLoadingBooks ? 'Loading books…' : 'Choose a book'}</option>
-                  {books.map((book) => (
-                    <option key={book.id} value={book.id}>
-                      {formatNkjvBookNumber(book.name || book.nameLong, selectedBibleCode)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Chapter
-                <select
-                  aria-label="Chapter"
-                  value={chapterId}
-                  disabled={!bookId || isLoadingChapters}
-                  onChange={(event) => {
-                    stopPreview()
-                    setChapterId(event.target.value)
-                  }}
-                >
-                  <option value="">
-                    {isLoadingChapters ? 'Loading chapters…' : 'Choose a chapter'}
-                  </option>
-                  {chapters.map((chapter) => (
-                    <option key={chapter.id} value={chapter.id}>
-                      {bibleChapterLabel(chapter, selectedBibleCode)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Verse
-                <select
-                  aria-label="Verse"
-                  value={verseId}
-                  disabled={!chapterId || isLoadingVerses}
-                  onChange={(event) => {
-                    stopPreview()
-                    setVerseId(event.target.value)
-                  }}
-                >
-                  <option value="">
-                    {isLoadingVerses ? 'Loading verses…' : 'Choose a verse'}
-                  </option>
-                  {verses.map((verse) => (
-                    <option key={verse.id} value={verse.id}>{bibleVerseLabel(verse, selectedBibleCode)}</option>
-                  ))}
-                </select>
-              </label>
+              <div className="translation-filters" role="group" aria-label="Translation categories">
+                {(['All', 'Popular', 'Literal', 'Thought-for-Thought', 'Paraphrase'] as const).map((filter) => (
+                  <button type="button" key={filter} aria-pressed={translationFilter === filter} onClick={() => setTranslationFilter(filter)}>{filter}</button>
+                ))}
+              </div>
+              <div className="translation-cards">
+                {translationChoices.map(({ bible, code, label }) => (
+                  <button
+                    className={`translation-card${translation === bible.id ? ' is-selected' : ''}`}
+                    type="button"
+                    key={bible.id}
+                    aria-pressed={translation === bible.id}
+                    onClick={() => {
+                      stopPreview()
+                      if (translation === bible.id && apiError) setBooksRequestVersion((version) => version + 1)
+                      setTranslation(bible.id)
+                      navigateBibleStep('book')
+                    }}
+                  >
+                    <strong>{code}</strong>
+                    <span>{label}</span>
+                    {translation === bible.id && <span className="translation-check" aria-hidden="true">✓</span>}
+                  </button>
+                ))}
+              </div>
+              {translationChoices.length === 0 && <p className="field-hint">No available translations match this selection.</p>}
             </div>
           )}
+          {bibleStep === 'book' && (
+            <div className="book-picker">
+              <div className="book-translation">
+                <p><span>Translation</span><strong>{selectedBible?.code} — {selectedBible?.label}</strong></p>
+                <button className="text-button" type="button" onClick={() => {
+                  navigateBibleStep('translation')
+                }}>
+                  <span aria-hidden="true">←</span> Back to translations
+                </button>
+              </div>
+              <h3>Select a Book</h3>
+              <div className="book-picker-controls">
+                <label className="translation-search">
+                  <span className="visually-hidden">Search books</span>
+                  <input id="book-search" type="search" placeholder="Search books (e.g., John, Genesis)"
+                    value={bookQuery} onChange={(event) => setBookQuery(event.target.value)} />
+                </label>
+                <div className="translation-filters" role="group" aria-label="Testament">
+                  {(['All', 'Old Testament', 'New Testament'] as const).map((filter) => (
+                    <button type="button" key={filter} aria-pressed={testamentFilter === filter} onClick={() => setTestamentFilter(filter)}>{filter}</button>
+                  ))}
+                </div>
+              </div>
+              {isLoadingBooks ? (
+                <p className="field-hint" role="status">Loading books…</p>
+              ) : (
+                <>
+                  <div className="book-groups">
+                    {bookGroups.map((group) => (
+                      <section key={group.testament} aria-label={group.testament}>
+                        <h4>{group.testament} ({group.count})</h4>
+                        <div className="book-cards" role="region" aria-label={`${group.testament} books`} tabIndex={0} key={`${testamentFilter}-${bookQuery}`}>
+                          {group.books.map((book) => (
+                            <button
+                              type="button"
+                              key={book.id}
+                              aria-pressed={bookId === book.id}
+                              onClick={() => {
+                                stopPreview()
+                                if (bookId === book.id && apiError) setChaptersRequestVersion((version) => version + 1)
+                                setBookId(book.id)
+                                navigateBibleStep('chapter')
+                              }}
+                            >
+                              {formatNkjvBookNumber(book.name || book.nameLong, selectedBibleCode)}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                    {bookGroups.length === 0 && !apiError && <p className="field-hint">No books match this selection.</p>}
+                  </div>
+                  {bookGroups.some((group) => group.books.length > 6) && <p className="field-hint">Scroll within each section for more books.</p>}
+                </>
+              )}
+            </div>
+          )}
+          {isLoadingBibles ? (
+            <p className="field-hint" role="status">Loading available translations…</p>
+          ) : bibleStep === 'chapter' ? (
+            <div className="chapter-picker">
+              <h3 id="bible-chapter" tabIndex={-1}>Select a Chapter</h3>
+              <p>Choose the chapter for the selected book.</p>
+              <div className="chapter-context">
+                <svg aria-hidden="true" viewBox="0 0 32 32">
+                  <path d="M4.5 6.5h8a4 4 0 0 1 4 4v15a4 4 0 0 0-4-4h-8zM27.5 6.5h-8a4 4 0 0 0-4 4v15a4 4 0 0 1 4-4h8z" />
+                </svg>
+                <strong>{selectedBible?.code} — {selectedBible?.label}</strong>
+                <strong className="chapter-context-book">{selectedBook && formatNkjvBookNumber(selectedBook.name || selectedBook.nameLong, selectedBibleCode)}</strong>
+                {!isLoadingChapters && <span>{numberedChapters.length} chapters</span>}
+              </div>
+              {isLoadingChapters ? (
+                <p className="field-hint" role="status">Loading chapters…</p>
+              ) : numberedChapters.length > 0 && (
+                <div className="chapter-cards" role="group" aria-label="Chapters">
+                  {numberedChapters.map((chapter) => (
+                    <button
+                      key={chapter.id}
+                      type="button"
+                      aria-label={`Chapter ${chapter.number}`}
+                      aria-pressed={chapterId === chapter.id}
+                      onClick={() => {
+                        stopPreview()
+                        if (chapterId === chapter.id && apiError) setVersesRequestVersion((version) => version + 1)
+                        setChapterId(chapter.id)
+                        navigateBibleStep('verse')
+                      }}
+                    >
+                      {chapter.number}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="chapter-actions">
+                <button className="button button-secondary button-small" type="button" onClick={() => {
+                  navigateBibleStep('book')
+                }}><span aria-hidden="true">←</span> Back</button>
+              </div>
+            </div>
+          ) : bibleStep === 'verse' ? (
+            <div className="chapter-picker verse-picker">
+              <h3 id="bible-verse" tabIndex={-1}>Select a Verse</h3>
+              <p>Choose the verse from the selected chapter.</p>
+              <div className="chapter-context">
+                <svg aria-hidden="true" viewBox="0 0 32 32">
+                  <path d="M4.5 6.5h8a4 4 0 0 1 4 4v15a4 4 0 0 0-4-4h-8zM27.5 6.5h-8a4 4 0 0 0-4 4v15a4 4 0 0 1 4-4h8z" />
+                </svg>
+                <strong>{selectedBible?.code} — {selectedBible?.label}</strong>
+                <strong className="chapter-context-book">{selectedBook && formatNkjvBookNumber(selectedBook.name || selectedBook.nameLong, selectedBibleCode)} {selectedChapter?.number}</strong>
+                {!isLoadingVerses && !apiError && <span>{verseCount} {verseCount === 1 ? 'verse' : 'verses'}</span>}
+              </div>
+              {isLoadingVerses ? (
+                <p className="field-hint" role="status">Loading verses…</p>
+              ) : (
+                <div className="chapter-cards verse-cards" role="group" aria-label="Verses">
+                  {verses.map((verse) => {
+                    const label = bibleVerseLabel(verse, selectedBibleCode)
+                    return (
+                      <button
+                        key={verse.id}
+                        type="button"
+                        aria-label={/^\d+$/.test(label) ? `Verse ${label}` : label}
+                        aria-pressed={verseId === verse.id}
+                        onClick={() => {
+                          stopPreview()
+                          if (verseId === verse.id && selectedVerse) {
+                            navigateBibleStep('review')
+                          } else {
+                            pendingVerseAdvanceRef.current = verse.id
+                            if (verseId === verse.id) {
+                              if (!isLoadingVerseText) setVerseRequestVersion((version) => version + 1)
+                            } else {
+                              setVerseId(verse.id)
+                            }
+                          }
+                        }}
+                      >{label}</button>
+                    )
+                  })}
+                </div>
+              )}
+              {!isLoadingVerses && verses.length === 0 && !apiError && <p className="field-hint">No verses are available for this chapter.</p>}
+              {isLoadingVerseText && <p className="field-hint" role="status">Loading verse text…</p>}
+              {versePreview}
+              <div className="chapter-actions">
+                <button className="button button-secondary button-small" type="button" onClick={() => {
+                  stopPreview()
+                  navigateBibleStep('chapter')
+                }}><span aria-hidden="true">←</span> Back</button>
+              </div>
+            </div>
+          ) : bibleStep === 'review' ? (
+            <div className="chapter-picker">
+              <h3 id="bible-review" tabIndex={-1}>Review &amp; Save</h3>
+              <p>Review your verse and collection settings before saving.</p>
+              {versePreview}
+              <div className="chapter-actions">
+                <button className="button button-secondary button-small" type="button" onClick={() => {
+                  navigateBibleStep('verse')
+                }}><span aria-hidden="true">←</span> Back to verses</button>
+              </div>
+            </div>
+          ) : null}
           {!isLoadingBibles && availableBibles.length === 0 && !apiError && (
             <p className="field-hint">No NASB, NLT, or NKJV translations are available for this API key.</p>
           )}
           {selectedBibleCode === 'ESV' && (
             <p className="field-hint">ESV storage is limited to 500 verses and half of any book.</p>
-          )}
-          {isLoadingVerseText && (
-            <p className="field-hint" role="status">Loading verse text…</p>
-          )}
-          {selectedVerse && (
-            <div className="selected-verse-preview">
-              <span className="preview-quote" aria-hidden="true">“</span>
-              <div>
-                <p>{selectedVerse.content}</p>
-                <strong>
-                  {selectedVerse.reference} — {selectedBible?.code}
-                </strong>
-                {selectedVerse.copyright && (
-                  <small>{selectedVerse.copyright}</small>
-                )}
-                {selectedBibleCode === 'ESV' && (
-                  <EsvAttribution className="preview-copyright" />
-                )}
-              </div>
-            </div>
           )}
           {apiError && (
             <>
@@ -2859,44 +3060,92 @@ function AddScriptureForm({
           )}
         </div>
       ) : (
-        <div className="manual-fields">
-          <label>
-            Reference
-            <input
-              autoFocus
-              value={reference}
-              onChange={(event) => {
-                if (isVoicePreviewing || isRecordingPreviewing) stopPreview()
-                setReference(event.target.value)
-              }}
-              placeholder="e.g. Psalm 23:1"
-              required
-            />
-          </label>
-          <label>
-            Translation
-            <input
-              value={manualTranslation}
-              onChange={(event) => setManualTranslation(event.target.value)}
-              placeholder="e.g. ESV, NIV, or my own"
-              required
-            />
-          </label>
-          <label className="manual-verse-text">
-            Verse text
-            <textarea
-              value={text}
-              onChange={(event) => {
-                if (isVoicePreviewing || isRecordingPreviewing) stopPreview()
-                setText(event.target.value)
-              }}
-              placeholder="Paste or type your verse..."
-              rows={4}
-              required
-            />
-          </label>
-          {isEsvTranslation(manualTranslation) && Boolean(text.trim()) && (
-            <EsvAttribution className="verse-copyright manual-esv-attribution" />
+        <div className="manual-panel">
+          <nav className="bible-steps manual-steps" aria-label="Manual entry steps">
+            <button type="button" className={manualStep === 'entry' ? 'is-active' : ''} aria-current={manualStep === 'entry' ? 'step' : undefined} onClick={() => {
+              setManualStep('entry')
+              requestAnimationFrame(() => document.getElementById('manual-translation')?.focus())
+            }}><span>1.</span> Enter Verse <span className="manual-step-arrow" aria-hidden="true">→</span></button>
+            <button type="button" className={manualStep === 'review' ? 'is-active' : ''} aria-current={manualStep === 'review' ? 'step' : undefined} disabled={!reference.trim() || !manualTranslation.trim() || !text.trim()} onClick={() => {
+              setError('')
+              setManualStep('review')
+              requestAnimationFrame(() => document.getElementById('manual-review')?.focus())
+            }}><span>2.</span> Review &amp; Save</button>
+          </nav>
+          {manualStep === 'entry' ? (
+            <div className="chapter-picker">
+              <h3>Enter Manually</h3>
+              <p>Add the verse details and text below.</p>
+              <div className="manual-fields">
+                <label>
+                  Translation
+                  <input
+                    id="manual-translation"
+                    autoFocus
+                    value={manualTranslation}
+                    onChange={(event) => setManualTranslation(event.target.value)}
+                    placeholder="e.g., TPT, HCSB, NRSV"
+                    required
+                  />
+                </label>
+                <label>
+                  Reference
+                  <input
+                    value={reference}
+                    onChange={(event) => {
+                      if (isVoicePreviewing || isRecordingPreviewing) stopPreview()
+                      setReference(event.target.value)
+                    }}
+                    placeholder="e.g., John 3:16"
+                    required
+                  />
+                </label>
+                <label className="manual-verse-text">
+                  Verse text
+                  <textarea
+                    value={text}
+                    onChange={(event) => {
+                      if (isVoicePreviewing || isRecordingPreviewing) stopPreview()
+                      setText(event.target.value)
+                    }}
+                    placeholder="Type or paste the verse here..."
+                    rows={6}
+                    required
+                  />
+                </label>
+                {isEsvTranslation(manualTranslation) && Boolean(text.trim()) && (
+                  <EsvAttribution className="verse-copyright manual-esv-attribution" />
+                )}
+              </div>
+              <div className="chapter-actions">
+                <button className="button button-secondary button-small" type="button" onClick={() => {
+                  stopPreview()
+                  setEntryMode('bible')
+                  setError('')
+                  requestAnimationFrame(() => document.getElementById('choose-from-bible')?.focus())
+                }}><span aria-hidden="true">←</span> Back</button>
+                <button className="button button-primary button-small" type="submit">Next <span aria-hidden="true">→</span></button>
+              </div>
+            </div>
+          ) : (
+            <div className="chapter-picker">
+              <h3 id="manual-review" tabIndex={-1}>Review &amp; Save</h3>
+              <p>Review your verse and collection settings before saving.</p>
+              <div className="verse-preview">
+                <h4>Verse preview</h4>
+                <div className="selected-verse-preview">
+                  <strong>{previewReference} — {manualTranslation.trim()}</strong>
+                  <p>{previewText}</p>
+                  {isEsvTranslation(manualTranslation) && <EsvAttribution className="preview-copyright" />}
+                </div>
+              </div>
+              <div className="chapter-actions">
+                <button className="button button-secondary button-small" type="button" onClick={() => {
+                  setManualStep('entry')
+                  requestAnimationFrame(() => document.getElementById('manual-translation')?.focus())
+                }}><span aria-hidden="true">←</span> Back to entry</button>
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -2932,32 +3181,57 @@ function AddScriptureForm({
           }}
         />
       </div>
-      <label className="audio-upload-field">
-        Verse audio <span className="field-hint">Optional · maximum 25 MB (audio files such as MP3, WAV, M4A, OGG; playback depends on your browser)</span>
-        <input
-          ref={audioInputRef}
-          type="file"
-          accept="audio/*"
-          onChange={(event) => {
-            const file = event.target.files?.[0] ?? null
-            stopPreview()
-            if (file && !file.type.startsWith('audio/')) {
-              setAudioFile(null)
-              event.target.value = ''
-              setError('Choose an audio file to attach to this verse.')
-              return
-            }
-            if (file && file.size > MAX_AUDIO_FILE_SIZE) {
-              setAudioFile(null)
-              event.target.value = ''
-              setError('Audio files must be 25 MB or smaller.')
-              return
-            }
-            setAudioFile(file)
-            setError('')
-          }}
-        />
-      </label>
+      <div className="audio-upload-field">
+        <p className="audio-upload-heading">Verse audio <span>(Optional)</span></p>
+        <div className="audio-upload-controls">
+          <button
+            className="audio-upload-preview"
+            type="button"
+            aria-label="Preview uploaded recording"
+            aria-pressed={isRecordingPreviewing}
+            disabled={!audioFile}
+            onClick={() => void toggleRecordingPreview()}
+          >
+            {isRecordingPreviewing ? <span aria-hidden="true">■</span> : <span aria-hidden="true">▶</span>}
+          </button>
+          <div className="audio-upload-copy">
+            <p id="audio-upload-description">Add your own recording (MP3, WAV, M4A, OGG) up to 25 MB.</p>
+            <label className="audio-file-picker">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M7 18H5a3 3 0 0 1-.2-6A7 7 0 0 1 18 10a4 4 0 0 1 1 8h-2M12 19V11m-3 3 3-3 3 3" />
+              </svg>
+              <span>Choose File</span>
+              <input
+                ref={audioInputRef}
+                className="audio-upload-input"
+                type="file"
+                aria-label="Verse audio"
+                aria-describedby="audio-upload-description audio-playback-hint"
+                accept="audio/*"
+                onChange={(event) => {
+                  const file = event.target.files?.[0] ?? null
+                  stopPreview()
+                  if (file && !file.type.startsWith('audio/')) {
+                    setAudioFile(null)
+                    event.target.value = ''
+                    setError('Choose an audio file to attach to this verse.')
+                    return
+                  }
+                  if (file && file.size > MAX_AUDIO_FILE_SIZE) {
+                    setAudioFile(null)
+                    event.target.value = ''
+                    setError('Audio files must be 25 MB or smaller.')
+                    return
+                  }
+                  setAudioFile(file)
+                  setError('')
+                }}
+              />
+            </label>
+            <p id="audio-playback-hint" className="audio-playback-hint">Playback depends on your browser.</p>
+          </div>
+        </div>
+      </div>
       {audioFile && (
         <p className="audio-file-name">
           {audioFile.name}
@@ -3006,30 +3280,42 @@ function AddScriptureForm({
       {clearMessage && <p className="inline-message" role="status">{clearMessage}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions">
-        <div className="add-form-secondary-actions">
-          <button className="text-button" type="button" onClick={onCancel}>Cancel</button>
-          <button className="text-button" type="button" onClick={clearSelection}>Clear selection</button>
+        <button
+          className="button add-form-reset"
+          type="button"
+          aria-describedby="reset-form-description"
+          title="Clears the verse, folder, tags, voice, and audio."
+          onClick={clearSelection}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M4 5v5h5M4.7 10a8 8 0 1 1 .8 6" />
+          </svg>
+          Start over
+        </button>
+        <span id="reset-form-description" className="visually-hidden">Clears the verse, folder, tags, voice, and audio.</span>
+        <div className="add-form-completion-actions">
+          <button className="button button-secondary" type="button" onClick={onCancel}>Cancel</button>
+          {entryMode === 'manual' && manualStep === 'review' ? (
+            <button className="button button-primary" type="submit">Save verse</button>
+          ) : entryMode === 'bible' && bibleStep === 'review' ? (
+            <button
+              className="button button-primary"
+              type="button"
+              disabled={!selectedBible || !selectedVerse || isLoadingVerseText}
+              onClick={() => {
+                if (!selectedBible || !selectedVerse) return
+                void saveVerse(
+                  selectedVerse.reference,
+                  selectedBible.code,
+                  selectedVerse.content,
+                  selectedVerse.copyright,
+                )
+              }}
+            >
+              Save verse
+            </button>
+          ) : null}
         </div>
-        {entryMode === 'manual' ? (
-          <button className="button button-primary button-small" type="submit">Save verse</button>
-        ) : (
-          <button
-            className="button button-primary button-small"
-            type="button"
-            disabled={!selectedBible || !selectedVerse || isLoadingVerseText}
-            onClick={() => {
-              if (!selectedBible || !selectedVerse) return
-              void saveVerse(
-                selectedVerse.reference,
-                selectedBible.code,
-                selectedVerse.content,
-                selectedVerse.copyright,
-              )
-            }}
-          >
-            Save verse
-          </button>
-        )}
       </div>
     </form>
   )
