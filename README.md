@@ -6,12 +6,12 @@ A local-first app for memorizing Scripture through listening and recall practice
 
 - Choose NASB, NLT, or NKJV verses from API.Bible, or ESV verses from Crossway, by book, chapter, and verse. Add your own scripture and organize verses with folders and tags.
 - Search and filter available translations and books, including by testament, before choosing a chapter and verse.
-- Choose books in a compact abbreviated grid or a full-name list, with collapsible testament sections.
+- Choose books in a compact abbreviated grid or a full-name list, with both testament sections expanded by default and collapsible.
 - On mobile, browse translations in a compact list before continuing to the book picker.
 - Bible selections advance automatically; use Back to change a selection before saving.
 - Start over clears the verse form, including its folder, tags, voice selection, and audio.
-- Choose a chapter from a numbered grid; on mobile, the translation and book appear in a compact bar for navigating back to books.
-- Choose a verse from a numbered grid, preview it, and review it before saving. On mobile, use the translation and chapter bar to return to chapter selection.
+- Choose a chapter from a numbered grid; on mobile, the translation and book appear in a compact informational bar. Use Back to return to books.
+- Choose a verse from a numbered grid, preview it, and review it before saving. On mobile, use the translation and chapter bar to return to chapter selection, or the review screen's back arrow to return to verses.
 - Listen before adding from the verse selection and review steps, or while entering a verse manually.
 - Enter a verse and any translation manually, then review it before saving. On mobile, the entry form includes compact folder, tag, voice, and audio controls.
 - ESV storage is limited to 500 verses and half of any book. Existing ESV references must be recognizable before another ESV verse can be saved.

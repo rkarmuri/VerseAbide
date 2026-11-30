@@ -2321,7 +2321,7 @@ function AddScriptureForm({
   const [bookQuery, setBookQuery] = useState('')
   const [testamentFilter, setTestamentFilter] = useState<'All' | 'Old Testament' | 'New Testament'>('All')
   const [bookView, setBookView] = useState<'grid' | 'list'>('grid')
-  const [collapsedBookGroups, setCollapsedBookGroups] = useState<Set<string>>(() => new Set(['New Testament']))
+  const [collapsedBookGroups, setCollapsedBookGroups] = useState<Set<string>>(() => new Set())
   const [manualTranslation, setManualTranslation] = useState('')
   const [text, setText] = useState('')
   const [folderId, setFolderId] = useState(defaultFolderId ?? '')
@@ -2451,7 +2451,7 @@ function AddScriptureForm({
     setTranslationFilter('All')
     setBookQuery('')
     setTestamentFilter('All')
-    setCollapsedBookGroups(new Set(['New Testament']))
+    setCollapsedBookGroups(new Set())
     setManualTranslation('')
     setText('')
     setFolderId('')
@@ -2800,6 +2800,7 @@ function AddScriptureForm({
           disabled={!previewSpeech || voiceSelectionDisabled}
           onClick={toggleVoicePreview}
         >
+          <svg className="pre-add-audio-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14" /></svg>
           {isVoicePreviewing ? 'Stop voice preview' : 'Listen with voice'}
         </button>
         {audioFile && (
@@ -2822,9 +2823,14 @@ function AddScriptureForm({
     requestAnimationFrame(() => document.getElementById('choose-from-bible')?.focus())
   }
 
+  function returnToVerses() {
+    stopPreview()
+    navigateBibleStep('verse')
+  }
+
   return (
     <form
-      className={`add-form${entryMode === 'bible' && bibleStep !== 'review' ? ' is-mobile-bible-picker' : ''}${entryMode === 'manual' && manualStep === 'entry' ? ' is-manual-entry' : ''}${entryMode === 'bible' && bibleStep === 'translation' ? ' is-translation-step' : ''}${entryMode === 'bible' && bibleStep === 'book' ? ' is-book-step' : ''}${entryMode === 'bible' && bibleStep === 'chapter' ? ' is-chapter-step' : ''}${entryMode === 'bible' && bibleStep === 'verse' ? ' is-verse-step' : ''}`}
+      className={`add-form${entryMode === 'bible' ? ' is-mobile-bible-picker' : ''}${entryMode === 'manual' && manualStep === 'entry' ? ' is-manual-entry' : ''}${entryMode === 'bible' && bibleStep === 'translation' ? ' is-translation-step' : ''}${entryMode === 'bible' && bibleStep === 'book' ? ' is-book-step' : ''}${entryMode === 'bible' && bibleStep === 'chapter' ? ' is-chapter-step' : ''}${entryMode === 'bible' && bibleStep === 'verse' ? ' is-verse-step' : ''}${entryMode === 'bible' && bibleStep === 'review' ? ' is-review-step' : ''}`}
       onSubmit={submit}
       onChangeCapture={() => setClearMessage('')}
       aria-busy={isLoadingBibles || isLoadingBooks || isLoadingChapters || isLoadingVerses || isLoadingVerseText}
@@ -2835,10 +2841,14 @@ function AddScriptureForm({
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10H4m6-6-6 6 6 6" /></svg>
           </button>
         )}
-        {entryMode === 'bible' && (bibleStep === 'book' || bibleStep === 'chapter' || bibleStep === 'verse') && (
-          <button className="picker-mobile-back" type="button" aria-label={bibleStep === 'book' ? 'Go back to translations' : bibleStep === 'chapter' ? 'Go back to books' : 'Go back to chapters'} onClick={() => {
-            stopPreview()
-            navigateBibleStep(bibleStep === 'book' ? 'translation' : bibleStep === 'chapter' ? 'book' : 'chapter')
+        {entryMode === 'bible' && (bibleStep === 'book' || bibleStep === 'chapter' || bibleStep === 'verse' || bibleStep === 'review') && (
+          <button className="picker-mobile-back" type="button" aria-label={bibleStep === 'book' ? 'Go back to translations' : bibleStep === 'chapter' ? 'Go back to books' : bibleStep === 'verse' ? 'Go back to chapters' : 'Go back to verses'} onClick={() => {
+            if (bibleStep === 'review') {
+              returnToVerses()
+            } else {
+              stopPreview()
+              navigateBibleStep(bibleStep === 'book' ? 'translation' : bibleStep === 'chapter' ? 'book' : 'chapter')
+            }
           }}>
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10H4m6-6-6 6 6 6" /></svg>
           </button>
@@ -2975,8 +2985,7 @@ function AddScriptureForm({
                   stopPreview()
                   navigateBibleStep('translation')
                 }}>
-                  <span className="book-translation-back-text"><span aria-hidden="true">←</span> Back to translations</span>
-                  <svg className="book-translation-back-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="m5 7 5 5 5-5" /></svg>
+                  <span aria-hidden="true">←</span> Back to translations
                 </button>
               </div>
               <div className="book-picker-title">
@@ -3062,20 +3071,22 @@ function AddScriptureForm({
                   {bookGroups.some((group) => !collapsedBookGroups.has(group.testament) && group.books.length > 6) && <p className="field-hint book-scroll-hint">Scroll within each section for more books.</p>}
                 </>
               )}
+              <div className="chapter-actions book-mobile-actions">
+                <button className="button button-secondary button-small" type="button" onClick={() => {
+                  stopPreview()
+                  navigateBibleStep('translation')
+                }}><span aria-hidden="true">←</span> Back</button>
+              </div>
             </div>
           )}
           {isLoadingBibles ? (
             <p className="field-hint" role="status">Loading available translations…</p>
           ) : bibleStep === 'chapter' ? (
             <div className="chapter-picker">
-              <button className="chapter-mobile-context" type="button" aria-label={`Change book: ${selectedBible?.code ?? ''}, ${selectedBook ? bookLabel(selectedBook, selectedBibleCode) : ''}`} onClick={() => {
-                stopPreview()
-                navigateBibleStep('book')
-              }}>
+              <div className="chapter-mobile-context">
                 <span>{selectedBible?.code}</span>
                 <strong>{selectedBook && bookLabel(selectedBook, selectedBibleCode)}</strong>
-                <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 7 5 5 5-5" /></svg>
-              </button>
+              </div>
               <h3 id="bible-chapter" tabIndex={-1}>Select a Chapter</h3>
               <p className="chapter-instruction">Choose the chapter for the selected book.</p>
               <div className="chapter-context">
@@ -3184,9 +3195,7 @@ function AddScriptureForm({
               {preAddAudio}
               {versePreview}
               <div className="chapter-actions">
-                <button className="button button-secondary button-small" type="button" onClick={() => {
-                  navigateBibleStep('verse')
-                }}><span aria-hidden="true">←</span> Back to verses</button>
+                <button className="button button-secondary button-small" type="button" onClick={returnToVerses}><span aria-hidden="true">←</span> Back to verses</button>
               </div>
             </div>
           ) : null}
