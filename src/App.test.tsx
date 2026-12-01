@@ -256,10 +256,10 @@ async function chooseBibleVerse(user: ReturnType<typeof userEvent.setup>, verse:
 async function openPlayer(user: ReturnType<typeof userEvent.setup>) {
   const dock = screen.getByRole('region', { name: 'Verse playlist player' })
   await user.click(within(dock).getByRole('button', { name: /Open player for/ }))
-  return screen.getByRole('dialog', { name: 'VerseWell' })
+  return screen.getByRole('dialog', { name: 'VerseAbide' })
 }
 
-describe('VerseWell application', () => {
+describe('VerseAbide application', () => {
   let user: ReturnType<typeof userEvent.setup>
   let system: ReturnType<typeof setupMatchMedia>
   let speech: ReturnType<typeof setupSpeech>
@@ -304,25 +304,28 @@ describe('VerseWell application', () => {
     renderApp()
 
     expect(
-      screen.getByRole('heading', { name: 'Keep the words close.' }),
+      screen.getByRole('heading', { name: 'Let His Word dwell in you.' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'VerseWell logo' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'VerseAbide logo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add your first verse' })).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Focused tools for Scripture memorization.' }),
+      screen.getByRole('heading', { name: 'The heart of VerseAbide' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Listen. Remember. Live.' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Listen' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Practice' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Track Progress' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Organize' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Remember' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Keep Close' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Grow' })).toBeInTheDocument()
+    for (const reference of ['Colossians 3:16', 'John 15:7', 'Psalm 119:11']) {
+      expect(screen.getByRole('heading', { name: reference })).toBeInTheDocument()
+    }
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Verse playlist player' })).not.toBeInTheDocument()
     expect(screen.queryByText('My library')).not.toBeInTheDocument()
     expect(screen.queryByText('No tags added.')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Start your collection' })).toBeInTheDocument()
     expect(
-      screen.getByText(`© ${new Date().getFullYear()} VerseWell. All rights reserved.`),
+      screen.getByText(`© ${new Date().getFullYear()} VerseAbide. All rights reserved.`),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'System' }),
@@ -349,8 +352,8 @@ describe('VerseWell application', () => {
     renderApp()
 
     expect(screen.getByRole('region', { name: 'Start your collection' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Focused tools for Scripture memorization.' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'The heart of VerseAbide' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Listen. Remember. Live.' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
   })
 
@@ -378,7 +381,7 @@ describe('VerseWell application', () => {
         'Saved verses could not be read. Add a verse to start a fresh library.',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Keep the words close.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Let His Word dwell in you.' })).toBeInTheDocument()
   })
 
   it('reports unreadable saved folders and continues with an empty folder list', () => {
@@ -435,7 +438,7 @@ describe('VerseWell application', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Local storage is unavailable. Your verses will not persist after closing this page.',
     )
-    expect(screen.getByRole('heading', { name: 'Keep the words close.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Let His Word dwell in you.' })).toBeInTheDocument()
   })
 
   it.each([
@@ -520,6 +523,9 @@ describe('VerseWell application', () => {
     renderApp()
 
     expect(screen.getByRole('heading', { name: 'John 4:8' })).toBeInTheDocument()
+    expect(screen.queryByText('A GENTLER WAY TO LEARN')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Keep the words close.' })).not.toBeInTheDocument()
+    expect(screen.getByText('0 practice sessions')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Marriage preparation 1' })).toBeInTheDocument()
 
     const search = screen.getByRole('searchbox', {
@@ -698,7 +704,7 @@ describe('VerseWell application', () => {
     expect(within(expanded).getByText('Second text.')).toBeInTheDocument()
     expect(within(expanded).getByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
     fireEvent(expanded, new Event('cancel', { bubbles: false, cancelable: true }))
-    expect(screen.queryByRole('dialog', { name: 'VerseWell' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
   })
 
@@ -707,9 +713,9 @@ describe('VerseWell application', () => {
     renderApp()
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
-    expect(screen.queryByRole('dialog', { name: 'VerseWell' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
     await user.click(dock)
-    expect(screen.getByRole('dialog', { name: 'VerseWell' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'VerseAbide' })).toBeInTheDocument()
   })
 
   it('keeps the verse hidden in the expanded player during recall practice', async () => {
@@ -1832,11 +1838,11 @@ describe('VerseWell application', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete verse' }))
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { name: 'Keep the words close.' }),
+        screen.getByRole('heading', { name: 'Let His Word dwell in you.' }),
       ).toBeInTheDocument(),
     )
-    expect(screen.getByRole('heading', { name: 'Focused tools for Scripture memorization.' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'The heart of VerseAbide' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Listen. Remember. Live.' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     await expect(readVerseAudio('verse-1')).resolves.toBeNull()
   })

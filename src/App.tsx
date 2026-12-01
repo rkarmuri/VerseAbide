@@ -1708,11 +1708,11 @@ function App() {
   return (
     <div className={`app-shell${hasCollection ? ' has-player-dock' : ' is-empty-home'}${playerScripture?.audioId ? ' has-recording-dock' : ''}${isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
       <header className="topbar">
-        <a className="brand" href="/" aria-label="VerseWell home">
+        <a className="brand" href="/" aria-label="VerseAbide home">
           <span className="brand-logo-frame">
-            <img className="brand-logo" src={versewellIcon} alt="VerseWell logo" />
+            <img className="brand-logo" src={versewellIcon} alt="VerseAbide logo" />
           </span>
-          <span className="brand-name">VerseWell</span>
+          <span className="brand-name">VerseAbide</span>
         </a>
         <div className="topbar-actions">
           <div className="topbar-note">
@@ -1754,22 +1754,22 @@ function App() {
       </header>
 
       <main className="page-content">
-        <section className={`welcome${hasCollection ? '' : ' welcome-empty'}`}>
+        {!hasCollection && <section className="welcome welcome-empty">
           <div>
-            <p className="eyebrow">A GENTLER WAY TO LEARN</p>
-            <h1>Keep the words close.</h1>
+            <p className="eyebrow">YOUR PERSONAL SCRIPTURE COLLECTION</p>
+            <h1>Let His Word dwell in you.</h1>
             <p className="welcome-copy">
-              Gather the verses that matter to you, listen, and make space to
-              remember them.
+              Gather the Scriptures that speak to your heart. Listen to them, return to them, and hide them in your heart.
             </p>
+            <button
+              className="button button-primary empty-home-cta"
+              type="button"
+              onClick={() => setIsAdding(true)}
+            >
+              <span aria-hidden="true">+</span> Add your first verse
+            </button>
           </div>
-          {scriptures.length > 0 && (
-            <div className="practice-summary" aria-label={`${totalPractices} practice sessions`}>
-              <span className="summary-number">{totalPractices}</span>
-              <span className="summary-label">practice sessions</span>
-            </div>
-          )}
-        </section>
+        </section>}
 
         {storageMessage && !isPlayerOpen && (
           <p className="notice" role="status">{storageMessage}</p>
@@ -1777,33 +1777,30 @@ function App() {
 
         {!hasCollection ? (
           <section className="empty-home" aria-label="Start your collection">
-            <div className="empty-home-hero">
-              <button
-                className="button button-primary empty-home-cta"
-                type="button"
-                onClick={() => setIsAdding(true)}
-              >
-                <span aria-hidden="true">+</span> Add your first verse
-              </button>
-              <p className="empty-home-hint">
-                Start your collection and begin memorizing.
-              </p>
-            </div>
-
-            <div className="home-section-divider" />
+            <section className="home-scripture" aria-labelledby="home-scripture-title">
+              <p className="eyebrow">ROOTED IN SCRIPTURE</p>
+              <h2 id="home-scripture-title">The heart of VerseAbide</h2>
+              <p className="home-scripture-intro">Three truths that shape this space for listening, remembering, and living God&apos;s Word.</p>
+              <div className="home-scripture-list">
+                <article className="home-scripture-card">
+                  <div className="home-scripture-art home-art-olive" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M12 53C23 43 34 31 51 9M24 40C12 40 9 31 10 26c8 1 13 6 14 14Zm11-13C24 26 22 17 24 11c7 3 11 8 11 16Zm1 0c11-1 16-8 16-16-9 2-14 8-16 16ZM23 41c10 2 17-2 20-10-9-1-16 3-20 10Z" /></svg></div>
+                  <div className="home-scripture-copy"><p className="eyebrow">LET THE WORD DWELL RICHLY</p><h3>Colossians 3:16</h3><p>Let Christ&apos;s word shape your wisdom, worship, and life together.</p></div>
+                </article>
+                <article className="home-scripture-card">
+                  <div className="home-scripture-art home-art-vine" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M32 17c0-7 5-11 11-11M32 17c-8-7-15-6-20-4 3 8 10 11 20 9m0-5c8-7 15-6 20-4-3 8-10 11-20 9" /><circle cx="25" cy="29" r="5" /><circle cx="36" cy="29" r="5" /><circle cx="20" cy="38" r="5" /><circle cx="31" cy="38" r="5" /><circle cx="42" cy="38" r="5" /><circle cx="25" cy="47" r="5" /><circle cx="36" cy="47" r="5" /><circle cx="31" cy="56" r="5" /></svg></div>
+                  <div className="home-scripture-copy"><p className="eyebrow">ABIDE IN HIS WORDS</p><h3>John 15:7</h3><p>Abide in Christ and let His words remain with you.</p></div>
+                </article>
+                <article className="home-scripture-card">
+                  <div className="home-scripture-art home-art-book" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M32 52c-5-7-13-9-25-8V13c12-1 20 1 25 8v31Zm0 0c5-7 13-9 25-8V13c-12-1-20 1-25 8v31ZM13 20c6 0 10 1 14 4M13 27c6 0 10 1 14 4m10-7c4-3 8-4 14-4m-14 11c4-3 8-4 14-4" /></svg></div>
+                  <div className="home-scripture-copy"><p className="eyebrow">HIDE HIS WORD IN YOUR HEART</p><h3>Psalm 119:11</h3><p>Keep God&apos;s word close as you seek to live faithfully.</p></div>
+                </article>
+              </div>
+            </section>
 
             <section className="home-features" aria-labelledby="home-features-title">
-              <p className="eyebrow">WHAT YOU CAN DO</p>
-              <h2 id="home-features-title">Focused tools for Scripture memorization.</h2>
+              <p className="eyebrow">A SIMPLE RHYTHM</p>
+              <h2 id="home-features-title">Listen. Remember. Live.</h2>
               <div className="feature-grid">
-                <article className="feature-card">
-                  <svg aria-hidden="true" viewBox="0 0 32 32">
-                    <path d="M4.5 6.5h8a4 4 0 0 1 4 4v15a4 4 0 0 0-4-4h-8z" />
-                    <path d="M27.5 6.5h-8a4 4 0 0 0-4 4v15a4 4 0 0 1 4-4h8z" />
-                  </svg>
-                  <h3>Add Verses</h3>
-                  <p>Save the verses that matter to you.</p>
-                </article>
                 <article className="feature-card">
                   <svg aria-hidden="true" viewBox="0 0 32 32">
                     <path d="M5 18v-3a11 11 0 0 1 22 0v3" />
@@ -1818,54 +1815,22 @@ function App() {
                     <circle cx="16" cy="16" r="7" />
                     <circle cx="16" cy="16" r="2" />
                   </svg>
-                  <h3>Practice</h3>
-                  <p>Test your memory and build recall.</p>
-                </article>
-                <article className="feature-card">
-                  <svg aria-hidden="true" viewBox="0 0 32 32">
-                    <path d="M6 26V17M13 26V12M20 26V7M27 26V3" />
-                  </svg>
-                  <h3>Track Progress</h3>
-                  <p>See your practice and growth.</p>
+                  <h3>Remember</h3>
+                  <p>Practice recalling the Scriptures.</p>
                 </article>
                 <article className="feature-card">
                   <svg aria-hidden="true" viewBox="0 0 32 32">
                     <path d="m16 4 12 6-12 6L4 10zM4 16l12 6 12-6M4 22l12 6 12-6" />
                   </svg>
-                  <h3>Organize</h3>
-                  <p>Keep your verses in folders with tags.</p>
+                  <h3>Keep Close</h3>
+                  <p>Organize verses that matter to you.</p>
                 </article>
-              </div>
-            </section>
-
-            <section className="home-how" aria-labelledby="home-how-title">
-              <div className="home-how-heading">
-                <p className="eyebrow">GET STARTED</p>
-                <h2 id="home-how-title">How it works</h2>
-              </div>
-              <div className="home-steps">
-                <article className="home-step">
-                  <span className="step-number">1</span>
-                  <div>
-                    <h3>Add a verse</h3>
-                    <p>Choose from Bible or enter it manually.</p>
-                  </div>
-                  <span className="step-arrow" aria-hidden="true">›</span>
-                </article>
-                <article className="home-step">
-                  <span className="step-number">2</span>
-                  <div>
-                    <h3>Practice it</h3>
-                    <p>Listen, recall, and repeat to build memory.</p>
-                  </div>
-                  <span className="step-arrow" aria-hidden="true">›</span>
-                </article>
-                <article className="home-step">
-                  <span className="step-number">3</span>
-                  <div>
-                    <h3>Grow over time</h3>
-                    <p>Keep practicing and see your progress.</p>
-                  </div>
+                <article className="feature-card">
+                  <svg aria-hidden="true" viewBox="0 0 32 32">
+                    <path d="M6 26V17M13 26V12M20 26V7M27 26V3" />
+                  </svg>
+                  <h3>Grow</h3>
+                  <p>See your memorization progress.</p>
                 </article>
               </div>
             </section>
@@ -1877,8 +1842,10 @@ function App() {
               <div className="panel-heading">
                 <div>
                   <p className="eyebrow">YOUR COLLECTION</p>
+                  <h1 className="visually-hidden">My library</h1>
                   <h2>My library <span className="count-pill">{scriptures.length}</span></h2>
                   <p className="library-description">Your collection of verses, organized in folders.</p>
+                  <p className="library-practice-summary">{totalPractices} practice {totalPractices === 1 ? 'session' : 'sessions'}</p>
                 </div>
                 <button
                   className="add-button"
@@ -2483,7 +2450,7 @@ function App() {
               </svg>
             </button>
             <div>
-              <h2 id="expanded-player-title">VerseWell</h2>
+              <h2 id="expanded-player-title">VerseAbide</h2>
               <p>Practice · {folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}</p>
             </div>
           </header>
@@ -2683,7 +2650,7 @@ function App() {
       <footer className="page-footer">
         <span>Made for slow mornings and steady hearts.</span>
         <span>YOUR WORDS. YOUR PACE.</span>
-        <span>© {new Date().getFullYear()} VerseWell. All rights reserved.</span>
+        <span>© {new Date().getFullYear()} VerseAbide. All rights reserved.</span>
       </footer>
     </div>
   )
@@ -3272,7 +3239,7 @@ function AddScriptureForm({
           </button>
         )}
         <img src={versewellIcon} alt="" />
-        <span aria-hidden="true">VerseWell</span>
+        <span aria-hidden="true">VerseAbide</span>
       </div>
       <div className="add-form-heading">
         <p className="eyebrow">YOUR COLLECTION</p>

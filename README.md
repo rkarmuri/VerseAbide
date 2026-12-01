@@ -1,6 +1,6 @@
-# VerseWell
+# VerseAbide
 
-VerseWell is a local-first scripture memorization app for collecting verses, listening, and practicing recall.
+VerseAbide is a local-first scripture memorization app for collecting verses, listening, and practicing recall.
 
 ## Features
 
@@ -15,8 +15,8 @@ Verses, folders, tags, and practice history are stored in the browser's local st
 
 ## Add to your home screen
 
-- **iPhone or iPad:** Open VerseWell in Safari, then choose **Share > Add to Home Screen**. Safari and the home-screen app may have separate libraries.
-- **Android:** Open VerseWell in Chrome, tap the three-dot menu, and choose **Add to Home screen**, then follow the prompts to add a shortcut.
+- **iPhone or iPad:** Open VerseAbide in Safari, then choose **Share > Add to Home Screen**. Safari and the home-screen app may have separate libraries.
+- **Android:** Open VerseAbide in Chrome, tap the three-dot menu, and choose **Add to Home screen**, then follow the prompts to add a shortcut.
 
 These shortcuts do not provide offline support.
 
