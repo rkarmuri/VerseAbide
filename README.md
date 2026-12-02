@@ -7,11 +7,16 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 - Add verses manually or browse NASB, NLT, and NKJV through API.Bible and ESV through Crossway. Available API.Bible translations depend on your API key.
 - Organize verses with folders and tags. Search your library, filter by folder or tag, and customize folder names, descriptions, and icons.
 - Listen using a device-provided voice or an uploaded recording (up to 25 MB), with adjustable playback speed.
+- On mobile, swipe up on the player track to expand it or swipe down on its header to close it. The player can also be opened and closed with its buttons.
 - Play folders as playlists, reorder verses by dragging or keyboard, and use shuffle and repeat.
 - Practice with hide-and-reveal recall and track practice progress.
-- Use the responsive mobile and desktop layouts and choose light, dark, or system appearance.
+- Navigate between Home, Weekly Verses, My Treasures, Practice, and Settings using the desktop navigation or mobile bottom bar. The church Weekly Verses collection and recording Practice are not yet available.
+- Read the Home dashboard's three NASB foundations using API.Bible; a key with NASB access and a network connection are required to load their full text.
+- Use the responsive mobile and desktop layouts. Switch between light and dark in the header, or choose light, dark, or system appearance in Settings.
 
 Verses, folders, tags, and practice history are stored in the browser's local storage; uploaded audio is stored in IndexedDB. Data is not synced between devices and can be lost if browser storage is cleared. Deleting a folder also deletes its verses.
+
+Playback continues when navigating between destinations. Refreshing or closing the page stops playback.
 
 ## Add to your home screen
 
@@ -36,6 +41,8 @@ npm run dev
 ```
 
 The keys are needed for their respective Bible providers; manual verse entry does not require them. Keep keys server-side: do not commit `.env.local` or put keys in `VITE_` variables. For Vercel deployments, configure both variables in the project settings. The `/api/bible` and `/api/esv` endpoints proxy provider requests. Vercel Web Analytics can be enabled in the project dashboard.
+
+Vercel rewrites the application routes to the SPA for direct links and refreshes. Other hosting providers need equivalent rewrites for `/verses`, `/my-verses`, `/practice`, and `/settings`, without rewriting the API endpoints.
 
 ## Translation terms
 

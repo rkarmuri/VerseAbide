@@ -1,6 +1,7 @@
 import {
   FormEvent,
   KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -27,16 +28,46 @@ import {
   type ApiBibleVerseText,
 } from './apiBible'
 import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } from './esv'
+import HomeDashboard from './HomeDashboard'
 import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
+
+const destinations = [
+  { path: '/', label: 'Home', icon: 'M3 10 12 3l9 7M5 9v11h14V9M9 20v-6h6v6' },
+  { path: '/verses', label: 'Weekly Verses', icon: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13' },
+  { path: '/my-verses', label: 'My Treasures', icon: 'M3 6h7l2 2h9v10H3z' },
+  { path: '/practice', label: 'Practice', icon: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6' },
+  { path: '/settings', label: 'Settings', icon: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4' },
+] as const
+
+type Destination = (typeof destinations)[number]['path']
+
+type PlayerGesture = {
+  pointerId: number
+  startX: number
+  startY: number
+  currentY: number
+  direction: 'open' | 'close'
+  active: boolean
+}
+
+function positionPlayerForGesture(dialog: HTMLDialogElement, gesture: PlayerGesture) {
+  const distance = gesture.direction === 'open'
+    ? Math.max(0, gesture.startY - gesture.currentY)
+    : Math.max(0, gesture.currentY - gesture.startY)
+  const height = dialog.getBoundingClientRect().height || window.innerHeight
+  const offset = gesture.direction === 'open' ? Math.max(0, height - distance) : Math.min(height, distance)
+  dialog.style.transform = `translateY(${offset}px)`
+}
 
 function animatePanel(
   element: HTMLElement,
   opening: boolean,
   previous: Animation | null,
   onFinish?: () => void,
+  fromCurrent = false,
 ): Animation | null {
-  const start = opening && previous?.playState !== 'running'
+  const start = opening && !fromCurrent && previous?.playState !== 'running'
     ? 'translateY(100%)'
     : getComputedStyle(element).transform
   previous?.cancel()
@@ -44,6 +75,7 @@ function animatePanel(
     typeof element.animate !== 'function' ||
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   ) {
+    if (fromCurrent) element.style.transform = opening ? 'translateY(0)' : 'translateY(100%)'
     onFinish?.()
     return null
   }
@@ -509,6 +541,7 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 function App() {
+  const [pathname, setPathname] = useState(() => window.location.pathname)
   const [initialData] = useState(() => {
     const scriptureData = readScriptures()
     const folderData = readFolders()
@@ -560,6 +593,11 @@ function App() {
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
   const [selectedVoiceURI, setSelectedVoiceURI] = useState(initialData.voiceURI)
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialData.themeMode)
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
+    initialData.themeMode === 'system'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      : initialData.themeMode,
+  )
   const [audioMessage, setAudioMessage] = useState<string | null>(null)
   const [player, setPlayer] = useState<PlaylistState>({
     scriptureIds: [],
@@ -576,6 +614,9 @@ function App() {
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerAnimationRef = useRef<Animation | null>(null)
   const playerClosingRef = useRef(false)
+  const playerGestureRef = useRef<PlayerGesture | null>(null)
+  const playerGestureCleanupRef = useRef<(() => void) | null>(null)
+  const suppressPlayerClickUntilRef = useRef(0)
   const verseSheetRef = useRef<HTMLElement | null>(null)
   const verseSheetAnimationRef = useRef<Animation | null>(null)
   const verseSheetClosingRef = useRef(false)
@@ -594,6 +635,30 @@ function App() {
   const audioRateRef = useRef(audioRate)
   const recordingVolumeRef = useRef(recordingVolume)
   scripturesRef.current = scriptures
+
+  useEffect(() => {
+    const handlePopState = () => setPathname(window.location.pathname)
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => () => playerGestureCleanupRef.current?.(), [])
+
+  useEffect(() => {
+    if (pathname !== '/my-verses') setIsVerseSheetOpen(false)
+  }, [pathname])
+
+  function navigate(path: Destination) {
+    if (window.location.pathname === path) return
+    window.history.pushState(null, '', path)
+    setPathname(path)
+  }
+
+  function followDestination(event: ReactMouseEvent<HTMLAnchorElement>, path: Destination) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    navigate(path)
+  }
 
   function updatePlayer(
     update: (current: PlaylistState) => PlaylistState,
@@ -750,11 +815,38 @@ function App() {
     } else {
       dialog.setAttribute('open', '')
     }
-    playerAnimationRef.current = animatePanel(dialog, true, playerAnimationRef.current)
+    const gesture = playerGestureRef.current
+    if (gesture?.direction === 'open' && gesture.active && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      positionPlayerForGesture(dialog, gesture)
+    } else {
+      playerAnimationRef.current = animatePanel(dialog, true, playerAnimationRef.current)
+    }
     return () => {
       playerAnimationRef.current?.cancel()
       playerAnimationRef.current = null
       playerClosingRef.current = false
+    }
+  }, [hasCollection, isPlayerOpen])
+
+  useEffect(() => {
+    if (!isPlayerOpen || !hasCollection) return
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!themeColor) return
+    const previousColor = themeColor.getAttribute('content')
+    const mobile = window.matchMedia('(max-width: 760px)')
+    const restoreColor = () => {
+      if (previousColor === null) themeColor.removeAttribute('content')
+      else themeColor.setAttribute('content', previousColor)
+    }
+    const updateColor = () => {
+      if (mobile.matches) themeColor.setAttribute('content', '#19291d')
+      else restoreColor()
+    }
+    updateColor()
+    mobile.addEventListener('change', updateColor)
+    return () => {
+      mobile.removeEventListener('change', updateColor)
+      restoreColor()
     }
   }, [hasCollection, isPlayerOpen])
 
@@ -775,12 +867,14 @@ function App() {
   useEffect(() => {
     const systemPreference = window.matchMedia('(prefers-color-scheme: dark)')
     const applyTheme = () => {
-      document.documentElement.dataset.theme =
+      const resolved =
         themeMode === 'system'
           ? systemPreference.matches
             ? 'dark'
             : 'light'
           : themeMode
+      document.documentElement.dataset.theme = resolved
+      setResolvedTheme(resolved)
     }
 
     applyTheme()
@@ -1584,6 +1678,87 @@ function App() {
     }
   }
 
+  function startPlayerGesture(event: ReactPointerEvent<HTMLElement>, direction: PlayerGesture['direction']) {
+    if (
+      event.pointerType !== 'touch' ||
+      event.isPrimary === false ||
+      !window.matchMedia('(max-width: 760px)').matches ||
+      playerClosingRef.current ||
+      playerGestureRef.current ||
+      (direction === 'close' && event.target instanceof Element && event.target.closest('button'))
+    ) return
+
+    const gesture: PlayerGesture = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      currentY: event.clientY,
+      direction,
+      active: false,
+    }
+    playerGestureRef.current = gesture
+
+    function cleanup() {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', finish)
+      playerGestureRef.current = null
+      playerGestureCleanupRef.current = null
+    }
+
+    function move(moveEvent: PointerEvent) {
+      if (moveEvent.pointerId !== gesture.pointerId) return
+      const vertical = direction === 'open'
+        ? gesture.startY - moveEvent.clientY
+        : moveEvent.clientY - gesture.startY
+      if (!gesture.active) {
+        if (Math.abs(moveEvent.clientX - gesture.startX) > Math.abs(moveEvent.clientY - gesture.startY)) {
+          cleanup()
+          return
+        }
+        if (vertical < 8) return
+        gesture.active = true
+        if (direction === 'open') {
+          setIsPlayerOpen(true)
+        } else {
+          playerAnimationRef.current?.cancel()
+          playerAnimationRef.current = null
+        }
+      }
+      gesture.currentY = moveEvent.clientY
+      const dialog = playerDialogRef.current
+      if (dialog && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        positionPlayerForGesture(dialog, gesture)
+      }
+    }
+
+    function finish(finishEvent: PointerEvent) {
+      if (finishEvent.pointerId !== gesture.pointerId) return
+      cleanup()
+      if (!gesture.active) return
+      suppressPlayerClickUntilRef.current = performance.now() + 400
+      const distance = direction === 'open'
+        ? gesture.startY - gesture.currentY
+        : gesture.currentY - gesture.startY
+      const shouldClose = direction === 'open'
+        ? finishEvent.type === 'pointercancel' || distance < 64
+        : finishEvent.type !== 'pointercancel' && distance >= 64
+      if (shouldClose) {
+        closePlayerDialog()
+      } else {
+        const dialog = playerDialogRef.current
+        if (dialog) {
+          playerAnimationRef.current = animatePanel(dialog, true, playerAnimationRef.current, undefined, true)
+        }
+      }
+    }
+
+    playerGestureCleanupRef.current = cleanup
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', finish)
+  }
+
   function closeVerseSheet() {
     if (verseSheetClosingRef.current) return
     verseSheetClosingRef.current = true
@@ -1626,6 +1801,49 @@ function App() {
         'Could not save your appearance preference. Check your browser storage settings.',
       )
     }
+  }
+
+  function renderThemeControl(settings: boolean) {
+    const modes: readonly ThemeMode[] = settings
+      ? ['system', 'light', 'dark']
+      : ['light', 'dark']
+    return (
+      <div
+        className={`theme-control ${settings ? 'settings-theme-control' : `header-theme-control is-${resolvedTheme}`}`}
+        role="group"
+        aria-label={settings ? 'Appearance mode' : 'Quick appearance'}
+      >
+        {modes.map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            aria-label={mode === 'system' ? 'System' : mode === 'light' ? 'Light' : 'Dark'}
+            title={`Use ${mode} appearance`}
+            aria-pressed={settings ? themeMode === mode : resolvedTheme === mode}
+            onClick={() => chooseTheme(mode)}
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20">
+              {mode === 'system' ? (
+                <>
+                  <rect x="3.5" y="3.5" width="13" height="9.5" rx="1.5" />
+                  <path d="M7.5 17h5M10 13v4" />
+                </>
+              ) : mode === 'light' ? (
+                <>
+                  <circle cx="10" cy="10" r="3.25" />
+                  <path d="M10 2.5v1.75M10 15.75v1.75M2.5 10h1.75M15.75 10h1.75M4.7 4.7l1.25 1.25m8.1 8.1 1.25 1.25m0-10.6L14.05 5.95m-8.1 8.1L4.7 15.3" />
+                </>
+              ) : (
+                <path d="M15.8 12.8A6.3 6.3 0 0 1 7.2 4.2a6.5 6.5 0 1 0 8.6 8.6Z" />
+              )}
+            </svg>
+            <span className="theme-control-label" aria-hidden="true">
+              {mode === 'system' ? 'System' : mode === 'light' ? 'Light' : 'Dark'}
+            </span>
+          </button>
+        ))}
+      </div>
+    )
   }
 
   function clearFilters() {
@@ -1706,144 +1924,92 @@ function App() {
   }
 
   return (
-    <div className={`app-shell${hasCollection ? ' has-player-dock' : ' is-empty-home'}${playerScripture?.audioId ? ' has-recording-dock' : ''}${isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
+    <div className={`app-shell${hasCollection ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}${pathname === '/my-verses' && isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
       <header className="topbar">
-        <a className="brand" href="/" aria-label="VerseAbide home">
+        <a className="brand" href="/" aria-label="VerseAbide home" onClick={(event) => followDestination(event, '/')}>
           <span className="brand-logo-frame">
             <img className="brand-logo" src={versewellIcon} alt="VerseAbide logo" />
           </span>
           <span className="brand-name">VerseAbide</span>
         </a>
+        <nav className="app-navigation" aria-label="Main navigation">
+          {destinations.map(({ path, label, icon }) => (
+            <a
+              key={path}
+              href={path}
+              aria-current={pathname === path ? 'page' : undefined}
+              onClick={(event) => followDestination(event, path)}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icon} /></svg>
+              <span>{label}</span>
+            </a>
+          ))}
+        </nav>
         <div className="topbar-actions">
-          <div className="topbar-note">
-            <span className="status-dot" aria-hidden="true" />
-            Your quiet place to remember
-          </div>
-          <div className="theme-control" role="group" aria-label="Appearance mode">
-            {(['system', 'light', 'dark'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-label={mode === 'system' ? 'System' : mode === 'light' ? 'Light' : 'Dark'}
-                title={`Use ${mode} appearance`}
-                aria-pressed={themeMode === mode}
-                onClick={() => chooseTheme(mode)}
-              >
-                <svg aria-hidden="true" viewBox="0 0 20 20">
-                  {mode === 'system' ? (
-                    <>
-                      <rect x="3.5" y="3.5" width="13" height="9.5" rx="1.5" />
-                      <path d="M7.5 17h5M10 13v4" />
-                    </>
-                  ) : mode === 'light' ? (
-                    <>
-                      <circle cx="10" cy="10" r="3.25" />
-                      <path d="M10 2.5v1.75M10 15.75v1.75M2.5 10h1.75M15.75 10h1.75M4.7 4.7l1.25 1.25m8.1 8.1 1.25 1.25m0-10.6L14.05 5.95m-8.1 8.1L4.7 15.3" />
-                    </>
-                  ) : (
-                    <path d="M15.8 12.8A6.3 6.3 0 0 1 7.2 4.2a6.5 6.5 0 1 0 8.6 8.6Z" />
-                  )}
-                </svg>
-                <span className="theme-control-label" aria-hidden="true">
-                  {mode === 'system' ? 'System' : mode === 'light' ? 'Light' : 'Dark'}
-                </span>
-              </button>
-            ))}
-          </div>
+          {renderThemeControl(false)}
         </div>
       </header>
 
       <main className="page-content">
-        {!hasCollection && <section className="welcome welcome-empty">
-          <div>
-            <p className="eyebrow">YOUR PERSONAL SCRIPTURE COLLECTION</p>
-            <h1>Let His Word dwell in you.</h1>
-            <p className="welcome-copy">
-              Gather the Scriptures that speak to your heart. Listen to them, return to them, and hide them in your heart.
-            </p>
-            <button
-              className="button button-primary empty-home-cta"
-              type="button"
-              onClick={() => setIsAdding(true)}
-            >
-              <span aria-hidden="true">+</span> Add your first verse
-            </button>
-          </div>
-        </section>}
-
         {storageMessage && !isPlayerOpen && (
           <p className="notice" role="status">{storageMessage}</p>
         )}
 
-        {!hasCollection ? (
-          <section className="empty-home" aria-label="Start your collection">
-            <section className="home-scripture" aria-labelledby="home-scripture-title">
-              <p className="eyebrow">ROOTED IN SCRIPTURE</p>
-              <h2 id="home-scripture-title">The heart of VerseAbide</h2>
-              <p className="home-scripture-intro">Three truths that shape this space for listening, remembering, and living God&apos;s Word.</p>
-              <div className="home-scripture-list">
-                <article className="home-scripture-card">
-                  <div className="home-scripture-art home-art-olive" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M12 53C23 43 34 31 51 9M24 40C12 40 9 31 10 26c8 1 13 6 14 14Zm11-13C24 26 22 17 24 11c7 3 11 8 11 16Zm1 0c11-1 16-8 16-16-9 2-14 8-16 16ZM23 41c10 2 17-2 20-10-9-1-16 3-20 10Z" /></svg></div>
-                  <div className="home-scripture-copy"><p className="eyebrow">LET THE WORD DWELL RICHLY</p><h3>Colossians 3:16</h3><p>Let Christ&apos;s word shape your wisdom, worship, and life together.</p></div>
-                </article>
-                <article className="home-scripture-card">
-                  <div className="home-scripture-art home-art-vine" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M32 17c0-7 5-11 11-11M32 17c-8-7-15-6-20-4 3 8 10 11 20 9m0-5c8-7 15-6 20-4-3 8-10 11-20 9" /><circle cx="25" cy="29" r="5" /><circle cx="36" cy="29" r="5" /><circle cx="20" cy="38" r="5" /><circle cx="31" cy="38" r="5" /><circle cx="42" cy="38" r="5" /><circle cx="25" cy="47" r="5" /><circle cx="36" cy="47" r="5" /><circle cx="31" cy="56" r="5" /></svg></div>
-                  <div className="home-scripture-copy"><p className="eyebrow">ABIDE IN HIS WORDS</p><h3>John 15:7</h3><p>Abide in Christ and let His words remain with you.</p></div>
-                </article>
-                <article className="home-scripture-card">
-                  <div className="home-scripture-art home-art-book" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M32 52c-5-7-13-9-25-8V13c12-1 20 1 25 8v31Zm0 0c5-7 13-9 25-8V13c-12-1-20 1-25 8v31ZM13 20c6 0 10 1 14 4M13 27c6 0 10 1 14 4m10-7c4-3 8-4 14-4m-14 11c4-3 8-4 14-4" /></svg></div>
-                  <div className="home-scripture-copy"><p className="eyebrow">HIDE HIS WORD IN YOUR HEART</p><h3>Psalm 119:11</h3><p>Keep God&apos;s word close as you seek to live faithfully.</p></div>
-                </article>
-              </div>
-            </section>
-
-            <section className="home-features" aria-labelledby="home-features-title">
-              <p className="eyebrow">A SIMPLE RHYTHM</p>
-              <h2 id="home-features-title">Listen. Remember. Live.</h2>
-              <div className="feature-grid">
-                <article className="feature-card">
-                  <svg aria-hidden="true" viewBox="0 0 32 32">
-                    <path d="M5 18v-3a11 11 0 0 1 22 0v3" />
-                    <path d="M5 17h4v8H7a2 2 0 0 1-2-2zM27 17h-4v8h2a2 2 0 0 0 2-2z" />
-                  </svg>
-                  <h3>Listen</h3>
-                  <p>Hear the verse with audio.</p>
-                </article>
-                <article className="feature-card">
-                  <svg aria-hidden="true" viewBox="0 0 32 32">
-                    <circle cx="16" cy="16" r="12" />
-                    <circle cx="16" cy="16" r="7" />
-                    <circle cx="16" cy="16" r="2" />
-                  </svg>
-                  <h3>Remember</h3>
-                  <p>Practice recalling the Scriptures.</p>
-                </article>
-                <article className="feature-card">
-                  <svg aria-hidden="true" viewBox="0 0 32 32">
-                    <path d="m16 4 12 6-12 6L4 10zM4 16l12 6 12-6M4 22l12 6 12-6" />
-                  </svg>
-                  <h3>Keep Close</h3>
-                  <p>Organize verses that matter to you.</p>
-                </article>
-                <article className="feature-card">
-                  <svg aria-hidden="true" viewBox="0 0 32 32">
-                    <path d="M6 26V17M13 26V12M20 26V7M27 26V3" />
-                  </svg>
-                  <h3>Grow</h3>
-                  <p>See your memorization progress.</p>
-                </article>
-              </div>
-            </section>
+        {pathname === '/' && (
+          <HomeDashboard
+            onNavigate={followDestination}
+          />
+        )}
+        {pathname === '/my-verses' && !hasCollection && (
+          <div className="empty-study" aria-label="Empty personal library">
+            <div className="empty-mark" aria-hidden="true">V</div>
+            <p className="eyebrow">START YOUR COLLECTION</p>
+            <h1>A verse worth keeping.</h1>
+            <p>Choose NASB, NLT, NKJV, or ESV—or add your own verse—to begin listening and practicing.</p>
+            <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
+              Add your first verse <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        )}
+        {pathname === '/verses' && (
+          <section className="destination-page">
+            <h1>Weekly Verses</h1>
+            <p>The church verse collection is coming in a later phase.</p>
           </section>
-        ) : (
+        )}
+        {pathname === '/practice' && (
+          <section className="destination-page">
+            <h1>Practice</h1>
+            <p>Recording practice is coming in a later phase. You can continue practicing recall in My Treasures.</p>
+            <a href="/my-verses" onClick={(event) => followDestination(event, '/my-verses')}>Go to My Treasures</a>
+          </section>
+        )}
+        {pathname === '/settings' && (
+          <section className="destination-page">
+            <h1>Settings</h1>
+            <div className="settings-appearance">
+              <h2>Appearance</h2>
+              <p>Choose a theme or follow your device settings.</p>
+              {renderThemeControl(true)}
+            </div>
+            <p>Listening settings are available in the player.</p>
+          </section>
+        )}
+        {!destinations.some((destination) => destination.path === pathname) && (
+          <section className="destination-page">
+            <h1>Page not found</h1>
+            <a href="/" onClick={(event) => followDestination(event, '/')}>Go to Home</a>
+          </section>
+        )}
+        {pathname === '/my-verses' && hasCollection && (
         <div className="workspace">
           <aside className="library-panel" aria-label="Your scripture library">
             <div className="library-header">
               <div className="panel-heading">
                 <div>
                   <p className="eyebrow">YOUR COLLECTION</p>
-                  <h1 className="visually-hidden">My library</h1>
-                  <h2>My library <span className="count-pill">{scriptures.length}</span></h2>
+                  <h1 className="visually-hidden">My Treasures</h1>
+                  <h2>My Treasures <span className="count-pill">{scriptures.length}</span></h2>
                   <p className="library-description">Your collection of verses, organized in folders.</p>
                   <p className="library-practice-summary">{totalPractices} practice {totalPractices === 1 ? 'session' : 'sessions'}</p>
                 </div>
@@ -2139,7 +2305,10 @@ function App() {
                       type="button"
                       aria-label="Open full player"
                       aria-haspopup="dialog"
-                      onClick={() => setIsPlayerOpen(true)}
+                      onClick={(event) => {
+                        if (event.detail !== 0 && performance.now() < suppressPlayerClickUntilRef.current) return
+                        setIsPlayerOpen(true)
+                      }}
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24">
                         <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
@@ -2327,7 +2496,7 @@ function App() {
             type="button"
             aria-label={`Open player for ${playerScripture.reference}`}
             aria-haspopup="dialog"
-            onClick={() => setIsPlayerOpen(true)}
+            onPointerDown={(event) => startPlayerGesture(event, 'open')}
           >
             <span className="playlist-title">{playerScripture.reference}</span>
             <span className="desktop-player-translation">{playerScripture.translation}</span>
@@ -2437,7 +2606,8 @@ function App() {
             if (event.target === event.currentTarget) closePlayerDialog()
           }}
         >
-          <header className="expanded-player-header">
+          <header className="expanded-player-header" onPointerDown={(event) => startPlayerGesture(event, 'close')}>
+            <span className="expanded-player-drag-handle" aria-hidden="true" />
             <button
               className="expanded-player-close"
               type="button"

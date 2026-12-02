@@ -218,7 +218,8 @@ function lastUtterance(
   return calls[calls.length - 1]?.[0] as unknown as MockUtterance
 }
 
-function renderApp() {
+function renderApp(path?: string) {
+  window.history.replaceState(null, '', path ?? '/my-verses')
   return render(<App />)
 }
 
@@ -265,6 +266,7 @@ describe('VerseAbide application', () => {
   let speech: ReturnType<typeof setupSpeech>
 
   beforeEach(async () => {
+    window.history.replaceState(null, '', '/')
     window.localStorage.clear()
     window.localStorage.setItem(SCRIPTURES_KEY, '[]')
     vi.stubGlobal(
@@ -299,62 +301,236 @@ describe('VerseAbide application', () => {
     document.documentElement.removeAttribute('data-theme')
   })
 
-  it('renders the empty welcome without a collection and uses system appearance by default', async () => {
+  it('renders the home dashboard and uses system appearance by default', async () => {
     window.localStorage.removeItem(SCRIPTURES_KEY)
-    renderApp()
+    renderApp('/')
 
     expect(
-      screen.getByRole('heading', { name: 'Let His Word dwell in you.' }),
+      screen.getByRole('heading', { name: 'Let His Word live in you.' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'VerseAbide logo' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add your first verse' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Begin your journey/ })).toHaveAttribute('href', '/my-verses')
     expect(
-      screen.getByRole('heading', { name: 'The heart of VerseAbide' }),
+      screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Listen. Remember. Live.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Explore VerseAbide' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Listen. Reflect. Keep Close. Live It.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'More than remembering words. Living by them.' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Listen' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Remember' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Reflect' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Keep Close' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Grow' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Live It' })).toBeInTheDocument()
     for (const reference of ['Colossians 3:16', 'John 15:7', 'Psalm 119:11']) {
       expect(screen.getByRole('heading', { name: reference })).toBeInTheDocument()
+      expect(within(screen.getByRole('region', { name: 'Let His Word live in you.' })).queryByText(reference, { exact: false })).not.toBeInTheDocument()
     }
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Verse playlist player' })).not.toBeInTheDocument()
-    expect(screen.queryByText('My library')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'My Treasures', level: 1 })).not.toBeInTheDocument()
     expect(screen.queryByText('No tags added.')).not.toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Start your collection' })).toBeInTheDocument()
     expect(
       screen.getByText(`© ${new Date().getFullYear()} VerseAbide. All rights reserved.`),
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: 'System' }),
-    ).toHaveAttribute('aria-pressed', 'true')
+    const quickAppearance = screen.getByRole('group', { name: 'Quick appearance' })
+    expect(within(quickAppearance).queryByRole('button', { name: 'System' })).not.toBeInTheDocument()
+    expect(within(quickAppearance).getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true')
     expect(document.documentElement).toHaveAttribute('data-theme', 'light')
 
-    system.setDark(true)
+    act(() => system.setDark(true))
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+    expect(within(quickAppearance).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(screen.getByRole('button', { name: 'Light' }))
+    await user.click(within(quickAppearance).getByRole('button', { name: 'Light' }))
     expect(document.documentElement).toHaveAttribute('data-theme', 'light')
     expect(window.localStorage.getItem(THEME_KEY)).toBe('light')
     expect(system.listenerCount()).toBe(0)
 
-    system.setDark(false)
-    await user.click(screen.getByRole('button', { name: 'System' }))
+    act(() => system.setDark(false))
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Settings' }))
+    const settingsAppearance = screen.getByRole('group', { name: 'Appearance mode' })
+    expect(within(settingsAppearance).getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(settingsAppearance).getByRole('button', { name: 'System' }))
     expect(document.documentElement).toHaveAttribute('data-theme', 'light')
-    system.setDark(true)
+    expect(window.localStorage.getItem(THEME_KEY)).toBe('system')
+    act(() => system.setDark(true))
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+    expect(within(settingsAppearance).getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(quickAppearance).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows the welcome page when no verses remain, even with an old collection marker', () => {
     window.localStorage.setItem('versewell.collection-started.v1', 'true')
-    renderApp()
+    renderApp('/')
 
-    expect(screen.getByRole('region', { name: 'Start your collection' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'The heart of VerseAbide' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Listen. Remember. Live.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Listen. Reflect. Keep Close. Live It.' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
+  })
+
+  it('keeps Home independent from the personal library and opens the empty library', async () => {
+    renderApp('/')
+    expect(screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'My Treasures' }))
+    expect(window.location.pathname).toBe('/my-verses')
+    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    expect(screen.getByRole('dialog', { name: 'Add a verse' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['Weekly Verses', '/verses'],
+    ['My Treasures', '/my-verses'],
+    ['Practice', '/practice'],
+  ])('opens %s from the dashboard', async (title, path) => {
+    renderApp('/')
+    const explore = screen.getByRole('region', { name: 'Explore VerseAbide' })
+    await user.click(within(explore).getByRole('link', { name: new RegExp(`^${title}\\b`) }))
+    expect(window.location.pathname).toBe(path)
+  })
+
+  it('loads NASB foundation text with attribution and tracks each displayed verse', async () => {
+    const fetch = vi.fn(async (input: string) => {
+      const params = new URLSearchParams(input.split('?')[1])
+      const verseId = params.get('verseId')
+      return {
+        ok: true,
+        json: async () => params.get('resource') === 'bibles'
+          ? { data: [{ id: 'nasb-id', abbreviation: 'NASB', name: 'New American Standard Bible' }] }
+          : { data: { id: verseId, content: `Fixture text for ${verseId}`, copyright: 'NASB copyright notice.' }, meta: { fumsToken: `token-${verseId}` } },
+      }
+    })
+    const fums = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal('fums', fums)
+    renderApp('/')
+    const summaries = await screen.findAllByText('Read verse (NASB)')
+    expect(summaries).toHaveLength(3)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining([
+      '/api/bible?resource=verse&bibleId=nasb-id&verseId=COL.3.16',
+      '/api/bible?resource=verse&bibleId=nasb-id&verseId=JHN.15.7',
+      '/api/bible?resource=verse&bibleId=nasb-id&verseId=PSA.119.11',
+    ]))
+    expect(fums).not.toHaveBeenCalled()
+    await user.click(summaries[1])
+    expect(screen.getByText('Fixture text for JHN.15.7')).toBeVisible()
+    expect(screen.getAllByText('Scripture text provided by API.Bible. NASB copyright notice.')[1]).toBeVisible()
+    await waitFor(() => expect(fums).toHaveBeenCalledWith('trackView', 'token-JHN.15.7'))
+  })
+
+  it('shows provider failures and retries loading foundation verses', async () => {
+    let failed = true
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const resource = new URLSearchParams(input.split('?')[1]).get('resource')
+      return {
+        ok: resource === 'bibles' || !failed,
+        json: async () => resource === 'bibles'
+          ? { data: [{ id: 'nasb-id', abbreviation: 'NASB', name: 'New American Standard Bible' }] }
+          : failed
+            ? { message: 'NASB is unavailable.' }
+            : { data: { id: '1', reference: 'Test 1:1', content: 'Fixture verse text.' } },
+      }
+    }))
+    renderApp('/')
+    expect(await screen.findAllByText('NASB is unavailable.')).toHaveLength(3)
+    failed = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findAllByText('Read verse (NASB)')).toHaveLength(3)
+    expect(screen.queryByText('NASB is unavailable.')).not.toBeInTheDocument()
+  })
+
+  it('reports when NASB is unavailable for the API.Bible key', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ data: [{ id: 'nlt-id', abbreviation: 'NLT', name: 'New Living Translation' }] }),
+    })))
+    renderApp('/')
+    expect(await screen.findAllByText('NASB is not available for this API.Bible key.')).toHaveLength(3)
+    expect(screen.queryByText('Read verse (NASB)')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['/', 'Let His Word live in you.', 'Home'],
+    ['/verses', 'Weekly Verses', 'Weekly Verses'],
+    ['/my-verses', 'A verse worth keeping.', 'My Treasures'],
+    ['/practice', 'Practice', 'Practice'],
+    ['/settings', 'Settings', 'Settings'],
+  ])('opens %s directly', (path, heading, label) => {
+    renderApp(path)
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('supports direct destinations and browser back and forward', async () => {
+    seedLibrary([makeScripture()])
+    renderApp('/settings')
+    const navigation = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(navigation).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    await user.click(within(navigation).getByRole('link', { name: 'Weekly Verses' }))
+    expect(window.location.pathname).toBe('/verses')
+    expect(screen.getByRole('heading', { name: 'Weekly Verses' })).toBeInTheDocument()
+    await user.click(within(navigation).getByRole('link', { name: 'Practice' }))
+    expect(screen.getByRole('heading', { name: 'Practice' })).toBeInTheDocument()
+    act(() => window.history.back())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Weekly Verses' })).toBeInTheDocument())
+    act(() => window.history.forward())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Practice' })).toBeInTheDocument())
+    await user.click(within(navigation).getByRole('link', { name: 'Home' }))
+    expect(screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
+    await user.click(within(navigation).getByRole('link', { name: 'My Treasures' }))
+    expect(screen.getByRole('heading', { name: 'My Treasures', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Psalm 23:1' })).toBeInTheDocument()
+  })
+
+  it('retains the library search when leaving and returning', async () => {
+    seedLibrary([makeScripture(), makeScripture({ id: 'verse-2', reference: 'John 3:16' })])
+    renderApp('/my-verses')
+    await user.type(screen.getByRole('searchbox', { name: 'Search verses, folders, and tags' }), 'John')
+    const navigation = screen.getByRole('navigation', { name: 'Main navigation' })
+    await user.click(within(navigation).getByRole('link', { name: 'Home' }))
+    await user.click(within(navigation).getByRole('link', { name: 'My Treasures' }))
+    expect(screen.getByRole('searchbox', { name: 'Search verses, folders, and tags' })).toHaveValue('John')
+    expect(screen.getByRole('heading', { name: 'John 3:16' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Psalm 23:1' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the player and its spoken queue active while navigating', async () => {
+    seedLibrary([
+      makeScripture(),
+      makeScripture({ id: 'verse-2', reference: 'John 3:16' }),
+    ])
+    renderApp('/my-verses')
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    const cancels = speech.synthesis.cancel.mock.calls.length
+    const navigation = screen.getByRole('navigation', { name: 'Main navigation' })
+    await user.click(within(navigation).getByRole('link', { name: 'Weekly Verses' }))
+    expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
+    expect(within(dock).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+    await user.click(within(navigation).getByRole('link', { name: 'Home' }))
+    expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(lastUtterance(speech.synthesis).text).toContain('John 3:16')
+    expect(within(dock).getByText('John 3:16')).toBeInTheDocument()
+  })
+
+  it('does not pause or recreate uploaded audio when navigating', async () => {
+    seedLibrary([makeScripture({ audioId: 'verse-1' })])
+    await saveVerseAudio('verse-1', new Blob(['recording'], { type: 'audio/mpeg' }))
+    const audio = setupAudioPlayback()
+    renderApp('/my-verses')
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    await waitFor(() => expect(audio.instances).toHaveLength(1))
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Settings' }))
+    expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
+    expect(audio.instances).toHaveLength(1)
+    expect(audio.instances[0].pause).not.toHaveBeenCalled()
+    expect(audio.url.revokeObjectURL).not.toHaveBeenCalled()
   })
 
   it('opens the add-verse modal from the library and closes it on Escape', async () => {
@@ -381,7 +557,7 @@ describe('VerseAbide application', () => {
         'Saved verses could not be read. Add a verse to start a fresh library.',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Let His Word dwell in you.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument()
   })
 
   it('reports unreadable saved folders and continues with an empty folder list', () => {
@@ -438,7 +614,7 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Local storage is unavailable. Your verses will not persist after closing this page.',
     )
-    expect(screen.getByRole('heading', { name: 'Let His Word dwell in you.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument()
   })
 
   it.each([
@@ -460,9 +636,9 @@ describe('VerseAbide application', () => {
 
   it('falls back to system appearance for an unsupported saved theme', () => {
     window.localStorage.setItem(THEME_KEY, 'sepia')
-    renderApp()
+    renderApp('/settings')
 
-    expect(screen.getByRole('button', { name: 'System' })).toHaveAttribute(
+    expect(within(screen.getByRole('group', { name: 'Appearance mode' })).getByRole('button', { name: 'System' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -716,6 +892,28 @@ describe('VerseAbide application', () => {
     expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
     await user.click(dock)
     expect(screen.getByRole('dialog', { name: 'VerseAbide' })).toBeInTheDocument()
+  })
+
+  it('matches the mobile browser chrome to the player and restores it on close', async () => {
+    const matchMedia = window.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      ...matchMedia(query),
+      matches: query === '(max-width: 760px)',
+    }))
+    const themeColor = document.createElement('meta')
+    themeColor.name = 'theme-color'
+    themeColor.content = '#edf3e9'
+    document.head.append(themeColor)
+    try {
+      seedLibrary([makeScripture()])
+      renderApp()
+      const player = await openPlayer(user)
+      expect(themeColor.content).toBe('#19291d')
+      await user.click(within(player).getByRole('button', { name: 'Close player' }))
+      expect(themeColor.content).toBe('#edf3e9')
+    } finally {
+      themeColor.remove()
+    }
   })
 
   it('keeps the verse hidden in the expanded player during recall practice', async () => {
@@ -1837,12 +2035,10 @@ describe('VerseAbide application', () => {
     expect(dialog).toHaveTextContent('its uploaded audio recording')
     await user.click(within(dialog).getByRole('button', { name: 'Delete verse' }))
     await waitFor(() =>
-      expect(
-        screen.getByRole('heading', { name: 'Let His Word dwell in you.' }),
-      ).toBeInTheDocument(),
+      expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument(),
     )
-    expect(screen.getByRole('heading', { name: 'The heart of VerseAbide' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Listen. Remember. Live.' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/my-verses')
+    expect(screen.getByRole('button', { name: 'Add your first verse' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     await expect(readVerseAudio('verse-1')).resolves.toBeNull()
   })
@@ -2922,6 +3118,61 @@ describe('VerseAbide application', () => {
     expect(animate).not.toHaveBeenCalled()
   })
 
+  it('drags the mobile player open and closed without interrupting playback', async () => {
+    const matchMedia = window.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      ...matchMedia(query),
+      matches: query === '(max-width: 760px)',
+    }))
+    vi.stubGlobal('PointerEvent', class extends MouseEvent {
+      pointerId: number
+      pointerType: string
+      isPrimary: boolean
+
+      constructor(type: string, init: PointerEventInit) {
+        super(type, init)
+        this.pointerId = init.pointerId ?? 0
+        this.pointerType = init.pointerType ?? ''
+        this.isPrimary = init.isPrimary ?? true
+      }
+    })
+    seedLibrary([makeScripture()])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    const cancels = speech.synthesis.cancel.mock.calls.length
+    const track = within(dock).getByRole('button', { name: /Open player for/ })
+
+    fireEvent.pointerDown(track, { pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 700 })
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 50, clientY: 680 })
+    const player = screen.getByRole('dialog', { name: 'VerseAbide' })
+    const initialOffset = player.style.transform
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 50, clientY: 580 })
+    expect(player.style.transform).not.toBe(initialOffset)
+    fireEvent.pointerUp(window, { pointerId: 1, clientY: 580 })
+    expect(player).toHaveStyle({ transform: 'translateY(0)' })
+
+    const header = player.querySelector('.expanded-player-header')!
+    fireEvent.pointerDown(header, { pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 50 })
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 100, clientY: 80 })
+    expect(player).toHaveStyle({ transform: 'translateY(30px)' })
+    fireEvent.pointerCancel(window, { pointerId: 2 })
+    expect(player).toHaveStyle({ transform: 'translateY(0)' })
+
+    fireEvent.pointerDown(header, { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 50 })
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: 100, clientY: 160 })
+    fireEvent.pointerUp(window, { pointerId: 3 })
+    expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
+    expect(within(dock).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+
+    fireEvent.pointerDown(track, { pointerId: 4, pointerType: 'touch', clientX: 50, clientY: 700 })
+    fireEvent.pointerMove(window, { pointerId: 4, clientX: 50, clientY: 680 })
+    fireEvent.pointerUp(window, { pointerId: 4 })
+    expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
+  })
+
   it('updates only the selected verse when organizing and practicing', async () => {
     seedLibrary([
       makeScripture({ id: 'one', reference: 'First 1:1', rememberedCount: 1 }),
@@ -3070,7 +3321,7 @@ describe('VerseAbide application', () => {
     expect(
       screen.getByText('Saved verses could not be read. Add a verse to start a fresh library.'),
     ).toBeInTheDocument()
-    expect(screen.queryByText('My library')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /My Treasures/ })).not.toBeInTheDocument()
   })
 
   it('reports corrupt folder data when scripture data is valid', () => {
