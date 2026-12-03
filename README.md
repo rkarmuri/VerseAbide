@@ -10,7 +10,7 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 - On mobile, swipe up on the player track to expand it or swipe down on its header to close it. The player can also be opened and closed with its buttons.
 - Play folders as playlists, reorder verses by dragging or keyboard, and use shuffle and repeat.
 - Practice with hide-and-reveal recall and track practice progress.
-- Navigate between Home, Weekly Verses, My Treasures, Practice, and Settings using the desktop navigation or mobile bottom bar. The church Weekly Verses collection and recording Practice are not yet available.
+- Navigate between Home, Weekly Verses, My Treasures, Practice, and Settings using the desktop navigation or mobile bottom bar. Weekly year albums show the church's 2023–2026 schedule, with level filters, search, sorting, and spoken playback of the supplied excerpts. Play all queues every level in the year, starting at week 1; Stop playing pauses that queue so it can be resumed. Album shuffle and loop controls share the player's settings. The player shows the level and date of weekly verses. Recording Practice is not yet available.
 - Read the Home dashboard's three NASB foundations using API.Bible; a key with NASB access and a network connection are required to load their full text.
 - Use the responsive mobile and desktop layouts. Switch between light and dark in the header, or choose light, dark, or system appearance in Settings.
 

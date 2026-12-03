@@ -30,6 +30,8 @@ import {
 import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } from './esv'
 import HomeDashboard from './HomeDashboard'
 import WeeklyVerses from './WeeklyVerses'
+import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
+import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
 import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
 
@@ -173,6 +175,10 @@ type Scripture = {
   lastPracticedAt: string | null
 }
 
+type WeeklyPlayerScripture = Scripture & {
+  schedule: Pick<WeeklyVerse, 'audience' | 'date'>
+}
+
 const folderIcons = [
   { id: 'folder', label: 'Folder', category: 'Objects', path: 'M3 6h7l2 2h9v10H3z', popular: true },
   { id: 'layers', label: 'Layers', category: 'Objects', path: 'm12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5', popular: true },
@@ -221,22 +227,6 @@ function FolderIcon({ name, className }: { name: FolderIconId; className?: strin
   return (
     <svg className={className} aria-hidden="true" data-icon={icon.id} viewBox="0 0 24 24">
       <path d={icon.path} />
-    </svg>
-  )
-}
-
-function ShuffleIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="M3 6h2c5 0 7 12 14 12h2m-4-4 4 4-4 4M3 18h2c2.4 0 3.8-2.6 5.3-5.3M14 8c1.4-1.3 2.9-2 5-2h2m-4-4 4 4-4 4" />
-    </svg>
-  )
-}
-
-function RepeatIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3" />
     </svg>
   )
 }
@@ -611,6 +601,8 @@ function App() {
   })
   const playerRef = useRef(player)
   const scripturesRef = useRef(scriptures)
+  const weeklyQueueRef = useRef<WeeklyPlayerScripture[]>([])
+  const weeklyAlbumQueueRef = useRef<number | null>(null)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerAnimationRef = useRef<Animation | null>(null)
@@ -718,9 +710,12 @@ function App() {
   const selectedScripture =
     filteredScriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0]
-  const playingScripture = scriptures.find(
+  const playingWeeklyScripture = weeklyQueueRef.current.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],
   )
+  const playingScripture = scriptures.find(
+    (scripture) => scripture.id === player.scriptureIds[player.index],
+  ) ?? playingWeeklyScripture
   const playerScripture =
     playingScripture ??
     scriptures.find((scripture) => scripture.id === selectedId) ??
@@ -735,6 +730,7 @@ function App() {
     0,
   )
   const hasCollection = scriptures.length > 0
+  const hasPlayer = hasCollection || Boolean(playingScripture)
   const allTags = [
     ...new Map(
       scriptures
@@ -808,7 +804,7 @@ function App() {
   }, [verseConfirmation])
 
   useEffect(() => {
-    if (!isPlayerOpen || !hasCollection) return
+    if (!isPlayerOpen || !hasPlayer) return
     const dialog = playerDialogRef.current
     if (!dialog || dialog.open) return
     if (typeof dialog.showModal === 'function') {
@@ -827,10 +823,10 @@ function App() {
       playerAnimationRef.current = null
       playerClosingRef.current = false
     }
-  }, [hasCollection, isPlayerOpen])
+  }, [hasPlayer, isPlayerOpen])
 
   useEffect(() => {
-    if (!isPlayerOpen || !hasCollection) return
+    if (!isPlayerOpen || !hasPlayer) return
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
     if (!themeColor) return
     const previousColor = themeColor.getAttribute('content')
@@ -849,7 +845,7 @@ function App() {
       mobile.removeEventListener('change', updateColor)
       restoreColor()
     }
-  }, [hasCollection, isPlayerOpen])
+  }, [hasPlayer, isPlayerOpen])
 
   useEffect(() => {
     if (isVerseSheetOpen && window.matchMedia('(max-width: 760px)').matches) {
@@ -1135,6 +1131,54 @@ function App() {
     startPlaylist(scripture)
   }
 
+  function playWeeklyVerse(verse: WeeklyVerse, queue: WeeklyVerse[], restart = false) {
+    const id = `weekly:${verse.id}`
+    const current = playerRef.current
+    if (!restart && current.isPlaying && current.scriptureIds[current.index] === id) {
+      togglePlaylistPlayback()
+      return
+    }
+    if (!('speechSynthesis' in window)) {
+      setAudioMessage('Audio playback is not supported in this browser.')
+      return
+    }
+    weeklyAlbumQueueRef.current = restart ? verse.year : null
+    weeklyQueueRef.current = queue.map((item) => {
+      const match = /,\s*(NASB|NLT|ESV)\s*$/i.exec(item.reference)
+      return {
+        id: `weekly:${item.id}`,
+        reference: match ? item.reference.slice(0, match.index) : item.reference,
+        translation: match?.[1] ?? '',
+        text: item.text,
+        folderId: null,
+        tags: [],
+        audioId: null,
+        isManual: true,
+        practiceCount: 0,
+        rememberedCount: 0,
+        lastPracticedAt: null,
+        schedule: { audience: item.audience, date: item.date },
+      }
+    })
+    const first = weeklyQueueRef.current.find((item) => item.id === id)
+    if (!first) {
+      setAudioMessage('This weekly verse is no longer available.')
+      return
+    }
+    const remaining = weeklyQueueRef.current.filter((item) => item.id !== id).map((item) => item.id)
+    updatePlayer((state) => ({
+      ...state,
+      scriptureIds: [id, ...(state.isShuffle ? shuffle(remaining) : remaining)],
+      index: 0,
+      source: `${verse.year} Weekly Verses`,
+      isPlaying: true,
+      isPaused: false,
+    }))
+    setIsPracticing(false)
+    setIsRevealed(false)
+    speakScripture(first, true)
+  }
+
   function togglePlaylistPlayback() {
     const current = playerRef.current
     if (current.isPlaying) {
@@ -1156,6 +1200,14 @@ function App() {
       return
     }
 
+    const weeklyVerse = weeklyQueueRef.current.find(
+      (verse) => verse.id === current.scriptureIds[current.index],
+    )
+    if (weeklyVerse) {
+      updatePlayer((state) => ({ ...state, isPlaying: true, isPaused: false }))
+      speakScripture(weeklyVerse, true)
+      return
+    }
     startPlaylist()
   }
 
@@ -1204,6 +1256,8 @@ function App() {
 
     const nextScripture = scripturesRef.current.find(
       (scripture) => scripture.id === current.scriptureIds[nextIndex],
+    ) ?? weeklyQueueRef.current.find(
+      (scripture) => scripture.id === current.scriptureIds[nextIndex],
     )
     if (!nextScripture) {
       stopPlaylist()
@@ -1217,7 +1271,7 @@ function App() {
       isPlaying: true,
       isPaused: false,
     }))
-    setSelectedId(nextScripture.id)
+    if (!nextScripture.id.startsWith('weekly:')) setSelectedId(nextScripture.id)
     setIsPracticing(false)
     setIsRevealed(false)
     speakScripture(nextScripture, true)
@@ -1229,14 +1283,14 @@ function App() {
     let scriptureIds = current.scriptureIds
     let index = current.index
 
-    if (current.isPlaying && scriptureIds.length > 1) {
+    if ((current.isPlaying || current.scriptureIds[current.index]?.startsWith('weekly:')) && scriptureIds.length > 1) {
       const currentId = scriptureIds[index]
       const remaining = scriptureIds.filter((id) => id !== currentId)
       scriptureIds = [
         currentId,
         ...(isShuffle
           ? shuffle(remaining)
-          : filteredScriptures
+          : (currentId.startsWith('weekly:') ? weeklyQueueRef.current : filteredScriptures)
               .map((scripture) => scripture.id)
               .filter((id) => id !== currentId)),
       ]
@@ -1249,6 +1303,10 @@ function App() {
       index,
       isShuffle,
     }))
+  }
+
+  function toggleRepeat() {
+    updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))
   }
 
   function selectScripture(scripture: Scripture) {
@@ -1881,7 +1939,7 @@ function App() {
         <button
           className="button button-primary player-play"
           type="button"
-          disabled={filteredScriptures.length === 0}
+          disabled={filteredScriptures.length === 0 && !playingScripture}
           aria-label={
             player.isPlaying
               ? player.isPaused
@@ -1914,9 +1972,7 @@ function App() {
           type="button"
           aria-label="Repeat playlist"
           aria-pressed={player.isLoop}
-          onClick={() =>
-            updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))
-          }
+          onClick={toggleRepeat}
         >
           <RepeatIcon />
         </button>
@@ -1925,7 +1981,7 @@ function App() {
   }
 
   return (
-    <div className={`app-shell${hasCollection ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}${pathname === '/my-verses' && isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
+    <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}${pathname === '/my-verses' && isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseAbide home" onClick={(event) => followDestination(event, '/')}>
           <span className="brand-logo-frame">
@@ -1972,7 +2028,21 @@ function App() {
             </button>
           </div>
         )}
-        {pathname === '/verses' && <WeeklyVerses />}
+        {pathname === '/verses' && (
+          <WeeklyVerses
+            onPlay={playWeeklyVerse}
+            onTogglePlayback={togglePlaylistPlayback}
+            activeAlbumYear={playingWeeklyScripture && player.isPlaying ? weeklyAlbumQueueRef.current : null}
+            isPaused={player.isPaused}
+            playingId={playingScripture?.id.startsWith('weekly:') ? playingScripture.id.slice(7) : null}
+            isPlaying={player.isPlaying && !player.isPaused}
+            canPlay={'speechSynthesis' in window}
+            isShuffle={player.isShuffle}
+            isLoop={player.isLoop}
+            onToggleShuffle={toggleShuffle}
+            onToggleLoop={toggleRepeat}
+          />
+        )}
         {pathname === '/practice' && (
           <section className="destination-page">
             <h1>Practice</h1>
@@ -2480,7 +2550,7 @@ function App() {
         </div>
         )}
       </main>
-      {hasCollection && playerScripture && (
+      {hasPlayer && playerScripture && (
         <section
           className={`bottom-player${playerScripture.audioId ? ' has-recording' : ''}${isVerseSheetOpen && !activeFolderId && selectedScripture ? ' is-verse-sheet-open' : ''}`}
           aria-label="Verse playlist player"
@@ -2490,12 +2560,23 @@ function App() {
           <button
             className="bottom-player-track"
             type="button"
-            aria-label={`Open player for ${playerScripture.reference}`}
+            aria-label={`Open player for ${playerScripture.reference}${playingWeeklyScripture ? `, ${playingWeeklyScripture.schedule.audience}, ${formatScheduleDate(playingWeeklyScripture.schedule.date)}` : ''}`}
+            aria-describedby="bottom-player-status"
             aria-haspopup="dialog"
             onPointerDown={(event) => startPlayerGesture(event, 'open')}
           >
+            <span className="bottom-player-now-playing" id="bottom-player-status">
+              {player.isPlaying
+                ? (player.isPaused ? 'Playback paused' : 'Now playing')
+                : isSpeaking && activeSpeechRef.current?.scripture.id === playerScripture.id
+                  ? 'Now playing'
+                  : 'Ready to play'}
+            </span>
             <span className="playlist-title">{playerScripture.reference}</span>
             <span className="desktop-player-translation">{playerScripture.translation}</span>
+            {playingWeeklyScripture && (
+              <span className="weekly-player-meta">{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</span>
+            )}
           </button>
           {!isPlayerOpen && (
             <p className="visually-hidden">
@@ -2589,7 +2670,7 @@ function App() {
           {audioMessage && !isPlayerOpen && <p className="bottom-player-message" role="status">{audioMessage}</p>}
         </section>
       )}
-      {isPlayerOpen && hasCollection && playerScripture && (
+      {isPlayerOpen && hasPlayer && playerScripture && (
         <dialog
           ref={playerDialogRef}
           className="expanded-player"
@@ -2617,7 +2698,7 @@ function App() {
             </button>
             <div>
               <h2 id="expanded-player-title">VerseAbide</h2>
-              <p>Practice · {folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}</p>
+              <p>{playingScripture?.id.startsWith('weekly:') ? player.source : `Practice · ${folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}`}</p>
             </div>
           </header>
           <div className="expanded-player-body">
@@ -2645,6 +2726,9 @@ function App() {
               <div className="expanded-track-copy">
                 <h3>{playerScripture.reference}</h3>
                 <p>{playerScripture.translation}</p>
+                {playingWeeklyScripture && (
+                  <p>{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</p>
+                )}
               </div>
               <div className="expanded-speed">
                 <label className="expanded-speed-select">

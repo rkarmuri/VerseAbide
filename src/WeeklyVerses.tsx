@@ -1,23 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchAvailableBibles, fetchBibleVerse, trackBibleView } from './apiBible'
+import weeklySchedule from './weeklySchedule.json'
+import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
+import WeeklyAlbum from './WeeklyAlbum'
 import './WeeklyVerses.css'
 
-type WeeklyVerse = {
-  id: string
-  reference: string
-  date: string
-  audience: string
-  type: 'Promise' | 'Command'
-  year: number
-}
-
-const weeklyVerses: WeeklyVerse[] = [
-  { id: 'ROM.8.28', reference: 'Romans 8:28', date: 'Apr 12, 2026', audience: 'Adults & Youth', type: 'Promise', year: 2026 },
-  { id: 'EPH.4.32', reference: 'Ephesians 4:32', date: 'Apr 12, 2026', audience: 'Young Children', type: 'Command', year: 2026 },
-  { id: 'PSA.34.8', reference: 'Psalm 34:8', date: 'Apr 12, 2026', audience: 'Preschool Children', type: 'Promise', year: 2026 },
-]
-
-const albumYears = [2026, 2025, 2024, 2023]
+const albumYears = Array.from(new Set(weeklySchedule.map((verse) => verse.year))).sort((a, b) => b - a)
 const yearIcons: Record<number, string> = {
   2026: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-14v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4',
   2025: 'M12 21v-9M12 15C7 15 4 12 4 7c5 0 8 2 8 6M12 12c0-4 3-6 8-6 0 5-3 8-8 8',
@@ -25,57 +12,48 @@ const yearIcons: Record<number, string> = {
   2023: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13',
 }
 
-type VerseResult =
-  | { status: 'loaded'; text: string; copyright?: string; fumsToken: string | null }
-  | { status: 'error'; message: string }
+function localDateKey() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
 
-function WeeklyVerses() {
-  const [results, setResults] = useState<Record<string, VerseResult> | null>(null)
-  const [attempt, setAttempt] = useState(0)
+type Props = {
+  onPlay: (verse: WeeklyVerse, queue: WeeklyVerse[], restart?: boolean) => void
+  onTogglePlayback: () => void
+  activeAlbumYear: number | null
+  isPaused: boolean
+  playingId: string | null
+  isPlaying: boolean
+  canPlay: boolean
+  isShuffle: boolean
+  isLoop: boolean
+  onToggleShuffle: () => void
+  onToggleLoop: () => void
+}
+
+function WeeklyVerses({ onPlay, onTogglePlayback, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
   const [direction, setDirection] = useState<'next' | 'prev'>('next')
   const [paused, setPaused] = useState(false)
   const [touchStart, setTouchStart] = useState<number | null>(null)
-  const [year, setYear] = useState(2026)
+  const [albumYear, setAlbumYear] = useState<number | null>(null)
   const [slide, setSlide] = useState(0)
+  const [today, setToday] = useState(localDateKey)
 
   useEffect(() => {
-    let active = true
-    const bibleId = fetchAvailableBibles().then((bibles) => {
-      const nasb = bibles.find(({ code }) => code === 'NASB')
-      if (!nasb) throw new Error('NASB is not available for this API.Bible key.')
-      return nasb.bible.id
-    })
-    void Promise.all(weeklyVerses.map(async ({ id }): Promise<[string, VerseResult]> => {
-      try {
-        const { verse, fumsToken } = await fetchBibleVerse(await bibleId, id)
-        if (typeof verse.content !== 'string' || !verse.content.trim()) {
-          throw new Error('The verse response was empty.')
-        }
-        return [id, { status: 'loaded', text: verse.content, copyright: verse.copyright, fumsToken }]
-      } catch (error) {
-        return [id, {
-          status: 'error',
-          message: error instanceof Error ? error.message : 'The verse could not be loaded.',
-        }]
-      }
-    })).then((entries) => {
-      if (active) setResults(Object.fromEntries(entries))
-    })
-    return () => { active = false }
-  }, [attempt])
+    const timer = window.setInterval(() => setToday(localDateKey()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const visible = useMemo(() => {
-    return weeklyVerses.filter((verse) => verse.year === year)
-  }, [year])
+    const dates = Array.from(new Set(weeklySchedule.map((verse) => verse.date))).sort()
+    const pastDates = dates.filter((item) => item <= today)
+    const date = pastDates[pastDates.length - 1] ?? dates[0]
+    return weeklySchedule.filter((verse) => verse.date === date)
+  }, [today])
 
   const albums = albumYears
   const index = Math.min(slide, Math.max(visible.length - 1, 0))
   const current = visible[index]
-  const currentResult = current ? results?.[current.id] : undefined
-
-  useEffect(() => {
-    if (currentResult?.status === 'loaded') trackBibleView(currentResult.fumsToken)
-  }, [currentResult])
 
   function go(step: 1 | -1) {
     if (visible.length < 2) return
@@ -84,17 +62,38 @@ function WeeklyVerses() {
   }
 
   useEffect(() => {
-    if (paused || visible.length < 2 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (albumYear !== null || paused || visible.length < 2 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     const timer = window.setInterval(() => {
       setDirection('next')
       setSlide((value) => (value + 1) % visible.length)
     }, 7000)
     return () => window.clearInterval(timer)
-  }, [paused, visible.length, slide])
+  }, [albumYear, paused, visible.length, slide])
 
   function selectYear(next: number) {
-    setYear(next)
-    setSlide(0)
+    setAlbumYear(next)
+  }
+
+  if (albumYear !== null) {
+    return (
+      <WeeklyAlbum
+        key={albumYear}
+        year={albumYear}
+        verses={weeklySchedule.filter((verse) => verse.year === albumYear)}
+        onBack={() => setAlbumYear(null)}
+        onPlay={onPlay}
+        onTogglePlayback={onTogglePlayback}
+        activeAlbumYear={activeAlbumYear}
+        isPaused={isPaused}
+        playingId={playingId}
+        isPlaying={isPlaying}
+        canPlay={canPlay}
+        isShuffle={isShuffle}
+        isLoop={isLoop}
+        onToggleShuffle={onToggleShuffle}
+        onToggleLoop={onToggleLoop}
+      />
+    )
   }
 
   return (
@@ -132,21 +131,9 @@ function WeeklyVerses() {
               <span className="weekly-pill">{current.audience}</span>
               <span className="weekly-pill weekly-pill-type">{current.type}</span>
             </div>
-            <p className="weekly-date">{current.date}</p>
+            <p className="weekly-date">Week {current.week} · {formatScheduleDate(current.date)}</p>
             <h2>{current.reference}</h2>
-            {currentResult?.status === 'loaded' && (
-              <>
-                <blockquote>{currentResult.text}</blockquote>
-                <p className="weekly-attribution">NASB. Scripture text provided by API.Bible. {currentResult.copyright}</p>
-              </>
-            )}
-            {currentResult?.status === 'error' && (
-              <p className="weekly-status" role="status">
-                {currentResult.message}{' '}
-                <button type="button" onClick={() => { setResults(null); setAttempt((n) => n + 1) }}>Try again</button>
-              </p>
-            )}
-            {!currentResult && <p className="weekly-status" role="status">Loading NASB verse…</p>}
+            <p className="weekly-card-excerpt">{current.text}</p>
           </article>
           {visible.length > 1 && (
             <button type="button" className="weekly-arrow weekly-arrow-next" aria-label="Next verse" onClick={() => go(1)}>
@@ -156,7 +143,7 @@ function WeeklyVerses() {
           </div>
         ) : (
           <p className="weekly-empty" role="status">
-            No weekly verses have been published for {year} yet.
+            No weekly verses are available yet.
           </p>
         )}
 
@@ -196,13 +183,13 @@ function WeeklyVerses() {
             <button
               key={albumYear}
               type="button"
-              className={`weekly-album ${albumYear === year ? 'is-selected' : ''}`}
-              aria-pressed={albumYear === year}
+              className="weekly-album"
+              aria-label={`Open ${albumYear} weekly verses`}
               onClick={() => selectYear(albumYear)}
             >
               <svg className="weekly-album-icon" aria-hidden="true" viewBox="0 0 24 24"><path d={yearIcons[albumYear]} /></svg>
               <strong>{albumYear}</strong>
-              <span>52 Weeks</span>
+              <span>{new Set(weeklySchedule.filter((verse) => verse.year === albumYear).map((verse) => verse.week)).size} weeks</span>
                             <svg className="weekly-album-hills" aria-hidden="true" viewBox="0 0 200 60" preserveAspectRatio="none"><path d="M0 30C40 18 80 38 120 30s60-16 80-12v42H0Z" /></svg>
             </button>
           ))}

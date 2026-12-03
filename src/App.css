@@ -1962,6 +1962,20 @@
   overflow-wrap: anywhere;
 }
 
+.bottom-player-now-playing {
+  color: var(--muted);
+  font-size: calc(10px * var(--font-scale, 1));
+  line-height: 1.3;
+}
+
+.weekly-player-meta {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: calc(10px * var(--font-scale, 1));
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
 .bottom-player-controls {
   display: flex;
   align-items: center;

@@ -39,7 +39,7 @@ const explore = [
   {
     path: '/verses',
     title: 'Weekly Verses',
-    description: 'A church Scripture collection for listening and reflection, coming soon.',
+    description: 'Explore our church’s weekly Scripture memory schedule.',
     action: 'Explore Weekly Verses',
     art: 'branch',
     icon: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13',
