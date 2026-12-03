@@ -417,6 +417,34 @@ describe('VerseAbide application', () => {
     await waitFor(() => expect(fums).toHaveBeenCalledWith('trackView', 'token-JHN.15.7'))
   })
 
+  it('shows NASB weekly verses, filters by search and selects albums', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const params = new URLSearchParams(input.split('?')[1])
+      const verseId = params.get('verseId')
+      return {
+        ok: true,
+        json: async () => params.get('resource') === 'bibles'
+          ? { data: [{ id: 'nasb-id', abbreviation: 'NASB', name: 'New American Standard Bible' }] }
+          : { data: { id: verseId, content: `Fixture text for ${verseId}`, copyright: 'NASB copyright notice.' } },
+      }
+    }))
+    renderApp('/verses')
+    expect(await screen.findByText('Fixture text for ROM.8.28')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Romans 8:28' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Previous verse' }))
+    expect(screen.getByRole('heading', { name: 'Psalm 34:8' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Next verse' }))
+    expect(screen.getByRole('heading', { name: 'Romans 8:28' })).toBeVisible()
+    await user.selectOptions(screen.getByRole('combobox'), 'year-oldest')
+    expect(screen.getAllByRole('button', { name: /^\d{4}/ })[0]).toHaveTextContent('2023')
+    await user.click(screen.getByRole('button', { name: 'Show Psalm 34:8' }))
+    expect(screen.getByText('Fixture text for PSA.34.8')).toBeVisible()
+    await user.type(screen.getByRole('searchbox', { name: 'Search weekly verses' }), 'nothing-matches')
+    expect(screen.getByText('No weekly verses match your search.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: /2025/ }))
+    expect(screen.getByRole('button', { name: /2025/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('shows provider failures and retries loading foundation verses', async () => {
     let failed = true
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
@@ -450,7 +478,7 @@ describe('VerseAbide application', () => {
 
   it.each([
     ['/', 'Let His Word live in you.', 'Home'],
-    ['/verses', 'Weekly Verses', 'Weekly Verses'],
+    ['/verses', 'Church Scripture Memory', 'Weekly Verses'],
     ['/my-verses', 'A verse worth keeping.', 'My Treasures'],
     ['/practice', 'Practice', 'Practice'],
     ['/settings', 'Settings', 'Settings'],
@@ -468,11 +496,11 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     await user.click(within(navigation).getByRole('link', { name: 'Weekly Verses' }))
     expect(window.location.pathname).toBe('/verses')
-    expect(screen.getByRole('heading', { name: 'Weekly Verses' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Church Scripture Memory' })).toBeInTheDocument()
     await user.click(within(navigation).getByRole('link', { name: 'Practice' }))
     expect(screen.getByRole('heading', { name: 'Practice' })).toBeInTheDocument()
     act(() => window.history.back())
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Weekly Verses' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Church Scripture Memory' })).toBeInTheDocument())
     act(() => window.history.forward())
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Practice' })).toBeInTheDocument())
     await user.click(within(navigation).getByRole('link', { name: 'Home' }))

@@ -29,6 +29,7 @@ import {
 } from './apiBible'
 import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } from './esv'
 import HomeDashboard from './HomeDashboard'
+import WeeklyVerses from './WeeklyVerses'
 import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
 
@@ -1971,12 +1972,7 @@ function App() {
             </button>
           </div>
         )}
-        {pathname === '/verses' && (
-          <section className="destination-page">
-            <h1>Weekly Verses</h1>
-            <p>The church verse collection is coming in a later phase.</p>
-          </section>
-        )}
+        {pathname === '/verses' && <WeeklyVerses />}
         {pathname === '/practice' && (
           <section className="destination-page">
             <h1>Practice</h1>
