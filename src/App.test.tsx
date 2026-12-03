@@ -258,7 +258,7 @@ async function chooseBibleVerse(user: ReturnType<typeof userEvent.setup>, verse:
 async function openPlayer(user: ReturnType<typeof userEvent.setup>) {
   const dock = screen.getByRole('region', { name: 'Verse playlist player' })
   await user.click(within(dock).getByRole('button', { name: /Open player for/ }))
-  return screen.getByRole('dialog', { name: 'VerseAbide' })
+  return screen.getByRole('dialog', { name: 'Verse Player' })
 }
 
 describe('VerseAbide application', () => {
@@ -988,6 +988,8 @@ describe('VerseAbide application', () => {
     await user.selectOptions(within(dock).getByLabelText('Playback speed'), '0.75')
     const player = await openPlayer(user)
     expect(within(player).getByText('Practice · No folder')).toBeInTheDocument()
+    expect(within(player).getByRole('heading', { name: 'Up Next (0)' })).toBeVisible()
+    expect(within(player).getByText('No upcoming verses.')).toBeVisible()
     expect(within(player).getByLabelText(/Playback speed/)).toHaveValue('0.75')
     await user.selectOptions(screen.getByLabelText(/Voice/), 'voice-us')
     await user.selectOptions(screen.getByLabelText(/Playback speed/), '1.5')
@@ -1056,8 +1058,90 @@ describe('VerseAbide application', () => {
     expect(within(expanded).getByText('Second text.')).toBeInTheDocument()
     expect(within(expanded).getByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
     fireEvent(expanded, new Event('cancel', { bubbles: false, cancelable: true }))
-    expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Verse Player' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+  })
+
+  it('reorders the upcoming library queue before playback without changing saved folder order', async () => {
+    seedLibrary(
+      [
+        makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer' }),
+        makeScripture({ id: 'two', reference: 'Second 2:2', folderId: 'prayer' }),
+        makeScripture({ id: 'three', reference: 'Third 3:3', folderId: 'prayer' }),
+      ],
+      [{ id: 'prayer', name: 'Prayer' }],
+    )
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Prayer 3' }))
+    const expanded = await openPlayer(user)
+    const queue = within(expanded).getByRole('list', { name: 'Upcoming verses' })
+    expect(within(expanded).getByRole('heading', { name: 'Up Next (2)' })).toBeVisible()
+    expect(within(queue).getAllByRole('listitem')[0].querySelector('.player-queue-number')).toHaveTextContent('2')
+    const handle = within(queue).getByRole('button', { name: 'Reorder upcoming Third 3:3' })
+    handle.focus()
+    await user.keyboard('{ArrowUp}')
+    expect(within(queue).getAllByRole('listitem').map((item) => item.querySelector('strong')?.textContent)).toEqual(['Third 3:3', 'Second 2:2'])
+    expect(handle).toHaveFocus()
+    expect(JSON.parse(window.localStorage.getItem(FOLDERS_KEY) ?? '[]')[0].verseOrder).toBeUndefined()
+    await user.click(within(expanded).getByRole('button', { name: 'Play folder' }))
+    await user.click(within(expanded).getByRole('button', { name: 'Next verse' }))
+    expect(within(expanded).getByRole('heading', { name: 'Third 3:3' })).toBeVisible()
+    expect(within(expanded).getByRole('heading', { name: 'Up Next (1)' })).toBeVisible()
+    expect(within(expanded).getByRole('listitem').querySelector('.player-queue-number')).toHaveTextContent('3')
+  })
+
+  it('drags the upcoming queue without restarting playback and advances in the new order', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+      makeScripture({ id: 'three', reference: 'Third 3:3' }),
+      makeScripture({ id: 'four', reference: 'Fourth 4:4' }),
+    ])
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Play verses' }))
+    const expanded = await openPlayer(user)
+    const list = within(expanded).getByRole('list', { name: 'Upcoming verses' })
+    vi.stubGlobal('PointerEvent', class extends MouseEvent {
+      pointerId: number
+      constructor(type: string, init: PointerEventInit) {
+        super(type, init)
+        this.pointerId = init.pointerId ?? 0
+      }
+    })
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 300))
+    for (const row of within(list).getAllByRole('listitem')) {
+      const top = () => Array.from(list.children).indexOf(row) * 60
+      Object.defineProperty(row, 'offsetTop', { get: top })
+      Object.defineProperty(row, 'offsetHeight', { value: 56 })
+      vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, top(), 200, 56))
+    }
+    const calls = speech.synthesis.speak.mock.calls.length
+    fireEvent.pointerDown(within(list).getByRole('button', { name: 'Reorder upcoming Second 2:2' }), { button: 0, pointerId: 1, clientY: 10 })
+    fireEvent.pointerMove(list, { pointerId: 1, clientY: 175 })
+    fireEvent.pointerCancel(list, { pointerId: 1 })
+    expect(within(list).getAllByRole('listitem').map((item) => item.querySelector('strong')?.textContent)).toEqual(['Second 2:2', 'Third 3:3', 'Fourth 4:4'])
+    fireEvent.pointerDown(within(list).getByRole('button', { name: 'Reorder upcoming Second 2:2' }), { button: 0, pointerId: 2, clientY: 10 })
+    fireEvent.pointerMove(list, { pointerId: 2, clientY: 175 })
+    fireEvent.pointerUp(list, { pointerId: 2 })
+    expect(within(list).getAllByRole('listitem').map((item) => item.querySelector('strong')?.textContent)).toEqual(['Third 3:3', 'Fourth 4:4', 'Second 2:2'])
+    expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls)
+    await user.click(within(expanded).getByRole('button', { name: 'Next verse' }))
+    expect(within(expanded).getByRole('heading', { name: 'Third 3:3' })).toBeVisible()
+  })
+
+  it('shows weekly metadata and reorders the active album queue', async () => {
+    renderApp('/verses')
+    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'Play all' }))
+    const expanded = await openPlayer(user)
+    const list = within(expanded).getByRole('list', { name: 'Upcoming verses' })
+    expect(within(expanded).getByRole('heading', { name: 'Up Next (151)' })).toBeVisible()
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Week 1 · Jan 4, 2026 · Young Children')
+    within(list).getByRole('button', { name: 'Reorder upcoming Matthew 6:34' }).focus()
+    await user.keyboard('{ArrowUp}')
+    await user.click(within(expanded).getByRole('button', { name: 'Next verse' }))
+    expect(within(expanded).getByRole('heading', { name: 'Matthew 6:34' })).toBeVisible()
+    expect(readStoredScriptures()).toEqual([])
   })
 
   it('opens the player from the dock without opening it from playback controls', async () => {
@@ -1065,9 +1149,28 @@ describe('VerseAbide application', () => {
     renderApp()
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
-    expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Verse Player' })).not.toBeInTheDocument()
     await user.click(dock)
-    expect(screen.getByRole('dialog', { name: 'VerseAbide' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Verse Player' })).toBeInTheDocument()
+  })
+
+  it('expands, restores, and minimizes the player without interrupting playback', async () => {
+    seedLibrary([makeScripture()])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    const expanded = await openPlayer(user)
+    const calls = speech.synthesis.speak.mock.calls.length
+    fireEvent.click(within(expanded).getByLabelText('Expand player'))
+    expect(expanded).toHaveClass('is-maximized')
+    fireEvent.click(within(expanded).getByLabelText('Restore player size'))
+    expect(expanded).not.toHaveClass('is-maximized')
+    fireEvent.click(within(expanded).getByLabelText('Expand player'))
+    fireEvent.click(within(expanded).getByLabelText('Minimize player'))
+    expect(screen.queryByRole('dialog', { name: 'Verse Player' })).not.toBeInTheDocument()
+    expect(within(dock).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+    expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls)
+    expect(await openPlayer(user)).not.toHaveClass('is-maximized')
   })
 
   it('matches the mobile browser chrome to the player and restores it on close', async () => {
@@ -2813,7 +2916,7 @@ describe('VerseAbide application', () => {
     seedLibrary([makeScripture()])
     renderApp()
     const player = await openPlayer(user)
-    expect(within(player).getByText(/No English voices found/)).toBeInTheDocument()
+    expect(within(player).getByText(/No English voices found/)).toBeVisible()
 
     speech.synthesis.getVoices.mockReturnValue([
       makeVoice('English India', 'en_IN', 'android-voice'),
@@ -3321,7 +3424,7 @@ describe('VerseAbide application', () => {
 
     fireEvent.pointerDown(track, { pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 700 })
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 50, clientY: 680 })
-    const player = screen.getByRole('dialog', { name: 'VerseAbide' })
+    const player = screen.getByRole('dialog', { name: 'Verse Player' })
     const initialOffset = player.style.transform
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 50, clientY: 580 })
     expect(player.style.transform).not.toBe(initialOffset)
@@ -3338,14 +3441,14 @@ describe('VerseAbide application', () => {
     fireEvent.pointerDown(header, { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 50 })
     fireEvent.pointerMove(window, { pointerId: 3, clientX: 100, clientY: 160 })
     fireEvent.pointerUp(window, { pointerId: 3 })
-    expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Verse Player' })).not.toBeInTheDocument()
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
     expect(within(dock).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
 
     fireEvent.pointerDown(track, { pointerId: 4, pointerType: 'touch', clientX: 50, clientY: 700 })
     fireEvent.pointerMove(window, { pointerId: 4, clientX: 50, clientY: 680 })
     fireEvent.pointerUp(window, { pointerId: 4 })
-    expect(screen.queryByRole('dialog', { name: 'VerseAbide' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Verse Player' })).not.toBeInTheDocument()
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
   })
 

@@ -32,6 +32,8 @@ import HomeDashboard from './HomeDashboard'
 import WeeklyVerses from './WeeklyVerses'
 import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
 import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
+import PlayerQueue from './PlayerQueue'
+import { moveInOrder } from './playlistOrder'
 import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
 
@@ -176,7 +178,7 @@ type Scripture = {
 }
 
 type WeeklyPlayerScripture = Scripture & {
-  schedule: Pick<WeeklyVerse, 'audience' | 'date'>
+  schedule: Pick<WeeklyVerse, 'audience' | 'date' | 'week' | 'type'>
 }
 
 const folderIcons = [
@@ -442,6 +444,7 @@ type VoiceSelectorProps = {
   onChange: (voiceURI: string) => void
   onRefresh: () => void
   compact?: boolean
+  showCompactHelp?: boolean
   showOrganizationIcon?: boolean
 }
 
@@ -455,6 +458,7 @@ function VoiceSelector({
   onChange,
   onRefresh,
   compact = false,
+  showCompactHelp = false,
   showOrganizationIcon = false,
 }: VoiceSelectorProps) {
   return (
@@ -482,7 +486,7 @@ function VoiceSelector({
           </option>
         ))}
       </select>
-      <span className={compact ? 'audio-help visually-hidden' : 'audio-help'}>
+      <span className={compact && !(showCompactHelp && availableVoices.length === 0 && !disabled) ? 'audio-help visually-hidden' : 'audio-help'}>
         {availableVoices.length > 0
           ? 'Voices available on this device'
           : disabled
@@ -561,6 +565,7 @@ function App() {
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [isAdding, setIsAdding] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
+  const [isPlayerMaximized, setIsPlayerMaximized] = useState(false)
   const [isVerseSheetOpen, setIsVerseSheetOpen] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
@@ -603,6 +608,7 @@ function App() {
   const scripturesRef = useRef(scriptures)
   const weeklyQueueRef = useRef<WeeklyPlayerScripture[]>([])
   const weeklyAlbumQueueRef = useRef<number | null>(null)
+  const preparedQueueRef = useRef(false)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerAnimationRef = useRef<Animation | null>(null)
@@ -721,6 +727,25 @@ function App() {
     scriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0] ??
     scriptures[0]
+  const queueIds = player.scriptureIds.length
+    ? player.scriptureIds
+    : playerScripture && filteredScriptures.some((scripture) => scripture.id === playerScripture.id)
+      ? [playerScripture.id, ...filteredScriptures.filter((scripture) => scripture.id !== playerScripture.id).map((scripture) => scripture.id)]
+      : []
+  const queueIndex = player.scriptureIds.length ? player.index : 0
+  const queuedWeeklyById = new Map(weeklyQueueRef.current.map((scripture) => [scripture.id, scripture]))
+  const queuedLibraryById = new Map(scriptures.map((scripture) => [scripture.id, scripture]))
+  const queueItems = queueIds.slice(queueIndex + 1).flatMap((id) => {
+    const weekly = queuedWeeklyById.get(id)
+    const scripture = queuedLibraryById.get(id) ?? weekly
+    if (!scripture) return []
+    return [{
+      id,
+      reference: scripture.reference,
+      detail: weekly ? `Week ${weekly.schedule.week} · ${formatScheduleDate(weekly.schedule.date)} · ${weekly.schedule.audience}` : scripture.translation,
+      type: weekly?.schedule.type,
+    }]
+  })
   const activeRecording =
     recordingProgress && playerScripture?.audioId === recordingProgress.audioId
       ? recordingProgress
@@ -918,6 +943,7 @@ function App() {
   }
 
   function stopPlaylist(clearQueue = false) {
+    if (clearQueue) preparedQueueRef.current = false
     speechRequestRef.current += 1
     activeSpeechRef.current = null
     window.speechSynthesis?.cancel()
@@ -1087,6 +1113,16 @@ function App() {
     }
   }
 
+  function playlistSource() {
+    return activeFolderId
+      ? folderById.get(activeFolderId)?.name ?? 'Folder'
+      : activeTag
+        ? `#${activeTag}`
+        : query.trim()
+          ? 'Search results'
+          : 'All verses'
+  }
+
   function startPlaylist(startScripture = selectedScripture) {
     if (!startScripture || filteredScriptures.length === 0) return
     if (!('speechSynthesis' in window)) {
@@ -1100,13 +1136,8 @@ function App() {
       startScripture.id,
       ...(playerRef.current.isShuffle ? shuffle(remaining) : remaining),
     ]
-    const source = activeFolderId
-      ? folderById.get(activeFolderId)?.name ?? 'Folder'
-      : activeTag
-        ? `#${activeTag}`
-        : query.trim()
-          ? 'Search results'
-          : 'All verses'
+    const source = playlistSource()
+    preparedQueueRef.current = false
 
     updatePlayer((current) => ({
       ...current,
@@ -1157,7 +1188,7 @@ function App() {
         practiceCount: 0,
         rememberedCount: 0,
         lastPracticedAt: null,
-        schedule: { audience: item.audience, date: item.date },
+        schedule: { audience: item.audience, date: item.date, week: item.week, type: item.type },
       }
     })
     const first = weeklyQueueRef.current.find((item) => item.id === id)
@@ -1166,6 +1197,7 @@ function App() {
       return
     }
     const remaining = weeklyQueueRef.current.filter((item) => item.id !== id).map((item) => item.id)
+    preparedQueueRef.current = false
     updatePlayer((state) => ({
       ...state,
       scriptureIds: [id, ...(state.isShuffle ? shuffle(remaining) : remaining)],
@@ -1203,12 +1235,41 @@ function App() {
     const weeklyVerse = weeklyQueueRef.current.find(
       (verse) => verse.id === current.scriptureIds[current.index],
     )
-    if (weeklyVerse) {
+    const preparedVerse = preparedQueueRef.current
+      ? scripturesRef.current.find((verse) => verse.id === current.scriptureIds[current.index])
+      : undefined
+    const queuedVerse = weeklyVerse ?? preparedVerse
+    if (queuedVerse) {
       updatePlayer((state) => ({ ...state, isPlaying: true, isPaused: false }))
-      speakScripture(weeklyVerse, true)
+      preparedQueueRef.current = false
+      speakScripture(queuedVerse, true)
+      return
+    }
+    if (preparedQueueRef.current) {
+      preparedQueueRef.current = false
+      setAudioMessage('A verse in this playlist is no longer available.')
       return
     }
     startPlaylist()
+  }
+
+  function reorderQueue(original: string[], reordered: string[]) {
+    const current = playerRef.current
+    const baseIds = current.scriptureIds.length ? current.scriptureIds : queueIds
+    const index = current.scriptureIds.length ? current.index : 0
+    const upcoming = baseIds.slice(index + 1)
+    if (upcoming.length !== original.length || upcoming.some((id, position) => id !== original[position])) {
+      setAudioMessage('The queue changed while reordering. Please try again.')
+      return false
+    }
+    if (!current.isPlaying) preparedQueueRef.current = true
+    updatePlayer((state) => ({
+      ...state,
+      scriptureIds: [...baseIds.slice(0, index + 1), ...reordered],
+      index,
+      source: state.source || playlistSource(),
+    }))
+    return true
   }
 
   async function resumeUploadedAudio() {
@@ -1283,7 +1344,7 @@ function App() {
     let scriptureIds = current.scriptureIds
     let index = current.index
 
-    if ((current.isPlaying || current.scriptureIds[current.index]?.startsWith('weekly:')) && scriptureIds.length > 1) {
+    if ((current.isPlaying || preparedQueueRef.current || current.scriptureIds[current.index]?.startsWith('weekly:')) && scriptureIds.length > 1) {
       const currentId = scriptureIds[index]
       const remaining = scriptureIds.filter((id) => id !== currentId)
       scriptureIds = [
@@ -1729,6 +1790,7 @@ function App() {
       }
       playerClosingRef.current = false
       setIsPlayerOpen(false)
+      setIsPlayerMaximized(false)
     }
     if (dialog?.open) {
       playerAnimationRef.current = animatePanel(dialog, false, playerAnimationRef.current, finishClosing)
@@ -2673,7 +2735,7 @@ function App() {
       {isPlayerOpen && hasPlayer && playerScripture && (
         <dialog
           ref={playerDialogRef}
-          className="expanded-player"
+          className={`expanded-player${isPlayerMaximized ? ' is-maximized' : ''}`}
           aria-labelledby="expanded-player-title"
           onCancel={(event) => {
             event.preventDefault()
@@ -2697,82 +2759,109 @@ function App() {
               </svg>
             </button>
             <div>
-              <h2 id="expanded-player-title">VerseAbide</h2>
+              <h2 id="expanded-player-title">Verse Player</h2>
               <p>{playingScripture?.id.startsWith('weekly:') ? player.source : `Practice · ${folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}`}</p>
+            </div>
+            <div className="expanded-player-window-actions">
+              <button type="button" aria-label="Minimize player" onClick={closePlayerDialog}>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+              </button>
+              <button
+                type="button"
+                aria-label={isPlayerMaximized ? 'Restore player size' : 'Expand player'}
+                aria-pressed={isPlayerMaximized}
+                onClick={() => setIsPlayerMaximized((value) => !value)}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></svg>
+              </button>
             </div>
           </header>
           <div className="expanded-player-body">
-            <div className="expanded-verse-card">
-              <p className="expanded-card-reference">{playerScripture.reference}</p>
-              <div className="expanded-card-ornament" aria-hidden="true">
-                <span /><FolderIcon name="cross" /><span />
+            <div className="expanded-verse-column">
+              <div className="expanded-verse-card">
+                <p className="expanded-card-reference">{playerScripture.reference}</p>
+                <div className="expanded-card-ornament" aria-hidden="true">
+                  <span /><FolderIcon name="cross" /><span />
+                </div>
+                <p className="expanded-verse-text">
+                  {isPracticing && !isRevealed && selectedScripture?.id === playerScripture.id
+                    ? 'Take a breath. Say the verse from memory.'
+                    : playerScripture.text}
+                </p>
+                <span className="expanded-translation">{playerScripture.translation}</span>
               </div>
-              <p className="expanded-verse-text">
-                {isPracticing && !isRevealed && selectedScripture?.id === playerScripture.id
-                  ? 'Take a breath. Say the verse from memory.'
-                  : playerScripture.text}
-              </p>
-              <span className="expanded-translation">{playerScripture.translation}</span>
+              {playerScripture.copyright && (
+                <p className="expanded-copyright">
+                  Scripture text provided by API.Bible. {playerScripture.copyright}
+                </p>
+              )}
+              {isEsvTranslation(playerScripture.translation) && (
+                <EsvAttribution className="expanded-copyright" />
+              )}
             </div>
-            {playerScripture.copyright && (
-              <p className="expanded-copyright">
-                Scripture text provided by API.Bible. {playerScripture.copyright}
+            <div className="expanded-player-panel">
+              <div className="expanded-track-info">
+                <div className="expanded-track-copy">
+                  <h3>{playerScripture.reference}</h3>
+                  <p>{playerScripture.translation}</p>
+                  {playingWeeklyScripture && (
+                    <p>{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</p>
+                  )}
+                </div>
+              </div>
+              <div className="expanded-player-options">
+                <div className="expanded-settings">
+                  <VoiceSelector
+                    id="audio-voice"
+                    label="Voice for listening"
+                    hint="next listen"
+                    availableVoices={availableVoices}
+                    selectedVoiceURI={selectedVoiceURI}
+                    disabled={!('speechSynthesis' in window)}
+                    onChange={chooseVoice}
+                    onRefresh={updateVoices}
+                    compact
+                    showCompactHelp
+                  />
+                </div>
+                <div className="expanded-speed">
+                  <label className="expanded-speed-select">
+                    <span className="visually-hidden">Playback speed</span>
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M4.6 17a9 9 0 1 1 14.8 0M12 14l3.5-4.5M9 17h6" />
+                      <circle cx="12" cy="14" r="1" />
+                    </svg>
+                    <select
+                      value={audioRate}
+                      aria-describedby="audio-speed-hint"
+                      onChange={(event) => changeAudioRate(Number(event.target.value))}
+                    >
+                      {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
+                        <option key={rate} value={rate}>{formatRate(rate)}</option>
+                      ))}
+                    </select>
+                    <svg className="expanded-speed-chevron" aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="m7 10 5 5 5-5" />
+                    </svg>
+                  </label>
+                </div>
+              </div>
+              <p className="expanded-speed-hint" id="audio-speed-hint">Changing speed restarts spoken verses</p>
+              {renderPlayerControls(true)}
+              <p className="expanded-status" role="status" aria-live="polite">
+                {player.isPlaying
+                  ? player.isPaused
+                    ? 'Paused'
+                    : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
+                  : 'Ready'}
               </p>
-            )}
-            {isEsvTranslation(playerScripture.translation) && (
-              <EsvAttribution className="expanded-copyright" />
-            )}
-            <div className="expanded-track-info">
-              <div className="expanded-track-copy">
-                <h3>{playerScripture.reference}</h3>
-                <p>{playerScripture.translation}</p>
-                {playingWeeklyScripture && (
-                  <p>{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</p>
-                )}
-              </div>
-              <div className="expanded-speed">
-                <label className="expanded-speed-select">
-                  <span className="visually-hidden">Playback speed</span>
-                  <svg aria-hidden="true" viewBox="0 0 24 24">
-                    <path d="M4.6 17a9 9 0 1 1 14.8 0M12 14l3.5-4.5M9 17h6" />
-                    <circle cx="12" cy="14" r="1" />
-                  </svg>
-                  <select
-                    value={audioRate}
-                    aria-describedby="audio-speed-hint"
-                    onChange={(event) => changeAudioRate(Number(event.target.value))}
-                  >
-                    {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
-                      <option key={rate} value={rate}>{formatRate(rate)}</option>
-                    ))}
-                  </select>
-                  <svg className="expanded-speed-chevron" aria-hidden="true" viewBox="0 0 24 24">
-                    <path d="m7 10 5 5 5-5" />
-                  </svg>
-                </label>
-              </div>
-            </div>
-            <p className="expanded-speed-hint" id="audio-speed-hint">Changing speed restarts spoken verses</p>
-            {renderPlayerControls(true)}
-            <p className="expanded-status" role="status" aria-live="polite">
-              {player.isPlaying
-                ? player.isPaused
-                  ? 'Paused'
-                  : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
-                : 'Ready'}
-            </p>
-            {audioMessage && <p className="expanded-audio-error" role="status">{audioMessage}</p>}
-            {storageMessage && <p className="expanded-audio-error" role="status">{storageMessage}</p>}
-            <div className="expanded-settings">
-              <VoiceSelector
-                id="audio-voice"
-                label="Voice for listening"
-                hint="next listen"
-                availableVoices={availableVoices}
-                selectedVoiceURI={selectedVoiceURI}
-                disabled={!('speechSynthesis' in window)}
-                onChange={chooseVoice}
-                onRefresh={updateVoices}
+              {audioMessage && <p className="expanded-audio-error" role="status">{audioMessage}</p>}
+              {storageMessage && <p className="expanded-audio-error" role="status">{storageMessage}</p>}
+              <PlayerQueue
+                key={playerScripture.id}
+                items={queueItems}
+                startNumber={queueIndex + 2}
+                onReorder={reorderQueue}
               />
             </div>
           </div>
@@ -4213,12 +4302,6 @@ function FolderPlaylist({
       animations.clear()
     }
   }, [])
-
-  function moveInOrder(ids: string[], id: string, targetIndex: number) {
-    const next = ids.filter((item) => item !== id)
-    next.splice(targetIndex, 0, id)
-    return next
-  }
 
   function animateRow(row: HTMLElement, distance: number) {
     if (

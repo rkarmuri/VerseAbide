@@ -7,8 +7,9 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 - Add verses manually or browse NASB, NLT, and NKJV through API.Bible and ESV through Crossway. Available API.Bible translations depend on your API key.
 - Organize verses with folders and tags. Search your library, filter by folder or tag, and customize folder names, descriptions, and icons.
 - Listen using a device-provided voice or an uploaded recording (up to 25 MB), with adjustable playback speed.
-- On mobile, swipe up on the player track to expand it or swipe down on its header to close it. The player can also be opened and closed with its buttons.
+- On mobile, swipe up on the player track to expand it or swipe down on its header to close it. The player can also be opened and closed with its buttons; on desktop it can be expanded to fill the window.
 - Play folders as playlists, reorder verses by dragging or keyboard, and use shuffle and repeat.
+- The expanded player shows up to five upcoming verses at once; scroll the queue and drag or use arrow keys to change the current playback order without changing a saved folder.
 - Practice with hide-and-reveal recall and track practice progress.
 - Navigate between Home, Weekly Verses, My Treasures, Practice, and Settings using the desktop navigation or mobile bottom bar. Weekly year albums show the church's 2023–2026 schedule, with level filters, search, sorting, and spoken playback of the supplied excerpts. Play all queues every level in the year, starting at week 1; Stop playing pauses that queue so it can be resumed. Album shuffle and loop controls share the player's settings. The player shows the level and date of weekly verses. Recording Practice is not yet available.
 - Read the Home dashboard's three NASB foundations using API.Bible; a key with NASB access and a network connection are required to load their full text.
