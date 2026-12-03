@@ -153,41 +153,12 @@
 }
 
 .weekly-intro-heading svg { flex: none; width: 34px; height: 34px; fill: none; stroke: #5d8a45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.weekly-intro-heading .weekly-chevron { display: none; }
 .weekly-intro-body { display: grid; gap: 8px; padding-left: 20px; border-left: 1px solid #c9c3a5; font-size: 13px; line-height: 1.45; }
 
 :root[data-theme='light'] .weekly-intro { background: #fff; border: 1px solid #cfe0c8; }
 
 .weekly-albums { display: grid; justify-items: center; gap: 6px; text-align: center; }
 .weekly-albums h2 { font-size: clamp(24px, 3vw, 32px); }
-
-.weekly-tools {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 12px;
-  width: 100%;
-  margin: 12px 0;
-}
-
-.weekly-search, .weekly-sort {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid #6f9a58;
-  border-radius: 999px;
-  background: rgb(8 32 21 / 60%);
-  color: var(--wk-text);
-}
-
-:root[data-theme='light'] :is(.weekly-search, .weekly-sort) { background: #fff; border-color: #a9c79c; }
-
-.weekly-search svg, .weekly-sort svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.weekly-search input, .weekly-sort select { min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; }
-.weekly-search input { flex: 1; outline-offset: 6px; }
-.weekly-sort select { flex: 1; text-align: right; }
-.weekly-sort option { color: #1e3526; }
 
 .weekly-album-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; width: 100%; }
 
@@ -228,23 +199,11 @@
 
 @media (max-width: 760px) {
   .weekly-page { padding: 16px 14px; }
-  .weekly-tools { grid-template-columns: 1fr; gap: 10px; margin: 8px 0; }
   .weekly-intro { gap: 10px; padding: 16px; }
   .weekly-intro-heading { justify-content: flex-start; }
   .weekly-intro-body { padding-top: 12px; }
-  .weekly-album-grid { grid-template-columns: 1fr; gap: 10px; }
-  .weekly-album {
-    grid-template-columns: auto 1fr auto auto;
-    align-items: center;
-    justify-items: start;
-    gap: 14px;
-    min-height: 56px;
-    padding: 0 16px;
-  }
-  .weekly-album strong { font-size: 18px; justify-self: center; }
-  .weekly-album span { justify-self: end; font-size: 12px; }
-  .weekly-chevron-right { display: block; width: 18px; height: 18px; fill: none; stroke: currentcolor; stroke-width: 2; z-index: 1; }
-  .weekly-album-hills { display: none; }
+  .weekly-album-grid { gap: 10px; }
+  .weekly-album { min-height: 120px; }
   .weekly-leaf { width: 64px; right: -6px; }
 }
 

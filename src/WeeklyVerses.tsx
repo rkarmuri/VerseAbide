@@ -24,7 +24,6 @@ const yearIcons: Record<number, string> = {
   2024: 'm12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7Z',
   2023: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13',
 }
-type SortMode = 'year-newest' | 'year-oldest'
 
 type VerseResult =
   | { status: 'loaded'; text: string; copyright?: string; fumsToken: string | null }
@@ -33,8 +32,6 @@ type VerseResult =
 function WeeklyVerses() {
   const [results, setResults] = useState<Record<string, VerseResult> | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<SortMode>('year-newest')
   const [direction, setDirection] = useState<'next' | 'prev'>('next')
   const [paused, setPaused] = useState(false)
   const [touchStart, setTouchStart] = useState<number | null>(null)
@@ -68,17 +65,10 @@ function WeeklyVerses() {
   }, [attempt])
 
   const visible = useMemo(() => {
-    const term = query.trim().toLowerCase()
-    return weeklyVerses.filter((verse) => {
-      if (verse.year !== year) return false
-      if (!term) return true
-      const result = results?.[verse.id]
-      const text = result?.status === 'loaded' ? result.text : ''
-      return `${verse.reference} ${verse.audience} ${verse.type} ${text}`.toLowerCase().includes(term)
-    })
-  }, [query, results, year])
+    return weeklyVerses.filter((verse) => verse.year === year)
+  }, [year])
 
-  const albums = sort === 'year-oldest' ? [...albumYears].reverse() : albumYears
+  const albums = albumYears
   const index = Math.min(slide, Math.max(visible.length - 1, 0))
   const current = visible[index]
   const currentResult = current ? results?.[current.id] : undefined
@@ -166,7 +156,7 @@ function WeeklyVerses() {
           </div>
         ) : (
           <p className="weekly-empty" role="status">
-            {query.trim() ? 'No weekly verses match your search.' : `No weekly verses have been published for ${year} yet.`}
+            No weekly verses have been published for {year} yet.
           </p>
         )}
 
@@ -201,26 +191,6 @@ function WeeklyVerses() {
       <section className="weekly-albums" aria-labelledby="weekly-albums-title">
         <p className="weekly-kicker">Explore the collection</p>
         <h2 id="weekly-albums-title">Weekly Verse Albums</h2>
-        <div className="weekly-tools">
-          <label className="weekly-search">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m21 21-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" /></svg>
-            <input
-              type="search"
-              placeholder="Search verses, reference, or keyword"
-              aria-label="Search weekly verses"
-              value={query}
-              onChange={(event) => { setQuery(event.target.value); setSlide(0) }}
-            />
-          </label>
-          <label className="weekly-sort">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 4v16m0 0-3-3m3 3 3-3m5 3V4m0 0-3 3m3-3 3 3" /></svg>
-            <span>Sort by</span>
-            <select value={sort} onChange={(event) => { setSort(event.target.value as SortMode); setSlide(0) }}>
-              <option value="year-newest">Year (Newest)</option>
-              <option value="year-oldest">Year (Oldest)</option>
-            </select>
-          </label>
-        </div>
         <div className="weekly-album-grid">
           {albums.map((albumYear) => (
             <button
@@ -233,8 +203,7 @@ function WeeklyVerses() {
               <svg className="weekly-album-icon" aria-hidden="true" viewBox="0 0 24 24"><path d={yearIcons[albumYear]} /></svg>
               <strong>{albumYear}</strong>
               <span>52 Weeks</span>
-              <svg className="weekly-chevron-right" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
-              <svg className="weekly-album-hills" aria-hidden="true" viewBox="0 0 200 60" preserveAspectRatio="none"><path d="M0 30C40 18 80 38 120 30s60-16 80-12v42H0Z" /></svg>
+                            <svg className="weekly-album-hills" aria-hidden="true" viewBox="0 0 200 60" preserveAspectRatio="none"><path d="M0 30C40 18 80 38 120 30s60-16 80-12v42H0Z" /></svg>
             </button>
           ))}
         </div>
