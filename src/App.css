@@ -5254,26 +5254,11 @@ body:has(.expanded-player[open]) {
   display: none;
 }
 
-.settings-appearance {
-  margin: 28px 0;
-}
-
-.settings-appearance h2 {
-  margin: 0 0 8px;
-  font-family: var(--serif);
-  font-size: 24px;
-  font-weight: 500;
-}
-
-.settings-appearance p {
-  color: var(--muted);
-}
-
 .settings-appearance .theme-control button {
   width: auto;
-  min-width: 72px;
+  min-width: 65px;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 10px;
   font-size: 13px;
 }
 
@@ -5284,3 +5269,89 @@ body:has(.expanded-player[open]) {
 .settings-appearance .theme-control-label {
   display: inline;
 }
+
+.settings-page {
+  max-width: 600px;
+  margin: 0 auto;
+  padding-bottom: 12px;
+}
+.settings-page > h1 {
+  min-height: 60px;
+  margin: 0 0 12px;
+  padding-top: 6px;
+  background: url('./assets/home-olive-branch.svg') right center / 100px auto no-repeat;
+  font-size: 30px;
+  line-height: 1.2;
+}
+.settings-section-title {
+  margin: 20px 4px 8px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 600;
+}
+.settings-page > .settings-section-title { margin-top: 0; }
+.settings-experience, .settings-card {
+  overflow: hidden;
+  border: 1px solid var(--surface-border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgb(34 49 33 / 4%);
+}
+.settings-row, .settings-appearance {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+}
+.settings-experience > * + * { border-top: 1px solid var(--line); }
+.settings-icon {
+  display: grid;
+  flex: 0 0 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--surface-selected);
+  color: var(--green-dark);
+}
+.settings-icon svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.settings-row > div, .settings-appearance > div { flex: 1; min-width: 0; }
+.settings-row h3, .settings-appearance h2 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.settings-row p, .settings-appearance p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.settings-appearance .theme-control { margin-top: 10px; }
+.settings-row-link { color: inherit; text-decoration: none; }
+.settings-row-link:hover { background: var(--surface-hover); }
+.settings-chevron { align-self: center; color: var(--muted); font-size: 25px; line-height: 1; }
+.settings-row-action {
+  align-self: center;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--green-dark);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.settings-row-action span { margin-left: 4px; font-size: 20px; vertical-align: middle; }

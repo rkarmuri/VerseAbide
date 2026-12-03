@@ -2163,14 +2163,52 @@ function App() {
           />
         )}
         {pathname === '/settings' && (
-          <section className="destination-page">
+          <section className="destination-page settings-page">
             <h1>Settings</h1>
-            <div className="settings-appearance">
-              <h2>Appearance</h2>
-              <p>Choose a theme or follow your device settings.</p>
-              {renderThemeControl(true)}
+            <h2 className="settings-section-title">App Experience</h2>
+            <div className="settings-experience">
+              <div className="settings-row">
+                <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 13v-2a8 8 0 0 1 16 0v2M4 12h3v7H5a1 1 0 0 1-1-1zm16 0h-3v7h2a1 1 0 0 0 1-1z" /></svg></span>
+                <div><h3>Playback &amp; Audio</h3><p>Adjust voice and speed in the player.</p></div>
+                {hasPlayer && <button className="settings-row-action" type="button" onClick={() => setIsPlayerOpen(true)}>Open player <span aria-hidden="true">›</span></button>}
+              </div>
+              <div className="settings-appearance">
+                <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4" /></svg></span>
+                <div>
+                  <h2>Appearance</h2>
+                  <p>Choose a theme or follow your device settings.</p>
+                  {renderThemeControl(true)}
+                </div>
+              </div>
+              <div className="settings-row">
+                <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 4 6 4 9s-1 6-4 9c-3-3-4-6-4-9s1-6 4-9z" /></svg></span>
+                <div><h3>App Language</h3><p>English</p></div>
+              </div>
             </div>
-            <p>Listening settings are available in the player.</p>
+            <div>
+              <h2 className="settings-section-title">Practice &amp; Recordings</h2>
+              <div className="settings-card">
+                <a className="settings-row settings-row-link" href="/practice" onClick={(event) => followDestination(event, '/practice')}>
+                  <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" /></svg></span>
+                  <div><h3>Recording Storage</h3><p>Recordings expire after 30 days. Manage them in Practice.</p></div>
+                  <span className="settings-chevron" aria-hidden="true">›</span>
+                </a>
+              </div>
+              <h2 className="settings-section-title">Data &amp; Sync</h2>
+              <div className="settings-card">
+                <div className="settings-row">
+                  <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="7" ry="3" /><path d="M5 5v14c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 10c0 1.7 3.1 3 7 3s7-1.3 7-3M5 15c0 1.7 3.1 3 7 3s7-1.3 7-3" /></svg></span>
+                  <div><h3>Stored on this device</h3><p>Your data is not synced between devices.</p></div>
+                </div>
+              </div>
+              <h2 className="settings-section-title">About</h2>
+              <div className="settings-card">
+                <div className="settings-row">
+                  <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></svg></span>
+                  <div><h3>About VerseAbide</h3><p>Scripture memory at your own pace.</p></div>
+                </div>
+              </div>
+            </div>
           </section>
         )}
         {!destinations.some((destination) => destination.path === pathname) && (

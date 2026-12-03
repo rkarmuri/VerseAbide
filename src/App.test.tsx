@@ -673,6 +673,17 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Psalm 23:1' })).toBeInTheDocument()
   })
 
+  it('opens the current player and Practice from the settings cards', async () => {
+    seedLibrary([makeScripture()])
+    renderApp()
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('button', { name: 'Open player' }))
+    expect(await screen.findByRole('dialog', { name: /verse player/i })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close player' }))
+    await user.click(screen.getByRole('link', { name: /Recording Storage/ }))
+    expect(screen.getByRole('heading', { name: 'Practice & Recall' })).toBeInTheDocument()
+  })
+
   it('retains the library search when leaving and returning', async () => {
     seedLibrary([makeScripture(), makeScripture({ id: 'verse-2', reference: 'John 3:16' })])
     renderApp('/my-verses')
