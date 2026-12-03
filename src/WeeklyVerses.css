@@ -215,7 +215,6 @@
 
 @media (max-width: 760px) {
   .weekly-page { padding: 16px 14px; }
-  .weekly-card-excerpt { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; }
   .weekly-intro { gap: 10px; padding: 16px; }
   .weekly-intro-heading { justify-content: flex-start; }
   .weekly-intro-body { padding-top: 12px; }
