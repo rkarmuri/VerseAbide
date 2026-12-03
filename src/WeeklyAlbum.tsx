@@ -61,12 +61,14 @@ function WeeklyAlbum({ year, verses, onBack, onPlay, onTogglePlayback, activeAlb
           <span>{year}<br />Weekly<br />Verses</span>
         </div>
         <div className="weekly-album-summary">
-          <p className="weekly-kicker">Weekly collection</p>
-          <h1 ref={headingRef} tabIndex={-1}>{year} Weekly Verses</h1>
-          <p>Promises and commands for our church family.</p>
-          <p className="weekly-album-meta">
-            {new Set(verses.map((verse) => verse.week)).size} weeks · 3 levels
-          </p>
+          <div className="weekly-album-details">
+            <p className="weekly-kicker">Weekly collection</p>
+            <h1 ref={headingRef} tabIndex={-1}>{year} Weekly Verses</h1>
+            <p>Promises and commands for our church family.</p>
+            <p className="weekly-album-meta">
+              {new Set(verses.map((verse) => verse.week)).size} weeks · 3 levels
+            </p>
+          </div>
           <div className="weekly-album-playback" role="group" aria-label="Album playback controls">
             <button
               type="button"
