@@ -30,6 +30,8 @@ import {
 import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } from './esv'
 import HomeDashboard from './HomeDashboard'
 import WeeklyVerses from './WeeklyVerses'
+import Practice from './Practice'
+import { deleteExpiredPracticeRecordings, deleteTreasurePracticeHistory } from './practiceStorage'
 import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
 import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
 import PlayerQueue from './PlayerQueue'
@@ -174,6 +176,7 @@ type Scripture = {
   isManual: boolean
   practiceCount: number
   rememberedCount: number
+  lastRememberedAt?: string
   lastPracticedAt: string | null
 }
 
@@ -312,6 +315,7 @@ function parseScripture(value: unknown): Scripture | null {
           !isEsvTranslation(scripture.translation),
     practiceCount: scripture.practiceCount,
     rememberedCount: scripture.rememberedCount,
+    ...(typeof scripture.lastRememberedAt === 'string' ? { lastRememberedAt: scripture.lastRememberedAt } : {}),
     lastPracticedAt: scripture.lastPracticedAt,
   }
 }
@@ -639,6 +643,20 @@ function App() {
     const handlePopState = () => setPathname(window.location.pathname)
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const clean = () => {
+      void deleteExpiredPracticeRecordings().then(() => {
+        if (active) window.dispatchEvent(new Event('practice-recordings-cleaned'))
+      }).catch(() => {
+        if (active) setStorageMessage('Expired practice recordings could not be removed from this device. Please reopen the app and try again.')
+      })
+    }
+    clean()
+    const timer = window.setInterval(clean, 60 * 60 * 1000)
+    return () => { active = false; window.clearInterval(timer) }
   }, [])
 
   useEffect(() => () => playerGestureCleanupRef.current?.(), [])
@@ -1051,6 +1069,7 @@ function App() {
       return false
     }
 
+    window.dispatchEvent(new Event('practice-stop-audio'))
     stopUploadedAudio()
     const requestId = ++speechRequestRef.current
     const utterance = new SpeechSynthesisUtterance(
@@ -1160,6 +1179,24 @@ function App() {
     }
     selectScripture(scripture)
     startPlaylist(scripture)
+  }
+
+  function playPracticeTreasure(id: string) {
+    const scripture = scripturesRef.current.find((item) => item.id === id)
+    if (!scripture) {
+      setAudioMessage('This verse is no longer available in My Treasures.')
+      return
+    }
+    if (!('speechSynthesis' in window)) {
+      setAudioMessage('Audio playback is not supported in this browser.')
+      return
+    }
+    preparedQueueRef.current = false
+    weeklyAlbumQueueRef.current = null
+    updatePlayer((state) => ({
+      ...state, scriptureIds: [id], index: 0, source: 'Practice', isPlaying: true, isPaused: false,
+    }))
+    speakScripture(scripture, true)
   }
 
   function playWeeklyVerse(verse: WeeklyVerse, queue: WeeklyVerse[], restart = false) {
@@ -1494,9 +1531,10 @@ function App() {
     const audioIds = folderScriptures.flatMap((scripture) =>
       scripture.audioId ? [scripture.audioId] : [],
     )
-    const audioRemovalResults = await Promise.allSettled(
-      audioIds.map((audioId) => deleteVerseAudio(audioId)),
-    )
+    const audioRemovalResults = await Promise.allSettled([
+      ...audioIds.map((audioId) => deleteVerseAudio(audioId)),
+      deleteTreasurePracticeHistory(folderScriptures.map((scripture) => scripture.id)),
+    ])
     const audioRemovalFailed = audioRemovalResults.some(
       (result) => result.status === 'rejected',
     )
@@ -1525,7 +1563,7 @@ function App() {
       )
     } else if (audioRemovalFailed) {
       setStorageMessage(
-        'The folder and verses were removed, but some audio recordings could not be deleted from this device.',
+        'The folder and verses were removed, but some audio recordings or practice history could not be deleted from this device.',
       )
     } else {
       setStorageMessage(null)
@@ -1606,6 +1644,11 @@ function App() {
       } catch {
         audioRemovalFailed = true
       }
+      try {
+        await deleteTreasurePracticeHistory([target.id])
+      } catch {
+        audioRemovalFailed = true
+      }
     }
     const nextScriptures = scriptures.filter(
       (scripture) => scripture.id !== target.id,
@@ -1615,8 +1658,8 @@ function App() {
     if (audioRemovalFailed) {
       setStorageMessage(
         saved
-          ? 'The verse was removed, but its audio recording could not be deleted from this device.'
-          : 'The verse and audio recording could not be fully removed. Check your browser storage settings.',
+          ? 'The verse was removed, but its audio recording or practice history could not be deleted from this device.'
+          : 'The verse and its audio or practice history could not be fully removed. Check your browser storage settings.',
       )
     }
     setSelectedId(nextScriptures[0]?.id ?? '')
@@ -1725,7 +1768,7 @@ function App() {
     saveScriptures(
       scriptures.map((scripture) =>
         scripture.id === selectedScripture.id
-          ? { ...scripture, rememberedCount: scripture.rememberedCount + 1 }
+          ? { ...scripture, rememberedCount: scripture.rememberedCount + 1, lastRememberedAt: new Date().toISOString() }
           : scripture,
       ),
     )
@@ -2043,7 +2086,7 @@ function App() {
   }
 
   return (
-    <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}${pathname === '/my-verses' && isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
+    <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${pathname === '/practice' ? ' is-practice' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}${pathname === '/my-verses' && isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseAbide home" onClick={(event) => followDestination(event, '/')}>
           <span className="brand-logo-frame">
@@ -2072,6 +2115,9 @@ function App() {
       <main className="page-content">
         {storageMessage && !isPlayerOpen && (
           <p className="notice" role="status">{storageMessage}</p>
+        )}
+        {pathname === '/practice' && audioMessage && !hasPlayer && (
+          <p className="notice" role="status">{audioMessage}</p>
         )}
 
         {pathname === '/' && (
@@ -2106,11 +2152,15 @@ function App() {
           />
         )}
         {pathname === '/practice' && (
-          <section className="destination-page">
-            <h1>Practice</h1>
-            <p>Recording practice is coming in a later phase. You can continue practicing recall in My Treasures.</p>
-            <a href="/my-verses" onClick={(event) => followDestination(event, '/my-verses')}>Go to My Treasures</a>
-          </section>
+          <Practice
+            treasures={scriptures}
+            onListenTreasure={playPracticeTreasure}
+            onListenWeekly={(verse) => {
+              playWeeklyVerse(verse, [verse], true)
+              weeklyAlbumQueueRef.current = null
+            }}
+            onStartRecording={() => stopPlaylist()}
+          />
         )}
         {pathname === '/settings' && (
           <section className="destination-page">

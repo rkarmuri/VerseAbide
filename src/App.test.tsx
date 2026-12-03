@@ -38,6 +38,7 @@ type TestScripture = {
   practiceCount: number
   rememberedCount: number
   lastPracticedAt: string | null
+  lastRememberedAt?: string
 }
 
 type MockUtterance = {
@@ -506,6 +507,19 @@ describe('VerseAbide application', () => {
     expect(readStoredScriptures()).toEqual([])
   })
 
+  it('listens to a chosen practice verse through the shared player without changing the library', async () => {
+    const savedVerse = makeScripture()
+    seedLibrary([savedVerse])
+    renderApp('/practice')
+    await user.click(screen.getByRole('button', { name: /From My Treasures/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Psalm 23:1/ }))
+    await user.click(screen.getByRole('button', { name: 'Practice 1 verse' }))
+    await user.click(screen.getByRole('button', { name: /Listen to verse/ }))
+    expect(lastUtterance(speech.synthesis).text).toBe('Psalm 23:1. The Lord is my shepherd.')
+    expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBeVisible()
+    expect(readStoredScriptures()).toEqual([savedVerse])
+  })
+
   it('shares album shuffle and loop settings with the player and loops the current queue', async () => {
     renderApp('/verses')
     await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
@@ -628,7 +642,7 @@ describe('VerseAbide application', () => {
     ['/', 'Let His Word live in you.', 'Home'],
     ['/verses', 'Church Scripture Memory', 'Weekly Verses'],
     ['/my-verses', 'A verse worth keeping.', 'My Treasures'],
-    ['/practice', 'Practice', 'Practice'],
+    ['/practice', 'Practice & Recall', 'Practice'],
     ['/settings', 'Settings', 'Settings'],
   ])('opens %s directly', (path, heading, label) => {
     renderApp(path)
@@ -646,11 +660,11 @@ describe('VerseAbide application', () => {
     expect(window.location.pathname).toBe('/verses')
     expect(screen.getByRole('heading', { name: 'Church Scripture Memory' })).toBeInTheDocument()
     await user.click(within(navigation).getByRole('link', { name: 'Practice' }))
-    expect(screen.getByRole('heading', { name: 'Practice' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Practice & Recall' })).toBeInTheDocument()
     act(() => window.history.back())
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Church Scripture Memory' })).toBeInTheDocument())
     act(() => window.history.forward())
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Practice' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Practice & Recall' })).toBeInTheDocument())
     await user.click(within(navigation).getByRole('link', { name: 'Home' }))
     expect(screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
@@ -2333,7 +2347,7 @@ describe('VerseAbide application', () => {
 
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        'The verse was removed, but its audio recording could not be deleted from this device.',
+        'The verse was removed, but its audio recording or practice history could not be deleted from this device.',
       ),
     )
     expect(readStoredScriptures()).toHaveLength(0)
@@ -2379,7 +2393,7 @@ describe('VerseAbide application', () => {
 
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        'The folder and verses were removed, but some audio recordings could not be deleted from this device.',
+        'The folder and verses were removed, but some audio recordings or practice history could not be deleted from this device.',
       ),
     )
     expect(readStoredScriptures()).toHaveLength(0)
@@ -2824,6 +2838,7 @@ describe('VerseAbide application', () => {
       rememberedCount: 1,
     })
     expect(readStoredScriptures()[0].lastPracticedAt).toEqual(expect.any(String))
+    expect(readStoredScriptures()[0].lastRememberedAt).toEqual(expect.any(String))
   })
 
   it('filters voices to English, persists voice choice, and speaks the reference with the verse', async () => {

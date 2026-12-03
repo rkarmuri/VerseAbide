@@ -8,7 +8,7 @@ type StoredRecording = {
   type: string
 }
 
-function blobToArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+export function blobToArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {

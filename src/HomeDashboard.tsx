@@ -55,7 +55,7 @@ const explore = [
   {
     path: '/practice',
     title: 'Practice',
-    description: 'Recording practice is coming soon. Return to Scripture at your own pace.',
+    description: 'Listen, record your recall, and return to Scripture at your own pace.',
     action: 'Go to Practice',
     art: 'sound',
     icon: 'M4 13v-2a8 8 0 0 1 16 0v2M4 12h3v7H5a1 1 0 0 1-1-1zm16 0h-3v7h2a1 1 0 0 0 1-1z',

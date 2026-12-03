@@ -1,0 +1,239 @@
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Practice from './Practice'
+import { readPracticeRecording, readPracticeRecalls, savePracticeRecording } from './practiceStorage'
+import * as practiceStorage from './practiceStorage'
+
+const treasure = { id: 'one', reference: 'Psalm 23:1', translation: 'ESV', text: 'The Lord is my shepherd.', rememberedCount: 1 }
+const stopTrack = vi.fn()
+let stream: MediaStream
+const recorders: MockRecorder[] = []
+
+class MockRecorder {
+  state: 'inactive' | 'recording' = 'inactive'
+  mimeType = 'audio/webm'
+  ondataavailable: ((event: { data: Blob }) => void) | null = null
+  onstop: (() => void) | null = null
+  onerror: (() => void) | null = null
+  constructor() { recorders.push(this) }
+  start() { this.state = 'recording' }
+  stop() {
+    this.state = 'inactive'
+    this.ondataavailable?.({ data: new Blob(['recording'], { type: this.mimeType }) })
+    this.onstop?.()
+  }
+}
+
+function renderPractice() {
+  const onListenTreasure = vi.fn()
+  const onListenWeekly = vi.fn()
+  const onStartRecording = vi.fn()
+  const view = render(<Practice treasures={[treasure]} onListenTreasure={onListenTreasure} onListenWeekly={onListenWeekly} onStartRecording={onStartRecording} />)
+  return { ...view, onListenTreasure, onListenWeekly, onStartRecording }
+}
+
+async function selectTreasure(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /From My Treasures/ }))
+  await user.click(screen.getByRole('checkbox', { name: /Psalm 23:1/ }))
+  await user.click(screen.getByRole('button', { name: 'Practice 1 verse' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /Save & Mark/ })).toBeDisabled())
+}
+
+describe('practice and recall', () => {
+  beforeEach(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase('verseabide-practice')
+      request.onsuccess = () => resolve()
+      request.onerror = () => reject(request.error)
+      request.onblocked = () => reject(new Error('Practice database reset was blocked.'))
+    })
+    stopTrack.mockClear()
+    recorders.length = 0
+    vi.stubGlobal('MediaRecorder', MockRecorder)
+    vi.stubGlobal('MediaStream', class { getTracks() { return [{ stop: stopTrack }] } })
+    stream = new MediaStream()
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue(stream) } })
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:practice'), revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    delete (navigator as { mediaDevices?: MediaDevices }).mediaDevices
+  })
+
+  it('records, previews, saves, replaces and deletes without losing recalled progress', async () => {
+    const user = userEvent.setup()
+    const view = renderPractice()
+    expect(await screen.findByText(/verse marked as recalled/)).toHaveTextContent('1 verse marked as recalled')
+    await selectTreasure(user)
+    await user.click(screen.getByRole('button', { name: /Listen to verse/ }))
+    expect(view.onListenTreasure).toHaveBeenCalledWith('one')
+    await user.click(screen.getByRole('button', { name: 'Hide verse' }))
+    expect(screen.queryByText('The Lord is my shepherd.')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reveal verse' }))
+    expect(screen.getByText('The Lord is my shepherd.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    expect(view.onStartRecording).toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Stop recording' }))
+    expect(stopTrack).toHaveBeenCalled()
+    expect(screen.getByText('Preview your recording')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Save & Mark/ })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: /Save & Mark/ }))
+    expect(await screen.findByText(/Saved and marked as recalled/)).toBeInTheDocument()
+    expect(await readPracticeRecording('treasures', 'one')).not.toBeNull()
+    expect(await readPracticeRecalls()).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    await user.click(screen.getByRole('button', { name: 'Stop recording' }))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: /Save & Mark/ }))
+    expect(screen.getByText('Preview your recording')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Save & Mark/ }))
+    await screen.findByText(/Saved and marked as recalled/)
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Replace'))
+    await user.click(screen.getByRole('button', { name: 'Delete saved recording' }))
+    expect(await screen.findByText(/Recording deleted/)).toBeInTheDocument()
+    expect(await readPracticeRecording('treasures', 'one')).toBeNull()
+    expect(await readPracticeRecalls()).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: '← Choose verses' }))
+    expect(screen.getByText(/verse marked as recalled/)).toHaveTextContent('1 verse marked as recalled')
+  })
+
+  it('automatically stops at three minutes and releases the microphone on unmount', async () => {
+    const user = userEvent.setup()
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
+    const view = renderPractice()
+    await selectTreasure(user)
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    const limit = setTimeoutSpy.mock.calls.find((call) => call[1] === 180_000)
+    expect(limit).toBeDefined()
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 180_000)
+    act(() => { (limit?.[0] as () => void)() })
+    expect(recorders[0].state).toBe('inactive')
+    expect(stopTrack).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('Recording time 03:00 of 03:00')).toBeInTheDocument()
+    expect(screen.getByText('Preview your recording')).toBeInTheDocument()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    view.unmount()
+    expect(recorders[1].state).toBe('inactive')
+    expect(stopTrack).toHaveBeenCalledTimes(2)
+  })
+
+  it('releases a microphone granted after leaving the page', async () => {
+    let grant: (value: MediaStream) => void = () => undefined
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementation(() => new Promise((resolve) => { grant = resolve }))
+    const user = userEvent.setup()
+    const view = renderPractice()
+    await selectTreasure(user)
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    view.unmount()
+    await act(async () => grant(stream))
+    expect(stopTrack).toHaveBeenCalled()
+    expect(view.onStartRecording).not.toHaveBeenCalled()
+  })
+
+  it('shows microphone permission errors and supports weekly selection', async () => {
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValue(new DOMException('Denied', 'NotAllowedError'))
+    const user = userEvent.setup()
+    const view = renderPractice()
+    await user.click(screen.getByRole('button', { name: /From Weekly Verses/ }))
+    await user.selectOptions(screen.getByLabelText('Week'), '1')
+    await user.click(screen.getByRole('checkbox', { name: /Deuteronomy 30:11/ }))
+    await user.click(screen.getByRole('button', { name: 'Practice 1 verse' }))
+    await user.click(screen.getByRole('button', { name: /Listen to verse/ }))
+    expect(view.onListenWeekly).toHaveBeenCalledWith(expect.objectContaining({ week: 1, year: 2026 }))
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    expect(await screen.findByText(/Microphone access was denied/)).toBeInTheDocument()
+  })
+
+  it('searches treasures and keeps hidden selections when selecting and clearing matches', async () => {
+    const user = userEvent.setup()
+    render(<Practice treasures={[treasure, { id: 'two', reference: 'John 3:16', translation: 'NIV', text: 'For God so loved the world.', rememberedCount: 0 }]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /From My Treasures/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Psalm 23:1/ }))
+    const search = screen.getByRole('searchbox', { name: 'Search verses' })
+    await user.type(search, ' LOVED ')
+    expect(screen.queryByRole('checkbox', { name: /Psalm 23:1/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /John 3:16/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Select all' }))
+    expect(screen.getByRole('button', { name: 'Practice 2 verses' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Clear all' }))
+    expect(screen.getByRole('button', { name: 'Practice 1 verse' })).toBeEnabled()
+    await user.clear(search)
+    await user.type(search, 'no match')
+    expect(screen.getByText('No verses match your search.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Practice 1 verse' }))
+    expect(screen.getByText('The Lord is my shepherd.')).toBeInTheDocument()
+  })
+
+  it('searches weekly verses within the chosen filters and resets search for another source', async () => {
+    const user = userEvent.setup()
+    renderPractice()
+    await user.click(screen.getByRole('button', { name: /From Weekly Verses/ }))
+    const search = screen.getByRole('searchbox', { name: 'Search verses' })
+    await user.type(search, 'psalm 66:18')
+    expect(screen.getByRole('checkbox', { name: /Psalm 66:18/ })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Deuteronomy 30:11/ })).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Week'), '1')
+    expect(screen.getByText('No verses match your search.')).toBeInTheDocument()
+    await user.clear(search)
+    await user.type(search, 'out of reach')
+    expect(screen.getByRole('checkbox', { name: /Deuteronomy 30:11/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '← Back' }))
+    await user.click(screen.getByRole('button', { name: /From My Treasures/ }))
+    expect(screen.getByRole('searchbox', { name: 'Search verses' })).toHaveValue('')
+    expect(screen.getByRole('checkbox', { name: /Psalm 23:1/ })).toBeInTheDocument()
+  })
+
+  it('asks before replacing a recording already stored for the selected verse', async () => {
+    await savePracticeRecording('treasures', 'one', new Blob(['old']), 4)
+    const user = userEvent.setup()
+    renderPractice()
+    await selectTreasure(user)
+    await screen.findByText(/Saved recording/)
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    await user.click(screen.getByRole('button', { name: 'Stop recording' }))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await user.click(screen.getByRole('button', { name: /Save & Mark/ }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Replace'))
+    expect((await readPracticeRecording('treasures', 'one'))?.blob.size).toBe(3)
+  })
+
+  it('surfaces save errors and keeps the unsaved take available', async () => {
+    vi.spyOn(practiceStorage, 'savePracticeRecording').mockRejectedValue(new Error('Storage unavailable'))
+    const user = userEvent.setup()
+    renderPractice()
+    await selectTreasure(user)
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    await user.click(screen.getByRole('button', { name: 'Stop recording' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Save & Mark/ })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: /Save & Mark/ }))
+    expect(await screen.findByText(/could not be saved/)).toBeInTheDocument()
+    expect(screen.getByText('Preview your recording')).toBeInTheDocument()
+    expect(await readPracticeRecalls()).toEqual([])
+  })
+
+  it('protects an active or unsaved take when navigating the practice sidebar', async () => {
+    const user = userEvent.setup()
+    renderPractice()
+    await selectTreasure(user)
+    const sidebar = screen.getByRole('navigation', { name: 'Practice sections' })
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    expect(within(sidebar).getByRole('button', { name: 'My Recordings' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Stop recording' }))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+    await user.click(within(sidebar).getByRole('button', { name: 'My Recordings' }))
+    expect(screen.getByText('Preview your recording')).toBeInTheDocument()
+    await user.click(within(sidebar).getByRole('button', { name: 'My Recordings' }))
+    expect(screen.getByRole('heading', { name: 'My Recordings' })).toBeInTheDocument()
+    await user.click(within(sidebar).getByRole('button', { name: 'Practice' }))
+    expect(screen.getByText('The Lord is my shepherd.')).toBeInTheDocument()
+    expect(screen.queryByText('Preview your recording')).not.toBeInTheDocument()
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
+})
