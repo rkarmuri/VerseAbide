@@ -37,9 +37,9 @@ function WeeklyVerses() {
   const [sort, setSort] = useState<SortMode>('year-newest')
   const [direction, setDirection] = useState<'next' | 'prev'>('next')
   const [paused, setPaused] = useState(false)
+  const [touchStart, setTouchStart] = useState<number | null>(null)
   const [year, setYear] = useState(2026)
   const [slide, setSlide] = useState(0)
-  const [introOpen, setIntroOpen] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -124,6 +124,13 @@ function WeeklyVerses() {
             onMouseLeave={() => setPaused(false)}
             onFocus={() => setPaused(true)}
             onBlur={() => setPaused(false)}
+            onTouchStart={(event) => setTouchStart(event.touches[0].clientX)}
+            onTouchEnd={(event) => {
+              if (touchStart === null) return
+              const delta = event.changedTouches[0].clientX - touchStart
+              setTouchStart(null)
+              if (Math.abs(delta) > 50) go(delta < 0 ? 1 : -1)
+            }}
           >
           {visible.length > 1 && (
             <button type="button" className="weekly-arrow weekly-arrow-prev" aria-label="Previous verse" onClick={() => go(-1)}>
@@ -179,19 +186,12 @@ function WeeklyVerses() {
         )}
       </section>
 
-      <section className={`weekly-intro ${introOpen ? 'is-open' : ''}`} aria-label="About Weekly Verses">
-        <button
-          type="button"
-          className="weekly-intro-heading"
-          aria-expanded={introOpen}
-          aria-controls="weekly-intro-body"
-          onClick={() => setIntroOpen((open) => !open)}
-        >
+      <section className="weekly-intro" aria-label="About Weekly Verses">
+        <div className="weekly-intro-heading">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21v-9M12 15C7 15 4 12 4 7c5 0 8 2 8 6M12 12c0-4 3-6 8-6 0 5-3 8-8 8" /></svg>
           <span>Growing Together in His Word</span>
-          <svg className="weekly-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
-        </button>
-        <div className="weekly-intro-body" id="weekly-intro-body">
+        </div>
+        <div className="weekly-intro-body">
           <p>We invite you to join our church family as we memorize these Scriptural promises and commands.</p>
           <p>The purpose of this discipline is primarily to help us remember what God has said and where to find it in the Bible.</p>
           <p>Please take the time to read the entire verse and, more importantly, to obey it! The Holy Spirit will help us.</p>
