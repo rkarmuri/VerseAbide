@@ -5229,9 +5229,30 @@ body:has(.expanded-player[open]) {
   flex-wrap: wrap;
   gap: 6px;
 }
-.folder-playback-tools .album-mode-button { min-height: 30px; padding: 5px 7px; }
+.folder-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(11px * var(--font-scale, 1));
+  font-weight: 650;
+  cursor: pointer;
+}
+.folder-action-button:hover:not(:disabled) { background: var(--surface-hover); }
+.folder-action-button[aria-pressed='true'] { border-color: var(--green); background: var(--surface-selected); color: var(--green-dark); }
+.folder-action-primary { border-color: #486d48; background: #486d48; color: #fff; }
+.folder-action-primary:hover:not(:disabled) { background: #35583b; }
+:root[data-theme='dark'] .folder-action-primary { border-color: #b6d0aa; background: #b6d0aa; color: #19291d; }
+:root[data-theme='dark'] .folder-action-primary:hover:not(:disabled) { background: #cce0c2; }
+.folder-playback-tools .album-mode-button { min-height: 36px; padding: 5px 7px; }
 .folder-playback-tools .album-mode-button svg { width: 16px; height: 16px; }
-.folder-edit-tools button[aria-pressed='true'] { color: var(--green-dark); font-weight: 700; }
 .folder-selection-tools { justify-content: space-between; width: 100%; }
 .folder-selection-tools label { display: inline-flex; align-items: center; gap: 6px; font-size: calc(11px * var(--font-scale, 1)); }
 .folder-selection-tools input, .folder-select-checkbox { accent-color: var(--green); }
@@ -5262,7 +5283,7 @@ body:has(.expanded-player[open]) {
 
 @media (max-width: 760px) {
   .folder-playback-tools .album-mode-button { min-width: 44px; min-height: 44px; }
-  .folder-edit-tools .text-button, .folder-playback-tools .text-button, .folder-selection-tools .text-button { min-height: 44px; }
+  .folder-action-button, .folder-selection-tools .text-button { min-height: 44px; }
   .library-content .folder-select-item { padding-left: 58px; cursor: pointer; }
   .folder-list-handle { top: 26px; left: 7px; width: 44px; height: 44px; }
   .folder-select-checkbox { top: 26px; left: 20px; }

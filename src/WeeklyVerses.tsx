@@ -134,6 +134,19 @@ function WeeklyVerses({ onPlay, onTogglePlayback, activeAlbumYear, isPaused, pla
             <p className="weekly-date">Week {current.week} · {formatScheduleDate(current.date)}</p>
             <h2>{current.reference}</h2>
             <p className="weekly-card-excerpt">{current.text}</p>
+            <button
+              type="button"
+              className="weekly-card-play"
+              aria-label={`${playingId === current.id && isPlaying ? 'Pause' : 'Play'} ${current.reference}, week ${current.week}, ${current.audience}`}
+              disabled={!canPlay}
+              onClick={() => onPlay(current, [current])}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d={playingId === current.id && isPlaying ? 'M8 5h3v14H8zM14 5h3v14h-3z' : 'M8 4 20 12 8 20z'} />
+              </svg>
+              {playingId === current.id && isPlaying ? 'Pause verse' : 'Play verse'}
+            </button>
+            {!canPlay && <p className="weekly-status" role="status">Audio playback is not supported in this browser.</p>}
           </article>
           {visible.length > 1 && (
             <button type="button" className="weekly-arrow weekly-arrow-next" aria-label="Next verse" onClick={() => go(1)}>

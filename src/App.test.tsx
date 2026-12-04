@@ -495,6 +495,27 @@ describe('VerseAbide application', () => {
     expect(screen.getByText(first.text)).toBeVisible()
   })
 
+  it('plays and pauses the featured weekly card without queuing other verses', async () => {
+    renderApp('/verses')
+    const card = screen.getByRole('article')
+    const reference = within(card).getByRole('heading', { level: 2 }).textContent
+    const excerpt = card.querySelector('.weekly-card-excerpt')?.textContent
+    const verse = weeklySchedule.find((item) => item.reference === reference && item.text === excerpt)
+    if (!verse) throw new Error('Expected the featured verse in the weekly schedule.')
+    const label = `${verse.reference}, week ${verse.week}, ${verse.audience}`
+    await user.click(within(card).getByRole('button', { name: `Play ${label}` }))
+    expect(lastUtterance(speech.synthesis).text).toContain(verse.text)
+    expect(readStoredScriptures()).toEqual([])
+    await user.click(within(card).getByRole('button', { name: `Pause ${label}` }))
+    expect(speech.synthesis.pause).toHaveBeenCalled()
+    await user.click(within(card).getByRole('button', { name: `Play ${label}` }))
+    expect(speech.synthesis.resume).toHaveBeenCalled()
+    const calls = speech.synthesis.speak.mock.calls.length
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls)
+    expect(within(card).getByRole('button', { name: `Play ${label}` })).toBeInTheDocument()
+  })
+
   it('plays weekly excerpts in the persistent player without saving them to the library', async () => {
     const first = weeklySchedule.find((verse) => verse.year === 2026 && verse.week === 1 && verse.audience === 'Adults & Youth')
     if (!first) throw new Error('Expected the first 2026 adult verse in the schedule.')

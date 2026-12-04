@@ -2449,18 +2449,19 @@ function App() {
             {activeFolderId && (
               <div className="folder-list-tools">
                     <div className="folder-playback-tools" aria-label="Folder playback">
-                      <button type="button" className="text-button" disabled={!filteredScriptures.length} onClick={togglePlaylistPlayback}>
+                      <button type="button" className="folder-action-button folder-action-primary" disabled={!filteredScriptures.length} onClick={togglePlaylistPlayback}>
+                        <span aria-hidden="true">{player.isPlaying && !player.isPaused ? 'Ⅱ' : '▶'}</span>
                         {player.isPlaying && !player.isPaused ? 'Pause collection' : 'Play collection'}
                       </button>
                       <button type="button" className="album-mode-button" aria-label="Shuffle playlist" aria-pressed={player.isShuffle} onClick={toggleShuffle}><ShuffleIcon /></button>
                       <button type="button" className="album-mode-button" aria-label="Repeat this playlist" aria-pressed={player.isLoop} onClick={() => updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))}><RepeatIcon /></button>
                     </div>
                     <div className="folder-edit-tools">
-                      <button type="button" className="text-button" disabled={isDeletingSelected} aria-pressed={folderListMode === 'edit'} onClick={() => {
+                      <button type="button" className="folder-action-button" disabled={isDeletingSelected} aria-pressed={folderListMode === 'edit'} onClick={() => {
                         setFolderListMode(folderListMode === 'edit' ? null : 'edit')
                         setSelectedFolderVerseIds(new Set())
                       }}>Edit</button>
-                      <button type="button" className="text-button" aria-pressed={folderListMode === 'reorder'} disabled={isDeletingSelected || (filteredScriptures.length < 2 && folderListMode !== 'reorder')} onClick={() => {
+                      <button type="button" className="folder-action-button" aria-pressed={folderListMode === 'reorder'} disabled={isDeletingSelected || (filteredScriptures.length < 2 && folderListMode !== 'reorder')} onClick={() => {
                         setFolderListMode(folderListMode === 'reorder' ? null : 'reorder')
                         setSelectedFolderVerseIds(new Set())
                       }}>{folderListMode === 'reorder' ? 'Done reordering' : 'Reorder'}</button>
