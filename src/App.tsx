@@ -562,10 +562,15 @@ function App() {
   const [folders, setFolders] = useState(initialData.folders)
   const [storageMessage, setStorageMessage] = useState(initialData.error)
   const [query, setQuery] = useState('')
+  const [libraryView, setLibraryView] = useState<'list' | 'grid'>('list')
+  const [libraryEditingId, setLibraryEditingId] = useState<string | null>(null)
+  const [libraryNotice, setLibraryNotice] = useState('')
   const [selectedId, setSelectedId] = useState(
     initialData.scriptures[0]?.id ?? '',
   )
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null)
+  const [managedFolderId, setManagedFolderId] = useState<string | null>(null)
+  const [mobileLibraryView, setMobileLibraryView] = useState<'verses' | 'playlists' | 'folder'>('verses')
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [isAdding, setIsAdding] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
@@ -621,6 +626,7 @@ function App() {
   const playerGestureCleanupRef = useRef<(() => void) | null>(null)
   const suppressPlayerClickUntilRef = useRef(0)
   const verseSheetRef = useRef<HTMLElement | null>(null)
+  const folderManagementButtonRef = useRef<HTMLButtonElement | null>(null)
   const verseSheetAnimationRef = useRef<Animation | null>(null)
   const verseSheetClosingRef = useRef(false)
   const verseSheetCloseRef = useRef<HTMLButtonElement | null>(null)
@@ -1460,6 +1466,8 @@ function App() {
     }
     saveScriptures([scripture, ...scriptures])
     setIsVerseSheetOpen(false)
+    setManagedFolderId(null)
+    setMobileLibraryView(folderId ? 'folder' : 'verses')
     setSelectedId(scripture.id)
     setActiveFolderId(folderId)
     setActiveTag(null)
@@ -1488,6 +1496,8 @@ function App() {
     stopPlaylist(true)
     saveFolders([...folders, folder])
     setIsVerseSheetOpen(false)
+    setManagedFolderId(null)
+    setMobileLibraryView('folder')
     setActiveFolderId(folder.id)
     setActiveTag(null)
     closeFolderDialog()
@@ -1570,6 +1580,8 @@ function App() {
     }
 
     if (removesActiveFolder) {
+      setManagedFolderId(null)
+      setMobileLibraryView('verses')
       setActiveFolderId(null)
       setActiveTag(null)
     }
@@ -2010,8 +2022,29 @@ function App() {
     )
   }
 
+  function renderLibrarySearch(className: string) {
+    return (
+      <label className={`search-field ${className}`}>
+        <span className="visually-hidden">Search verses, folders, and tags</span>
+        <span aria-hidden="true" className="search-icon">⌕</span>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => {
+            stopPlaylist(true)
+            setIsVerseSheetOpen(false)
+            setQuery(event.target.value)
+          }}
+          placeholder="Find a verse..."
+        />
+      </label>
+    )
+  }
+
   function clearFilters() {
     setIsVerseSheetOpen(false)
+    setManagedFolderId(null)
+    setMobileLibraryView('verses')
     setActiveFolderId(null)
     setActiveTag(null)
     setQuery('')
@@ -2085,8 +2118,10 @@ function App() {
     )
   }
 
+  const isManagingFolder = activeFolderId !== null && managedFolderId === activeFolderId
+
   return (
-    <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${pathname === '/practice' ? ' is-practice' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}${pathname === '/my-verses' && isVerseSheetOpen && !activeFolderId && selectedScripture ? ' has-verse-sheet' : ''}`}>
+    <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${pathname === '/practice' ? ' is-practice' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}${pathname === '/my-verses' && isVerseSheetOpen && selectedScripture && !isManagingFolder ? ' has-verse-sheet' : ''}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseAbide home" onClick={(event) => followDestination(event, '/')}>
           <span className="brand-logo-frame">
@@ -2218,7 +2253,7 @@ function App() {
           </section>
         )}
         {pathname === '/my-verses' && hasCollection && (
-        <div className="workspace">
+        <div className={`workspace is-mobile-${mobileLibraryView}`}>
           <aside className="library-panel" aria-label="Your scripture library">
             <div className="library-header">
               <div className="panel-heading">
@@ -2227,6 +2262,7 @@ function App() {
                   <h1 className="visually-hidden">My Treasures</h1>
                   <h2>My Treasures <span className="count-pill">{scriptures.length}</span></h2>
                   <p className="library-description">Your collection of verses, organized in folders.</p>
+                  <p className="library-count-summary">{scriptures.length} {scriptures.length === 1 ? 'verse' : 'verses'} · {folders.length} {folders.length === 1 ? 'playlist' : 'playlists'}</p>
                   <p className="library-practice-summary">{totalPractices} practice {totalPractices === 1 ? 'session' : 'sessions'}</p>
                 </div>
                 <button
@@ -2260,22 +2296,32 @@ function App() {
                     Create folder
                   </button>
                 </div>
-                <label className="search-field">
-                  <span className="visually-hidden">Search verses, folders, and tags</span>
-                  <span aria-hidden="true" className="search-icon">⌕</span>
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(event) => {
-                      stopPlaylist(true)
-                      setIsVerseSheetOpen(false)
-                      setQuery(event.target.value)
-                    }}
-                    placeholder="Find a verse..."
-                  />
-                </label>
               </div>
             </div>
+            <div className="library-mobile-switch" role="group" aria-label="Browse library">
+              <button type="button" aria-pressed={mobileLibraryView === 'verses'} onClick={() => {
+                if (activeFolderId || activeTag) stopPlaylist(true)
+                setIsVerseSheetOpen(false)
+                setManagedFolderId(null)
+                setActiveFolderId(null)
+                setActiveTag(null)
+                setMobileLibraryView('verses')
+              }}>
+                <svg aria-hidden="true" viewBox="0 0 32 32"><path d="m16 4 12 6-12 6L4 10zM4 16l12 6 12-6M4 22l12 6 12-6" /></svg>
+                <span>All verses ({scriptures.length})</span>
+              </button>
+              <button type="button" aria-pressed={mobileLibraryView !== 'verses'} onClick={() => {
+                setIsVerseSheetOpen(false)
+                setManagedFolderId(null)
+                setMobileLibraryView('playlists')
+              }}>
+                <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg>
+                Playlists
+              </button>
+            </div>
+            {renderLibrarySearch('library-list-search')}
+            <div className="library-sidebar">
+            <h2 className="library-sidebar-title">Playlists</h2>
             <nav className="folder-list" aria-label="Filter by folder">
               <button
                 className={`folder-filter all-verses-filter${activeFolderId === null && activeTag === null ? ' is-active' : ''}`}
@@ -2284,8 +2330,10 @@ function App() {
                 onClick={() => {
                   stopPlaylist(true)
                   setIsVerseSheetOpen(false)
+                  setManagedFolderId(null)
                   setActiveFolderId(null)
                   setActiveTag(null)
+                  setMobileLibraryView('verses')
                 }}
               >
                 <span className="all-verses-label">
@@ -2299,6 +2347,7 @@ function App() {
                   <span className="all-verses-count-label"> {scriptures.length === 1 ? 'verse' : 'verses'}</span>
                 </span>
               </button>
+              {folders.length === 0 && <p className="mobile-empty-playlists">No playlists yet. Create a folder to get started.</p>}
               {folders.map((folder) => {
                 const verseCount = scriptures.filter((scripture) => scripture.folderId === folder.id).length
                 return (
@@ -2310,8 +2359,12 @@ function App() {
                       onClick={() => {
                         stopPlaylist(true)
                         setIsVerseSheetOpen(false)
+                        setManagedFolderId(null)
                         setActiveFolderId(folder.id)
                         setActiveTag(null)
+                        setMobileLibraryView('folder')
+                        setIsPracticing(false)
+                        setIsRevealed(false)
                         const [firstVerse] = applyFolderOrder(
                           scriptures.filter((scripture) => scripture.folderId === folder.id),
                           folder.verseOrder,
@@ -2334,16 +2387,6 @@ function App() {
                 )
               })}
             </nav>
-
-            <div className={`library-content${activeFolderId ? ' is-folder-selected' : ''}`}>
-            <div className="verse-list-heading">
-              <p className="sidebar-section-title">
-                {activeTag
-                  ? `Verses tagged #${activeTag}`
-                  : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
-              </p>
-              <span className="folder-count">{filteredScriptures.length}</span>
-            </div>
             <div className="library-section tag-section">
               <p className="sidebar-section-title">TAGS</p>
               {allTags.length > 0 ? (
@@ -2362,7 +2405,9 @@ function App() {
                             ? null
                             : tag,
                         )
+                        setManagedFolderId(null)
                         setActiveFolderId(null)
+                        setMobileLibraryView(activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase() ? 'verses' : 'folder')
                       }}
                     >
                       <svg className="tag-icon" aria-hidden="true" viewBox="0 0 20 20">
@@ -2377,12 +2422,59 @@ function App() {
                 <p className="tag-empty">No tags added.</p>
               )}
             </div>
+            </div>
 
-            <div className="verse-list" role="region" aria-label="Verse list">
-              {filteredScriptures.map((scripture) => (
+            <div className={`library-content${activeFolderId ? ' is-folder-selected' : ''}`}>
+            <button type="button" className="text-button mobile-folder-back" onClick={() => {
+              setIsVerseSheetOpen(false)
+              setManagedFolderId(null)
+              setMobileLibraryView('playlists')
+            }}>
+              <span aria-hidden="true">←</span> Back to playlists
+            </button>
+            <div className="verse-list-heading">
+              <p className="sidebar-section-title">
+                {activeTag
+                  ? `Verses tagged #${activeTag}`
+                  : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
+              </p>
+              <span className="folder-count">{filteredScriptures.length}</span>
+              <div className="library-view-toggle" role="group" aria-label="Verse list layout">
+                <button type="button" aria-label="List view" aria-pressed={libraryView === 'list'} onClick={() => setLibraryView('list')}>
+                  <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg>
+                </button>
+                <button type="button" aria-label="Grid view" aria-pressed={libraryView === 'grid'} onClick={() => setLibraryView('grid')}>
+                  <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" /><rect x="12" y="3" width="5" height="5" /><rect x="3" y="12" width="5" height="5" /><rect x="12" y="12" width="5" height="5" /></svg>
+                </button>
+              </div>
+            </div>
+            {activeFolderId && (
+              <div className="folder-list-tools">
+                <button ref={folderManagementButtonRef} type="button" className="text-button" onClick={() => {
+                  setIsVerseSheetOpen(false)
+                  setManagedFolderId(isManagingFolder ? null : activeFolderId)
+                  if (!isManagingFolder && window.matchMedia('(max-width: 760px)').matches) {
+                    window.requestAnimationFrame(() => verseSheetRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
+                  }
+                }}>
+                  {isManagingFolder ? 'Close folder management' : 'Manage folder & reorder'}
+                </button>
+              </div>
+            )}
+            <div className={`verse-list${libraryView === 'grid' ? ' is-grid' : ''}`} role="region" aria-label="Verse list">
+              {filteredScriptures.map((scripture, index) => (
+                <div className={`verse-list-entry${libraryEditingId === scripture.id ? ' is-editing' : ''}`} key={scripture.id}>
+                <button
+                  className="verse-list-play"
+                  type="button"
+                  aria-label={player.isPlaying && playingScripture?.id === scripture.id && !player.isPaused ? 'Pause verse' : 'Play verse'}
+                  aria-describedby={`library-reference-${index}`}
+                  onClick={() => playFromPlaylist(scripture)}
+                >
+                  {player.isPlaying && playingScripture?.id === scripture.id && !player.isPaused ? 'Ⅱ' : '▶'}
+                </button>
                 <button
                   className={`verse-list-item${selectedScripture?.id === scripture.id ? ' is-selected' : ''}`}
-                  key={scripture.id}
                   type="button"
                   onClick={(event) => {
                     if (verseSheetClosingRef.current) {
@@ -2392,12 +2484,13 @@ function App() {
                       verseSheetClosingRef.current = false
                     }
                     verseSheetOpenerRef.current = event.currentTarget
+                    setManagedFolderId(null)
                     selectScripture(scripture)
                     setIsVerseSheetOpen(true)
                   }}
                 >
                   <span className="list-item-topline">
-                    <span className="list-reference">{scripture.reference}</span>
+                    <span className="list-reference" id={`library-reference-${index}`}>{scripture.reference}</span>
                     <span className="list-translation">{scripture.translation}</span>
                   </span>
                   <span className="list-preview">{scripture.text}</span>
@@ -2407,11 +2500,32 @@ function App() {
                     </span>
                   )}
                 </button>
+                <VerseOptions
+                  scripture={scripture}
+                  folders={folders}
+                  label="Verse options"
+                  describedBy={`library-reference-${index}`}
+                  className="verse-list-options"
+                  onEdit={() => setLibraryEditingId(scripture.id)}
+                  onMove={(folderId) => folderId === null ? requestVerseConfirmation('remove-folder', scripture) : moveScriptureToFolder(scripture, folderId)}
+                  onDelete={() => requestVerseConfirmation('delete', scripture)}
+                  onNotice={setLibraryNotice}
+                />
+                {libraryEditingId === scripture.id && (
+                  <VerseEditForm
+                    scripture={scripture}
+                    onSave={(reference, translation, text) => updateManualScripture(scripture, reference, translation, text)}
+                    onClose={() => setLibraryEditingId(null)}
+                    onNotice={setLibraryNotice}
+                  />
+                )}
+                </div>
               ))}
               {filteredScriptures.length === 0 && (
                 <p className="empty-list">No verses match this view.</p>
               )}
             </div>
+            {libraryNotice && <p className="playlist-notice" role="status">{libraryNotice}</p>}
             <p className="local-note">
               <span aria-hidden="true">⌂</span> Saved privately on this device
             </p>
@@ -2420,16 +2534,22 @@ function App() {
 
           <section
             ref={verseSheetRef}
-            className={`study-panel${isVerseSheetOpen && !activeFolderId && selectedScripture ? ' is-verse-sheet-open' : ''}`}
+            className={`study-panel${isVerseSheetOpen && selectedScripture && !isManagingFolder ? ' is-verse-sheet-open' : ''}${isManagingFolder ? ' is-managing-folder' : ''}`}
             aria-label="Verse study"
           >
-            {activeFolderId ? (
+            {activeFolderId && isManagingFolder ? (
               <section className="folder-album" aria-labelledby="folder-album-title">
+                <button className="text-button folder-manage-back" type="button" onClick={() => {
+                  setManagedFolderId(null)
+                  window.requestAnimationFrame(() => folderManagementButtonRef.current?.focus())
+                }}>
+                  <span aria-hidden="true">←</span> Back to verses
+                </button>
                 <div className="folder-album-heading">
                   <div className="folder-album-art">
                     <FolderIcon name={folderById.get(activeFolderId)?.icon ?? 'folder'} />
                   </div>
-                  <div className="folder-album-details">
+                  <div className="folder-album-identity">
                     <p className="eyebrow">FOLDER PLAYLIST</p>
                     <h2 id="folder-album-title">
                       <button
@@ -2444,6 +2564,8 @@ function App() {
                         {folderById.get(activeFolderId)?.name ?? 'Folder'}
                       </button>
                     </h2>
+                  </div>
+                  <div className="folder-album-details">
                     {folderById.get(activeFolderId)?.description && (
                       <p className="album-description">{folderById.get(activeFolderId)?.description}</p>
                     )}
@@ -2485,7 +2607,6 @@ function App() {
                 <FolderPlaylist
                   scriptures={filteredScriptures}
                   folders={folders}
-                  folderId={activeFolderId}
                   currentId={playerScripture?.id}
                   onPlay={playFromPlaylist}
                   onReorder={(ids) => reorderFolderVerses(activeFolderId, ids)}
@@ -2579,8 +2700,10 @@ function App() {
                         type="button"
                         onClick={() => {
                           setIsVerseSheetOpen(false)
+                          setManagedFolderId(null)
                           setActiveTag(tag)
                           setActiveFolderId(null)
+                          setMobileLibraryView('folder')
                         }}
                       >
                         #{tag}
@@ -2702,7 +2825,7 @@ function App() {
       </main>
       {hasPlayer && playerScripture && (
         <section
-          className={`bottom-player${playerScripture.audioId ? ' has-recording' : ''}${isVerseSheetOpen && !activeFolderId && selectedScripture ? ' is-verse-sheet-open' : ''}`}
+          className={`bottom-player${playerScripture.audioId ? ' has-recording' : ''}${isVerseSheetOpen && selectedScripture && !isManagingFolder ? ' is-verse-sheet-open' : ''}`}
           aria-label="Verse playlist player"
           aria-hidden={isPlayerOpen}
           onClick={() => setIsPlayerOpen(true)}
@@ -4274,7 +4397,6 @@ function AddScriptureForm({
 type FolderPlaylistProps = {
   scriptures: Scripture[]
   folders: ScriptureFolder[]
-  folderId: string
   currentId: string | undefined
   onPlay: (scripture: Scripture) => void
   onReorder: (orderedIds: string[]) => void
@@ -4292,61 +4414,38 @@ function copyableVerse(scripture: Scripture) {
   return `“${scripture.text}” — ${scripture.reference} (${scripture.translation})${notice}`
 }
 
-function FolderPlaylist({
-  scriptures,
-  folders,
-  folderId,
-  currentId,
-  onPlay,
-  onReorder,
-  onMove,
-  onEdit,
-  onDelete,
-}: FolderPlaylistProps) {
-  const [draftIds, setDraftIds] = useState<string[] | null>(null)
-  const [dragId, setDragId] = useState<string | null>(null)
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
-  const [movingId, setMovingId] = useState<string | null>(null)
-  const [menuPosition, setMenuPosition] = useState<{
-    right: number
-    top?: number
-    bottom?: number
-    maxHeight: number
-  } | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editValues, setEditValues] = useState({ reference: '', translation: '', text: '' })
-  const [editError, setEditError] = useState('')
-  const [notice, setNotice] = useState('')
-  const draggingIdRef = useRef<string | null>(null)
-  const draftRef = useRef<string[] | null>(null)
-  const dragPointerRef = useRef<{ id: number; offset: number; y: number } | null>(null)
-  const dragRowRef = useRef<HTMLElement | null>(null)
-  const rowPositionsRef = useRef<Map<string, number> | null>(null)
-  const rowAnimationsRef = useRef(new Map<HTMLElement, Animation>())
-  const focusHandleIdRef = useRef<string | null>(null)
-  const listRef = useRef<HTMLDivElement | null>(null)
+function VerseOptions({ scripture, folders, label, describedBy, className = '', onEdit, onMove, onDelete, onNotice }: {
+  scripture: Scripture
+  folders: ScriptureFolder[]
+  label: string
+  describedBy?: string
+  className?: string
+  onEdit: () => void
+  onMove: (folderId: string | null) => void
+  onDelete: () => void
+  onNotice: (message: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [position, setPosition] = useState<{ right: number; top?: number; bottom?: number; maxHeight: number } | null>(null)
+  const actionsRef = useRef<HTMLDivElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const menuOpenerRef = useRef<HTMLButtonElement | null>(null)
-  const dragScrollFrameRef = useRef<number | null>(null)
-
-  const byId = new Map(scriptures.map((scripture) => [scripture.id, scripture]))
-  const displayed = (draftIds ?? scriptures.map((scripture) => scripture.id))
-    .map((id) => byId.get(id))
-    .filter((scripture): scripture is Scripture => Boolean(scripture))
-  const otherFolders = folders.filter((folder) => folder.id !== folderId)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const otherFolders = folders.filter((folder) => folder.id !== scripture.folderId)
 
   useEffect(() => {
-    if (!openMenuId) return
+    if (!open) return
+    menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
     function dismiss(event: PointerEvent) {
-      if (event.target instanceof Element && !event.target.closest('.playlist-track-actions, .playlist-track-menu')) {
-        setOpenMenuId(null)
-        setMovingId(null)
+      if (event.target instanceof Node && !actionsRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) {
+        setOpen(false)
+        setMoving(false)
       }
     }
     function dismissOnScroll(event: Event) {
       if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
-      setOpenMenuId(null)
-      setMovingId(null)
+      setOpen(false)
+      setMoving(false)
     }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('scroll', dismissOnScroll, true)
@@ -4356,8 +4455,127 @@ function FolderPlaylist({
       document.removeEventListener('scroll', dismissOnScroll, true)
       window.removeEventListener('resize', dismissOnScroll)
     }
-  }, [openMenuId])
+  }, [open])
 
+  async function copyVerse() {
+    setOpen(false)
+    try {
+      await navigator.clipboard.writeText(copyableVerse(scripture))
+      onNotice(`Copied ${scripture.reference}.`)
+    } catch {
+      onNotice('Copying is not available in this browser.')
+    }
+  }
+
+  return (
+    <div ref={actionsRef} className={`playlist-track-actions ${className}`} onKeyDown={(event) => {
+      if (event.key === 'Escape' && open) {
+        event.stopPropagation()
+        setOpen(false)
+        setMoving(false)
+        buttonRef.current?.focus()
+      }
+    }}>
+      <button
+        ref={buttonRef}
+        className="playlist-track-menu-button"
+        type="button"
+        aria-label={label}
+        aria-describedby={describedBy}
+        aria-expanded={open}
+        onClick={(event) => {
+          const bounds = event.currentTarget.getBoundingClientRect()
+          const spaceAbove = bounds.top - 8
+          const spaceBelow = window.innerHeight - 90 - bounds.bottom
+          const opensUp = spaceBelow < 290 && spaceAbove > spaceBelow
+          setPosition({
+            right: Math.max(8, window.innerWidth - bounds.right),
+            ...(opensUp ? { bottom: window.innerHeight - bounds.top + 4 } : { top: bounds.bottom + 4 }),
+            maxHeight: Math.max(0, opensUp ? spaceAbove : spaceBelow),
+          })
+          setOpen(!open)
+          setMoving(false)
+        }}
+      >
+        <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="4" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="10" cy="16" r="1.5" /></svg>
+      </button>
+      {open && position && createPortal(
+        <div ref={menuRef} className="playlist-track-menu" style={position}>
+          {scripture.isManual && <button type="button" onClick={() => { setOpen(false); onEdit() }}>Edit verse</button>}
+          <button type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>Move to another folder</button>
+          {moving && (
+            <div className="playlist-track-move-list" aria-label="Choose a folder">
+              {otherFolders.length > 0 ? otherFolders.map((folder) => (
+                <button type="button" key={folder.id} onClick={() => { setOpen(false); setMoving(false); onMove(folder.id) }}>{folder.name}</button>
+              )) : <p>Create another folder to move verses.</p>}
+            </div>
+          )}
+          {scripture.folderId && <button type="button" onClick={() => { setOpen(false); buttonRef.current?.focus(); onMove(null) }}>Remove from this folder</button>}
+          <button type="button" onClick={() => void copyVerse()}>Copy verse / reference</button>
+          <button className="is-danger" type="button" onClick={() => { setOpen(false); buttonRef.current?.focus(); onDelete() }}>Delete verse</button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  )
+}
+
+function VerseEditForm({ scripture, onSave, onClose, onNotice }: {
+  scripture: Scripture
+  onSave: (reference: string, translation: string, text: string) => string | null
+  onClose: () => void
+  onNotice: (message: string) => void
+}) {
+  const [values, setValues] = useState({ reference: scripture.reference, translation: scripture.translation, text: scripture.text })
+  const [error, setError] = useState('')
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const result = onSave(values.reference, values.translation, values.text)
+    if (result) setError(result)
+    else { onClose(); onNotice(`Updated ${values.reference.trim()}.`) }
+  }
+  return (
+    <form className="playlist-edit-form" onSubmit={submit}>
+      <label>Reference<input autoFocus value={values.reference} onChange={(event) => setValues({ ...values, reference: event.target.value })} required /></label>
+      <label>Translation<input value={values.translation} onChange={(event) => setValues({ ...values, translation: event.target.value })} required /></label>
+      <label>Verse text<textarea rows={4} value={values.text} onChange={(event) => setValues({ ...values, text: event.target.value })} required /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="playlist-edit-actions">
+        <button className="button button-secondary button-small" type="button" onClick={onClose}>Cancel</button>
+        <button className="button button-primary button-small" type="submit">Save changes</button>
+      </div>
+    </form>
+  )
+}
+
+function FolderPlaylist({
+  scriptures,
+  folders,
+  currentId,
+  onPlay,
+  onReorder,
+  onMove,
+  onEdit,
+  onDelete,
+}: FolderPlaylistProps) {
+  const [draftIds, setDraftIds] = useState<string[] | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  const draggingIdRef = useRef<string | null>(null)
+  const draftRef = useRef<string[] | null>(null)
+  const dragPointerRef = useRef<{ id: number; offset: number; y: number } | null>(null)
+  const dragRowRef = useRef<HTMLElement | null>(null)
+  const rowPositionsRef = useRef<Map<string, number> | null>(null)
+  const rowAnimationsRef = useRef(new Map<HTMLElement, Animation>())
+  const focusHandleIdRef = useRef<string | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const dragScrollFrameRef = useRef<number | null>(null)
+
+  const byId = new Map(scriptures.map((scripture) => [scripture.id, scripture]))
+  const displayed = (draftIds ?? scriptures.map((scripture) => scripture.id))
+    .map((id) => byId.get(id))
+    .filter((scripture): scripture is Scripture => Boolean(scripture))
   useEffect(() => {
     const id = focusHandleIdRef.current
     if (!id) return
@@ -4425,7 +4643,6 @@ function FolderPlaylist({
     updateDragPosition()
     setDraftIds(ids)
     setDragId(id)
-    setOpenMenuId(null)
   }
 
   function updateDragPosition() {
@@ -4529,38 +4746,6 @@ function FolderPlaylist({
     setNotice(`${byId.get(id)?.reference ?? 'Verse'} moved to position ${target + 1} of ${ids.length}.`)
   }
 
-  async function copyVerse(scripture: Scripture) {
-    setOpenMenuId(null)
-    try {
-      await navigator.clipboard.writeText(copyableVerse(scripture))
-      setNotice(`Copied ${scripture.reference}.`)
-    } catch {
-      setNotice('Copying is not available in this browser.')
-    }
-  }
-
-  function startEdit(scripture: Scripture) {
-    setOpenMenuId(null)
-    setEditValues({
-      reference: scripture.reference,
-      translation: scripture.translation,
-      text: scripture.text,
-    })
-    setEditError('')
-    setEditingId(scripture.id)
-  }
-
-  function submitEdit(event: FormEvent<HTMLFormElement>, scripture: Scripture) {
-    event.preventDefault()
-    const result = onEdit(scripture, editValues.reference, editValues.translation, editValues.text)
-    if (result) {
-      setEditError(result)
-    } else {
-      setEditingId(null)
-      setNotice(`Updated ${editValues.reference.trim()}.`)
-    }
-  }
-
   return (
     <div className="playlist-section">
       <div className="playlist-section-heading">
@@ -4592,7 +4777,6 @@ function FolderPlaylist({
         }}
       >
         {displayed.map((scripture) => {
-          const isOpen = openMenuId === scripture.id
           const isCurrent = currentId === scripture.id
           return (
             <div
@@ -4631,148 +4815,18 @@ function FolderPlaylist({
                   <span className="playlist-track-preview">{scripture.text}</span>
                 </button>
                 <span className="playlist-track-translation">{scripture.translation}</span>
-                <div
-                  className="playlist-track-actions"
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape' && isOpen) {
-                      event.stopPropagation()
-                      setOpenMenuId(null)
-                      setMovingId(null)
-                      event.currentTarget.querySelector<HTMLElement>('.playlist-track-menu-button')?.focus()
-                    }
-                  }}
-                >
-                  <button
-                    className="playlist-track-menu-button"
-                    type="button"
-                    aria-label={`Options for ${scripture.reference}`}
-                    aria-expanded={isOpen}
-                    onClick={(event) => {
-                      const button = event.currentTarget
-                      const bounds = button.getBoundingClientRect()
-                      const spaceAbove = bounds.top - 8
-                      const spaceBelow = window.innerHeight - 90 - bounds.bottom
-                      const opensUp = spaceBelow < 290 && spaceAbove > spaceBelow
-                      menuOpenerRef.current = button
-                      setMenuPosition({
-                        right: Math.max(8, window.innerWidth - bounds.right),
-                        ...(opensUp
-                          ? { bottom: window.innerHeight - bounds.top + 4 }
-                          : { top: bounds.bottom + 4 }),
-                        maxHeight: Math.max(0, opensUp ? spaceAbove : spaceBelow),
-                      })
-                      setOpenMenuId(isOpen ? null : scripture.id)
-                      setMovingId(null)
-                    }}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 20 20">
-                      <circle cx="4" cy="10" r="1.5" />
-                      <circle cx="10" cy="10" r="1.5" />
-                      <circle cx="16" cy="10" r="1.5" />
-                    </svg>
-                  </button>
-                  {isOpen && menuPosition && createPortal(
-                    <div ref={menuRef} className="playlist-track-menu" style={menuPosition}>
-                      {scripture.isManual && (
-                        <button type="button" onClick={() => startEdit(scripture)}>
-                          Edit verse
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        aria-expanded={movingId === scripture.id}
-                        onClick={() => setMovingId(movingId === scripture.id ? null : scripture.id)}
-                      >
-                        Move to another folder
-                      </button>
-                      {movingId === scripture.id && (
-                        <div className="playlist-track-move-list" aria-label="Choose a folder">
-                          {otherFolders.length > 0 ? (
-                            otherFolders.map((folder) => (
-                              <button
-                                type="button"
-                                key={folder.id}
-                                onClick={() => {
-                                  setOpenMenuId(null)
-                                  setMovingId(null)
-                                  onMove(scripture, folder.id)
-                                }}
-                              >
-                                {folder.name}
-                              </button>
-                            ))
-                          ) : (
-                            <p>Create another folder to move verses.</p>
-                          )}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuId(null)
-                          menuOpenerRef.current?.focus()
-                          onMove(scripture, null)
-                        }}
-                      >
-                        Remove from this folder
-                      </button>
-                      <button type="button" onClick={() => void copyVerse(scripture)}>
-                        Copy verse / reference
-                      </button>
-                      <button
-                        className="is-danger"
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuId(null)
-                          menuOpenerRef.current?.focus()
-                          onDelete(scripture)
-                        }}
-                      >
-                        Delete verse
-                      </button>
-                    </div>,
-                    document.body,
-                  )}
-                </div>
+                <VerseOptions
+                  scripture={scripture}
+                  folders={folders}
+                  label={`Options for ${scripture.reference}`}
+                  onEdit={() => setEditingId(scripture.id)}
+                  onMove={(folderId) => onMove(scripture, folderId)}
+                  onDelete={() => onDelete(scripture)}
+                  onNotice={setNotice}
+                />
               </div>
               {editingId === scripture.id && (
-                <form className="playlist-edit-form" onSubmit={(event) => submitEdit(event, scripture)}>
-                  <label>
-                    Reference
-                    <input
-                      autoFocus
-                      value={editValues.reference}
-                      onChange={(event) => setEditValues({ ...editValues, reference: event.target.value })}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Translation
-                    <input
-                      value={editValues.translation}
-                      onChange={(event) => setEditValues({ ...editValues, translation: event.target.value })}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Verse text
-                    <textarea
-                      rows={4}
-                      value={editValues.text}
-                      onChange={(event) => setEditValues({ ...editValues, text: event.target.value })}
-                      required
-                    />
-                  </label>
-                  {editError && <p className="form-error" role="alert">{editError}</p>}
-                  <div className="playlist-edit-actions">
-                    <button className="button button-secondary button-small" type="button" onClick={() => setEditingId(null)}>
-                      Cancel
-                    </button>
-                    <button className="button button-primary button-small" type="submit">
-                      Save changes
-                    </button>
-                  </div>
-                </form>
+                <VerseEditForm scripture={scripture} onSave={(reference, translation, text) => onEdit(scripture, reference, translation, text)} onClose={() => setEditingId(null)} onNotice={setNotice} />
               )}
             </div>
           )
