@@ -2137,6 +2137,13 @@ function App() {
           <span className="brand-name">VerseAbide</span>
         </a>
         <nav className="app-navigation" aria-label="Main navigation">
+          {destinations.some((destination) => destination.path === pathname) && (
+            <span
+              className="mobile-nav-indicator"
+              aria-hidden="true"
+              style={{ transform: `translateX(${destinations.findIndex((destination) => destination.path === pathname) * 100}%)` }}
+            />
+          )}
           {destinations.map(({ path, label, icon }) => (
             <a
               key={path}
