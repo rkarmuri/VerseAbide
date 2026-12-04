@@ -569,18 +569,21 @@ function App() {
     initialData.scriptures[0]?.id ?? '',
   )
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null)
-  const [managedFolderId, setManagedFolderId] = useState<string | null>(null)
   const [mobileLibraryView, setMobileLibraryView] = useState<'verses' | 'playlists' | 'folder'>('verses')
+  const [isMobileLibrary, setIsMobileLibrary] = useState(() => window.matchMedia('(max-width: 760px)').matches)
+  const [folderListMode, setFolderListMode] = useState<'edit' | 'reorder' | null>(null)
+  const [selectedFolderVerseIds, setSelectedFolderVerseIds] = useState<Set<string>>(() => new Set())
+  const [isDeletingSelected, setIsDeletingSelected] = useState(false)
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [isAdding, setIsAdding] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
   const [isPlayerMaximized, setIsPlayerMaximized] = useState(false)
-  const [isVerseSheetOpen, setIsVerseSheetOpen] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
   const [verseConfirmation, setVerseConfirmation] = useState<
     | { action: 'remove-folder' | 'delete'; scripture: Scripture }
     | { action: 'delete-folder'; folder: ScriptureFolder }
+    | { action: 'delete-selected'; scriptures: Scripture[] }
     | null
   >(null)
   const [folderError, setFolderError] = useState('')
@@ -625,12 +628,6 @@ function App() {
   const playerGestureRef = useRef<PlayerGesture | null>(null)
   const playerGestureCleanupRef = useRef<(() => void) | null>(null)
   const suppressPlayerClickUntilRef = useRef(0)
-  const verseSheetRef = useRef<HTMLElement | null>(null)
-  const folderManagementButtonRef = useRef<HTMLButtonElement | null>(null)
-  const verseSheetAnimationRef = useRef<Animation | null>(null)
-  const verseSheetClosingRef = useRef(false)
-  const verseSheetCloseRef = useRef<HTMLButtonElement | null>(null)
-  const verseSheetOpenerRef = useRef<HTMLButtonElement | null>(null)
   const organizeButtonRef = useRef<HTMLButtonElement | null>(null)
   const folderDialogRef = useRef<HTMLDialogElement | null>(null)
   const confirmationDialogRef = useRef<HTMLDialogElement | null>(null)
@@ -668,8 +665,17 @@ function App() {
   useEffect(() => () => playerGestureCleanupRef.current?.(), [])
 
   useEffect(() => {
-    if (pathname !== '/my-verses') setIsVerseSheetOpen(false)
-  }, [pathname])
+    const mobile = window.matchMedia('(max-width: 760px)')
+    const update = () => setIsMobileLibrary(mobile.matches)
+    mobile.addEventListener('change', update)
+    update()
+    return () => mobile.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => {
+    setFolderListMode(null)
+    setSelectedFolderVerseIds(new Set())
+  }, [activeFolderId, isMobileLibrary, mobileLibraryView, pathname])
 
   function navigate(path: Destination) {
     if (window.location.pathname === path) return
@@ -737,6 +743,9 @@ function App() {
   const filteredScriptures = activeFolderId
     ? applyFolderOrder(matchingScriptures, folderById.get(activeFolderId)?.verseOrder)
     : matchingScriptures
+  const folderListReorder = useFolderReorder(filteredScriptures, (ids) => {
+    if (activeFolderId) reorderFolderVerses(activeFolderId, ids)
+  }, JSON.stringify([activeFolderId, query, isMobileLibrary, mobileLibraryView, pathname, folderListMode]))
   const selectedScripture =
     filteredScriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0]
@@ -895,20 +904,6 @@ function App() {
       restoreColor()
     }
   }, [hasPlayer, isPlayerOpen])
-
-  useEffect(() => {
-    if (isVerseSheetOpen && window.matchMedia('(max-width: 760px)').matches) {
-      if (verseSheetRef.current) {
-        verseSheetAnimationRef.current = animatePanel(verseSheetRef.current, true, verseSheetAnimationRef.current)
-      }
-      verseSheetCloseRef.current?.focus()
-    }
-    return () => {
-      verseSheetAnimationRef.current?.cancel()
-      verseSheetAnimationRef.current = null
-      verseSheetClosingRef.current = false
-    }
-  }, [isVerseSheetOpen])
 
   useEffect(() => {
     const systemPreference = window.matchMedia('(prefers-color-scheme: dark)')
@@ -1465,8 +1460,6 @@ function App() {
       lastPracticedAt: null,
     }
     saveScriptures([scripture, ...scriptures])
-    setIsVerseSheetOpen(false)
-    setManagedFolderId(null)
     setMobileLibraryView(folderId ? 'folder' : 'verses')
     setSelectedId(scripture.id)
     setActiveFolderId(folderId)
@@ -1495,8 +1488,6 @@ function App() {
     }
     stopPlaylist(true)
     saveFolders([...folders, folder])
-    setIsVerseSheetOpen(false)
-    setManagedFolderId(null)
     setMobileLibraryView('folder')
     setActiveFolderId(folder.id)
     setActiveTag(null)
@@ -1580,14 +1571,12 @@ function App() {
     }
 
     if (removesActiveFolder) {
-      setManagedFolderId(null)
       setMobileLibraryView('verses')
       setActiveFolderId(null)
       setActiveTag(null)
     }
     if (removesSelection) {
       setSelectedId(nextScriptures[0]?.id ?? '')
-      setIsVerseSheetOpen(false)
       setIsPracticing(false)
       setIsRevealed(false)
       setOrganizingScripture(null)
@@ -1611,6 +1600,13 @@ function App() {
       ? document.activeElement
       : null
     setVerseConfirmation({ action: 'delete-folder', folder })
+  }
+
+  function requestBulkDeletion() {
+    const selected = filteredScriptures.filter((scripture) => selectedFolderVerseIds.has(scripture.id))
+    if (!selected.length) return
+    confirmationOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setVerseConfirmation({ action: 'delete-selected', scriptures: selected })
   }
 
   function folderDeletionWarning(folder: ScriptureFolder) {
@@ -1642,9 +1638,38 @@ function App() {
       moveScriptureToFolder(confirmation.scripture, null)
     } else if (confirmation.action === 'delete-folder') {
       void deleteFolder(confirmation.folder)
+    } else if (confirmation.action === 'delete-selected') {
+      void deleteSelectedFolderVerses(confirmation.scriptures)
     } else {
       void deleteScripture(confirmation.scripture)
     }
+  }
+
+  async function deleteSelectedFolderVerses(targets: Scripture[]) {
+    setIsDeletingSelected(true)
+    stopPlaylist(true)
+    const ids = new Set(targets.map((scripture) => scripture.id))
+    const results = await Promise.allSettled([
+      ...targets.flatMap((scripture) => scripture.audioId ? [deleteVerseAudio(scripture.audioId)] : []),
+      deleteTreasurePracticeHistory([...ids]),
+    ])
+    const nextScriptures = scripturesRef.current.filter((scripture) => !ids.has(scripture.id))
+    if (!nextScriptures.length) setIsPlayerOpen(false)
+    const saved = saveScriptures(nextScriptures)
+    if (results.some((result) => result.status === 'rejected')) {
+      setStorageMessage(saved
+        ? 'The verses were removed, but some audio recordings or practice history could not be deleted from this device.'
+        : 'The verses and their audio or practice history could not be fully removed. Check your browser storage settings.')
+    }
+    if (ids.has(selectedId)) {
+      setSelectedId(nextScriptures[0]?.id ?? '')
+      setIsPracticing(false)
+      setIsRevealed(false)
+      setOrganizingScripture(null)
+    }
+    setSelectedFolderVerseIds(new Set())
+    setFolderListMode(null)
+    setIsDeletingSelected(false)
   }
 
   async function deleteScripture(target: Scripture) {
@@ -1935,21 +1960,6 @@ function App() {
     window.addEventListener('pointercancel', finish)
   }
 
-  function closeVerseSheet() {
-    if (verseSheetClosingRef.current) return
-    verseSheetClosingRef.current = true
-    function finishClosing() {
-      verseSheetClosingRef.current = false
-      setIsVerseSheetOpen(false)
-      verseSheetOpenerRef.current?.focus()
-    }
-    if (verseSheetRef.current && window.matchMedia('(max-width: 760px)').matches) {
-      verseSheetAnimationRef.current = animatePanel(verseSheetRef.current, false, verseSheetAnimationRef.current, finishClosing)
-    } else {
-      finishClosing()
-    }
-  }
-
   function chooseVoice(voiceURI: string) {
     stopPlaylist()
     setSelectedVoiceURI(voiceURI)
@@ -2032,7 +2042,7 @@ function App() {
           value={query}
           onChange={(event) => {
             stopPlaylist(true)
-            setIsVerseSheetOpen(false)
+            setSelectedFolderVerseIds(new Set())
             setQuery(event.target.value)
           }}
           placeholder="Find a verse..."
@@ -2042,8 +2052,6 @@ function App() {
   }
 
   function clearFilters() {
-    setIsVerseSheetOpen(false)
-    setManagedFolderId(null)
     setMobileLibraryView('verses')
     setActiveFolderId(null)
     setActiveTag(null)
@@ -2118,10 +2126,9 @@ function App() {
     )
   }
 
-  const isManagingFolder = activeFolderId !== null && managedFolderId === activeFolderId
 
   return (
-    <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${pathname === '/practice' ? ' is-practice' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}${pathname === '/my-verses' && isVerseSheetOpen && selectedScripture && !isManagingFolder ? ' has-verse-sheet' : ''}`}>
+    <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${pathname === '/practice' ? ' is-practice' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseAbide home" onClick={(event) => followDestination(event, '/')}>
           <span className="brand-logo-frame">
@@ -2301,8 +2308,6 @@ function App() {
             <div className="library-mobile-switch" role="group" aria-label="Browse library">
               <button type="button" aria-pressed={mobileLibraryView === 'verses'} onClick={() => {
                 if (activeFolderId || activeTag) stopPlaylist(true)
-                setIsVerseSheetOpen(false)
-                setManagedFolderId(null)
                 setActiveFolderId(null)
                 setActiveTag(null)
                 setMobileLibraryView('verses')
@@ -2311,8 +2316,6 @@ function App() {
                 <span>All verses ({scriptures.length})</span>
               </button>
               <button type="button" aria-pressed={mobileLibraryView !== 'verses'} onClick={() => {
-                setIsVerseSheetOpen(false)
-                setManagedFolderId(null)
                 setMobileLibraryView('playlists')
               }}>
                 <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg>
@@ -2329,8 +2332,6 @@ function App() {
                 aria-pressed={activeFolderId === null && activeTag === null}
                 onClick={() => {
                   stopPlaylist(true)
-                  setIsVerseSheetOpen(false)
-                  setManagedFolderId(null)
                   setActiveFolderId(null)
                   setActiveTag(null)
                   setMobileLibraryView('verses')
@@ -2358,8 +2359,6 @@ function App() {
                       aria-pressed={activeFolderId === folder.id}
                       onClick={() => {
                         stopPlaylist(true)
-                        setIsVerseSheetOpen(false)
-                        setManagedFolderId(null)
                         setActiveFolderId(folder.id)
                         setActiveTag(null)
                         setMobileLibraryView('folder')
@@ -2399,13 +2398,11 @@ function App() {
                       aria-pressed={activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase()}
                       onClick={() => {
                         stopPlaylist(true)
-                        setIsVerseSheetOpen(false)
                         setActiveTag(
                           activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase()
                             ? null
                             : tag,
                         )
-                        setManagedFolderId(null)
                         setActiveFolderId(null)
                         setMobileLibraryView(activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase() ? 'verses' : 'folder')
                       }}
@@ -2426,8 +2423,6 @@ function App() {
 
             <div className={`library-content${activeFolderId ? ' is-folder-selected' : ''}`}>
             <button type="button" className="text-button mobile-folder-back" onClick={() => {
-              setIsVerseSheetOpen(false)
-              setManagedFolderId(null)
               setMobileLibraryView('playlists')
             }}>
               <span aria-hidden="true">←</span> Back to playlists
@@ -2440,91 +2435,152 @@ function App() {
               </p>
               <span className="folder-count">{filteredScriptures.length}</span>
               <div className="library-view-toggle" role="group" aria-label="Verse list layout">
-                <button type="button" aria-label="List view" aria-pressed={libraryView === 'list'} onClick={() => setLibraryView('list')}>
+                <button type="button" aria-label="List view" aria-pressed={libraryView === 'list'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('list')}>
                   <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg>
                 </button>
-                <button type="button" aria-label="Grid view" aria-pressed={libraryView === 'grid'} onClick={() => setLibraryView('grid')}>
+                <button type="button" aria-label="Grid view" aria-pressed={libraryView === 'grid'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('grid')}>
                   <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" /><rect x="12" y="3" width="5" height="5" /><rect x="3" y="12" width="5" height="5" /><rect x="12" y="12" width="5" height="5" /></svg>
                 </button>
               </div>
             </div>
+            {activeFolderId && folderById.get(activeFolderId)?.description && (
+              <p className="folder-list-description">{folderById.get(activeFolderId)?.description}</p>
+            )}
             {activeFolderId && (
               <div className="folder-list-tools">
-                <button ref={folderManagementButtonRef} type="button" className="text-button" onClick={() => {
-                  setIsVerseSheetOpen(false)
-                  setManagedFolderId(isManagingFolder ? null : activeFolderId)
-                  if (!isManagingFolder && window.matchMedia('(max-width: 760px)').matches) {
-                    window.requestAnimationFrame(() => verseSheetRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
-                  }
-                }}>
-                  {isManagingFolder ? 'Close folder management' : 'Manage folder & reorder'}
-                </button>
+                    <div className="folder-playback-tools" aria-label="Folder playback">
+                      <button type="button" className="text-button" disabled={!filteredScriptures.length} onClick={togglePlaylistPlayback}>
+                        {player.isPlaying && !player.isPaused ? 'Pause collection' : 'Play collection'}
+                      </button>
+                      <button type="button" className="album-mode-button" aria-label="Shuffle playlist" aria-pressed={player.isShuffle} onClick={toggleShuffle}><ShuffleIcon /></button>
+                      <button type="button" className="album-mode-button" aria-label="Repeat this playlist" aria-pressed={player.isLoop} onClick={() => updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))}><RepeatIcon /></button>
+                    </div>
+                    <div className="folder-edit-tools">
+                      <button type="button" className="text-button" disabled={isDeletingSelected} aria-pressed={folderListMode === 'edit'} onClick={() => {
+                        setFolderListMode(folderListMode === 'edit' ? null : 'edit')
+                        setSelectedFolderVerseIds(new Set())
+                      }}>Edit</button>
+                      <button type="button" className="text-button" aria-pressed={folderListMode === 'reorder'} disabled={isDeletingSelected || (filteredScriptures.length < 2 && folderListMode !== 'reorder')} onClick={() => {
+                        setFolderListMode(folderListMode === 'reorder' ? null : 'reorder')
+                        setSelectedFolderVerseIds(new Set())
+                      }}>{folderListMode === 'reorder' ? 'Done reordering' : 'Reorder'}</button>
+                    </div>
+                    {folderListMode === 'edit' && (
+                      <div className="folder-selection-tools">
+                        <label>
+                          <input type="checkbox" checked={filteredScriptures.length > 0 && filteredScriptures.every((scripture) => selectedFolderVerseIds.has(scripture.id))}
+                            disabled={isDeletingSelected || !filteredScriptures.length} onChange={(event) => {
+                              setSelectedFolderVerseIds(event.target.checked ? new Set(filteredScriptures.map((scripture) => scripture.id)) : new Set())
+                            }} />
+                          Select all
+                        </label>
+                        <button type="button" className="text-button delete-button" disabled={isDeletingSelected || !selectedFolderVerseIds.size} onClick={requestBulkDeletion}>
+                          Delete selected ({selectedFolderVerseIds.size})
+                        </button>
+                      </div>
+                    )}
+                    {folderListMode === 'reorder' && <p className="folder-reorder-hint">Drag the handles or use the up and down arrow keys.</p>}
               </div>
             )}
-            <div className={`verse-list${libraryView === 'grid' ? ' is-grid' : ''}`} role="region" aria-label="Verse list">
-              {filteredScriptures.map((scripture, index) => (
-                <div className={`verse-list-entry${libraryEditingId === scripture.id ? ' is-editing' : ''}`} key={scripture.id}>
-                <button
-                  className="verse-list-play"
-                  type="button"
-                  aria-label={player.isPlaying && playingScripture?.id === scripture.id && !player.isPaused ? 'Pause verse' : 'Play verse'}
-                  aria-describedby={`library-reference-${index}`}
-                  onClick={() => playFromPlaylist(scripture)}
-                >
-                  {player.isPlaying && playingScripture?.id === scripture.id && !player.isPaused ? 'Ⅱ' : '▶'}
-                </button>
-                <button
-                  className={`verse-list-item${selectedScripture?.id === scripture.id ? ' is-selected' : ''}`}
-                  type="button"
-                  onClick={(event) => {
-                    if (verseSheetClosingRef.current) {
-                      if (verseSheetRef.current) {
-                        verseSheetAnimationRef.current = animatePanel(verseSheetRef.current, true, verseSheetAnimationRef.current)
-                      }
-                      verseSheetClosingRef.current = false
-                    }
-                    verseSheetOpenerRef.current = event.currentTarget
-                    setManagedFolderId(null)
-                    selectScripture(scripture)
-                    setIsVerseSheetOpen(true)
-                  }}
-                >
-                  <span className="list-item-topline">
-                    <span className="list-reference" id={`library-reference-${index}`}>{scripture.reference}</span>
-                    <span className="list-translation">{scripture.translation}</span>
-                  </span>
-                  <span className="list-preview">{scripture.text}</span>
-                  {scripture.tags.length > 0 && (
-                    <span className="list-tags">
-                      {scripture.tags.slice(0, 3).map((tag) => `#${tag}`).join('  ')}
+            <div
+              className={`verse-list${libraryView === 'grid' && folderListMode !== 'reorder' ? ' is-grid' : ''}${folderListMode === 'reorder' ? ' is-folder-reordering' : ''}${folderListReorder.draftIds ? ' is-dragging' : ''}`}
+              role="region"
+              aria-label="Verse list"
+              ref={folderListMode === 'reorder' ? folderListReorder.listRef : undefined}
+              onPointerMove={folderListMode === 'reorder' ? folderListReorder.dragOver : undefined}
+              onPointerUp={folderListMode === 'reorder' ? folderListReorder.endDrag : undefined}
+              onPointerCancel={folderListMode === 'reorder' ? folderListReorder.endDrag : undefined}
+              onScroll={() => {
+                if (folderListReorder.dragPointerRef.current) folderListReorder.updateDrag(folderListReorder.dragPointerRef.current.y)
+              }}
+            >
+              {(folderListMode === 'reorder' ? folderListReorder.displayed : filteredScriptures).map((scripture, index) => {
+                const verseDetails = (
+                  <>
+                    <span className="list-item-topline">
+                      <span className="list-reference" id={`library-reference-${index}`}>{scripture.reference}</span>
+                      <span className="list-translation">{scripture.translation}</span>
                     </span>
-                  )}
-                </button>
-                <VerseOptions
-                  scripture={scripture}
-                  folders={folders}
-                  label="Verse options"
-                  describedBy={`library-reference-${index}`}
-                  className="verse-list-options"
-                  onEdit={() => setLibraryEditingId(scripture.id)}
-                  onMove={(folderId) => folderId === null ? requestVerseConfirmation('remove-folder', scripture) : moveScriptureToFolder(scripture, folderId)}
-                  onDelete={() => requestVerseConfirmation('delete', scripture)}
-                  onNotice={setLibraryNotice}
-                />
-                {libraryEditingId === scripture.id && (
-                  <VerseEditForm
-                    scripture={scripture}
-                    onSave={(reference, translation, text) => updateManualScripture(scripture, reference, translation, text)}
-                    onClose={() => setLibraryEditingId(null)}
-                    onNotice={setLibraryNotice}
-                  />
-                )}
-                </div>
-              ))}
+                    <span className="list-preview">{scripture.text}</span>
+                    {scripture.tags.length > 0 && (
+                      <span className="list-tags">
+                        {scripture.tags.slice(0, 3).map((tag) => `#${tag}`).join('  ')}
+                      </span>
+                    )}
+                  </>
+                )
+                return (
+                  <div className={`verse-list-entry${libraryEditingId === scripture.id ? ' is-editing' : ''}${folderListReorder.dragId === scripture.id ? ' is-drag-source' : ''}`} data-track-id={scripture.id} key={scripture.id}>
+                    {folderListMode === 'reorder' ? (
+                      <button className="playlist-track-handle folder-list-handle" type="button" data-handle-id={scripture.id}
+                        aria-label={`Reorder ${scripture.reference}`} title="Drag to reorder, or use the up and down arrow keys"
+                        onPointerDown={(event) => folderListReorder.startDrag(event, scripture.id)}
+                        onKeyDown={(event) => folderListReorder.keyboardMove(event, scripture.id)}>
+                        <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="7" cy="5" r="1.4" /><circle cx="13" cy="5" r="1.4" /><circle cx="7" cy="10" r="1.4" /><circle cx="13" cy="10" r="1.4" /><circle cx="7" cy="15" r="1.4" /><circle cx="13" cy="15" r="1.4" /></svg>
+                      </button>
+                    ) : folderListMode !== 'edit' && <button
+                      className="verse-list-play"
+                      type="button"
+                      aria-label={player.isPlaying && playingScripture?.id === scripture.id && !player.isPaused ? 'Pause verse' : 'Play verse'}
+                      aria-describedby={`library-reference-${index}`}
+                      onClick={() => playFromPlaylist(scripture)}
+                    >
+                      {player.isPlaying && playingScripture?.id === scripture.id && !player.isPaused ? 'Ⅱ' : '▶'}
+                    </button>}
+                    {folderListMode === 'edit' ? (
+                      <label className="verse-list-item folder-select-item">
+                        <input type="checkbox" className="folder-select-checkbox" aria-label={`Select ${scripture.reference}`}
+                          checked={selectedFolderVerseIds.has(scripture.id)} disabled={isDeletingSelected} onChange={(event) => {
+                            const checked = event.target.checked
+                            setSelectedFolderVerseIds((current) => {
+                              const next = new Set(current)
+                              if (checked) next.add(scripture.id)
+                              else next.delete(scripture.id)
+                              return next
+                            })
+                          }} />
+                        {verseDetails}
+                      </label>
+                    ) : isMobileLibrary ? (
+                      <div className="verse-list-item">{verseDetails}</div>
+                    ) : (
+                      <button
+                        className={`verse-list-item${selectedScripture?.id === scripture.id ? ' is-selected' : ''}`}
+                        type="button"
+                        onClick={() => {
+                          selectScripture(scripture)
+                        }}
+                      >
+                        {verseDetails}
+                      </button>
+                    )}
+                    {folderListMode !== 'edit' && <VerseOptions
+                      scripture={scripture}
+                      folders={folders}
+                      label="Verse options"
+                      describedBy={`library-reference-${index}`}
+                      className="verse-list-options"
+                      onEdit={() => setLibraryEditingId(scripture.id)}
+                      onMove={(folderId) => folderId === null ? requestVerseConfirmation('remove-folder', scripture) : moveScriptureToFolder(scripture, folderId)}
+                      onDelete={() => requestVerseConfirmation('delete', scripture)}
+                      onNotice={setLibraryNotice}
+                    />}
+                    {folderListMode !== 'edit' && libraryEditingId === scripture.id && (
+                      <VerseEditForm
+                        scripture={scripture}
+                        onSave={(reference, translation, text) => updateManualScripture(scripture, reference, translation, text)}
+                        onClose={() => setLibraryEditingId(null)}
+                        onNotice={setLibraryNotice}
+                      />
+                    )}
+                  </div>
+                )
+              })}
               {filteredScriptures.length === 0 && (
                 <p className="empty-list">No verses match this view.</p>
               )}
             </div>
+            {folderListMode === 'reorder' && folderListReorder.notice && <p className="playlist-notice" role="status">{folderListReorder.notice}</p>}
             {libraryNotice && <p className="playlist-notice" role="status">{libraryNotice}</p>}
             <p className="local-note">
               <span aria-hidden="true">⌂</span> Saved privately on this device
@@ -2532,127 +2588,9 @@ function App() {
             </div>
           </aside>
 
-          <section
-            ref={verseSheetRef}
-            className={`study-panel${isVerseSheetOpen && selectedScripture && !isManagingFolder ? ' is-verse-sheet-open' : ''}${isManagingFolder ? ' is-managing-folder' : ''}`}
-            aria-label="Verse study"
-          >
-            {activeFolderId && isManagingFolder ? (
-              <section className="folder-album" aria-labelledby="folder-album-title">
-                <button className="text-button folder-manage-back" type="button" onClick={() => {
-                  setManagedFolderId(null)
-                  window.requestAnimationFrame(() => folderManagementButtonRef.current?.focus())
-                }}>
-                  <span aria-hidden="true">←</span> Back to verses
-                </button>
-                <div className="folder-album-heading">
-                  <div className="folder-album-art">
-                    <FolderIcon name={folderById.get(activeFolderId)?.icon ?? 'folder'} />
-                  </div>
-                  <div className="folder-album-identity">
-                    <p className="eyebrow">FOLDER PLAYLIST</p>
-                    <h2 id="folder-album-title">
-                      <button
-                        className="album-title-button"
-                        type="button"
-                        aria-haspopup="dialog"
-                        onClick={() => {
-                          const folder = folderById.get(activeFolderId)
-                          if (folder) editFolder(folder)
-                        }}
-                      >
-                        {folderById.get(activeFolderId)?.name ?? 'Folder'}
-                      </button>
-                    </h2>
-                  </div>
-                  <div className="folder-album-details">
-                    {folderById.get(activeFolderId)?.description && (
-                      <p className="album-description">{folderById.get(activeFolderId)?.description}</p>
-                    )}
-                    <p>
-                      {filteredScriptures.length} {filteredScriptures.length === 1 ? 'verse' : 'verses'}
-                      {query.trim() ? ' matching your search' : ''}
-                    </p>
-                    <div className="album-playback-actions">
-                      {filteredScriptures.length > 0 && (
-                        <button
-                          className="button button-primary album-play-button"
-                          type="button"
-                          onClick={togglePlaylistPlayback}
-                        >
-                          <span aria-hidden="true">▶</span> Play collection
-                        </button>
-                      )}
-                      <button
-                        className="album-mode-button"
-                        type="button"
-                        aria-label="Shuffle playlist"
-                        aria-pressed={player.isShuffle}
-                        onClick={toggleShuffle}
-                      >
-                        <ShuffleIcon />
-                      </button>
-                      <button
-                        className="album-mode-button"
-                        type="button"
-                        aria-label="Repeat this playlist"
-                        aria-pressed={player.isLoop}
-                        onClick={() => updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))}
-                      >
-                        <RepeatIcon />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <FolderPlaylist
-                  scriptures={filteredScriptures}
-                  folders={folders}
-                  currentId={playerScripture?.id}
-                  onPlay={playFromPlaylist}
-                  onReorder={(ids) => reorderFolderVerses(activeFolderId, ids)}
-                  onMove={(scripture, folderId) => {
-                    if (folderId === null) {
-                      requestVerseConfirmation('remove-folder', scripture)
-                    } else {
-                      moveScriptureToFolder(scripture, folderId)
-                    }
-                  }}
-                  onEdit={updateManualScripture}
-                  onDelete={(scripture) => requestVerseConfirmation('delete', scripture)}
-                />
-                {filteredScriptures.some((scripture) => isEsvTranslation(scripture.translation)) && (
-                  <EsvAttribution className="verse-copyright" />
-                )}
-              </section>
-            ) : selectedScripture ? (
+          <section className="study-panel" aria-label="Verse study">
+            {selectedScripture ? (
               <>
-                {isVerseSheetOpen && (
-                  <div className="verse-sheet-header">
-                    <button
-                      ref={verseSheetCloseRef}
-                      className="verse-sheet-close"
-                      type="button"
-                      aria-label="Collapse verse"
-                      onClick={closeVerseSheet}
-                    >
-                      <span aria-hidden="true" />
-                    </button>
-                    <button
-                      className="verse-sheet-expand"
-                      type="button"
-                      aria-label="Open full player"
-                      aria-haspopup="dialog"
-                      onClick={(event) => {
-                        if (event.detail !== 0 && performance.now() < suppressPlayerClickUntilRef.current) return
-                        setIsPlayerOpen(true)
-                      }}
-                    >
-                      <svg aria-hidden="true" viewBox="0 0 24 24">
-                        <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
-                      </svg>
-                    </button>
-                  </div>
-                )}
                 <div className="study-topline">
                   <span className="section-label">YOUR VERSE</span>
                   <div className="study-tools">
@@ -2699,8 +2637,6 @@ function App() {
                         key={tag.toLocaleLowerCase()}
                         type="button"
                         onClick={() => {
-                          setIsVerseSheetOpen(false)
-                          setManagedFolderId(null)
                           setActiveTag(tag)
                           setActiveFolderId(null)
                           setMobileLibraryView('folder')
@@ -2825,7 +2761,7 @@ function App() {
       </main>
       {hasPlayer && playerScripture && (
         <section
-          className={`bottom-player${playerScripture.audioId ? ' has-recording' : ''}${isVerseSheetOpen && selectedScripture && !isManagingFolder ? ' is-verse-sheet-open' : ''}`}
+          className={`bottom-player${playerScripture.audioId ? ' has-recording' : ''}`}
           aria-label="Verse playlist player"
           aria-hidden={isPlayerOpen}
           onClick={() => setIsPlayerOpen(true)}
@@ -3119,6 +3055,8 @@ function App() {
               ? 'Remove from folder?'
               : verseConfirmation.action === 'delete-folder'
                 ? 'Delete playlist?'
+                : verseConfirmation.action === 'delete-selected'
+                ? 'Delete selected verses?'
                 : 'Delete verse?'}
           </h2>
           <p id="verse-confirmation-description">
@@ -3126,6 +3064,8 @@ function App() {
               ? folderDeletionWarning(verseConfirmation.folder)
               : verseConfirmation.action === 'remove-folder'
               ? `Remove ${verseConfirmation.scripture.reference} from this folder? It will remain in All verses.`
+              : verseConfirmation.action === 'delete-selected'
+              ? `Permanently delete ${verseConfirmation.scriptures.length} selected ${verseConfirmation.scriptures.length === 1 ? 'verse' : 'verses'} from My Treasures, including their uploaded audio and practice history? This cannot be undone.`
               : `Delete ${verseConfirmation.scripture.reference} from your library? This permanently removes the verse${verseConfirmation.scripture.audioId ? ', its uploaded audio recording,' : ''} and its practice history. This cannot be undone.`}
           </p>
           <div className="verse-confirmation-actions">
@@ -3137,6 +3077,8 @@ function App() {
                 ? 'Remove from folder'
                 : verseConfirmation.action === 'delete-folder'
                   ? 'Delete playlist'
+                  : verseConfirmation.action === 'delete-selected'
+                    ? 'Delete selected verses'
                   : 'Delete verse'}
             </button>
           </div>
@@ -4394,17 +4336,6 @@ function AddScriptureForm({
   )
 }
 
-type FolderPlaylistProps = {
-  scriptures: Scripture[]
-  folders: ScriptureFolder[]
-  currentId: string | undefined
-  onPlay: (scripture: Scripture) => void
-  onReorder: (orderedIds: string[]) => void
-  onMove: (scripture: Scripture, folderId: string | null) => void
-  onEdit: (scripture: Scripture, reference: string, translation: string, text: string) => string | null
-  onDelete: (scripture: Scripture) => void
-}
-
 function copyableVerse(scripture: Scripture) {
   const notice = scripture.copyright
     ? ` ${scripture.copyright}`
@@ -4548,19 +4479,9 @@ function VerseEditForm({ scripture, onSave, onClose, onNotice }: {
   )
 }
 
-function FolderPlaylist({
-  scriptures,
-  folders,
-  currentId,
-  onPlay,
-  onReorder,
-  onMove,
-  onEdit,
-  onDelete,
-}: FolderPlaylistProps) {
+function useFolderReorder(scriptures: Scripture[], onReorder: (orderedIds: string[]) => void, resetKey?: string) {
   const [draftIds, setDraftIds] = useState<string[] | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const draggingIdRef = useRef<string | null>(null)
   const draftRef = useRef<string[] | null>(null)
@@ -4571,6 +4492,21 @@ function FolderPlaylist({
   const focusHandleIdRef = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const dragScrollFrameRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    setNotice('')
+    if (!draggingIdRef.current) return
+    if (dragScrollFrameRef.current !== null) cancelAnimationFrame(dragScrollFrameRef.current)
+    dragScrollFrameRef.current = null
+    if (dragRowRef.current) dragRowRef.current.style.transform = ''
+    draggingIdRef.current = null
+    draftRef.current = null
+    dragPointerRef.current = null
+    dragRowRef.current = null
+    rowPositionsRef.current = null
+    setDraftIds(null)
+    setDragId(null)
+  }, [resetKey])
 
   const byId = new Map(scriptures.map((scripture) => [scripture.id, scripture]))
   const displayed = (draftIds ?? scriptures.map((scripture) => scripture.id))
@@ -4680,21 +4616,32 @@ function FolderPlaylist({
     dragScrollFrameRef.current = null
     const list = listRef.current
     const pointer = dragPointerRef.current
-    if (!list || !pointer || list.scrollHeight <= list.clientHeight) return
+    if (!list || !pointer) return
+    const scrollList = list.scrollHeight > list.clientHeight
     const bounds = list.getBoundingClientRect()
+    const dockTop = document.querySelector<HTMLElement>('.bottom-player')?.getBoundingClientRect().top ?? window.innerHeight
+    const navTop = document.querySelector<HTMLElement>('.app-navigation')?.getBoundingClientRect().top ?? window.innerHeight
+    const top = scrollList ? bounds.top : 0
+    const bottom = scrollList ? bounds.bottom : Math.min(window.innerHeight, dockTop, navTop)
     const edge = 36
-    const distance = pointer.y < bounds.top + edge
-      ? -Math.min(12, Math.max(0, (bounds.top + edge - pointer.y) / 3))
-      : pointer.y > bounds.bottom - edge
-        ? Math.min(12, Math.max(0, (pointer.y - bounds.bottom + edge) / 3))
+    const distance = pointer.y < top + edge
+      ? -Math.min(12, Math.max(0, (top + edge - pointer.y) / 3))
+      : pointer.y > bottom - edge
+        ? Math.min(12, Math.max(0, (pointer.y - bottom + edge) / 3))
         : 0
     if (!distance) return
-    const lastRow = list.querySelector<HTMLElement>('[data-track-id]:last-child')
-    if (!lastRow) return
-    const maxScroll = Math.max(0, lastRow.offsetTop + lastRow.offsetHeight - list.clientHeight)
-    const previous = list.scrollTop
-    list.scrollTop = Math.max(0, Math.min(maxScroll, previous + distance))
-    if (list.scrollTop === previous) return
+    if (scrollList) {
+      const lastRow = list.querySelector<HTMLElement>('[data-track-id]:last-child')
+      if (!lastRow) return
+      const maxScroll = Math.max(0, lastRow.offsetTop + lastRow.offsetHeight - list.clientHeight)
+      const previous = list.scrollTop
+      list.scrollTop = Math.max(0, Math.min(maxScroll, previous + distance))
+      if (list.scrollTop === previous) return
+    } else {
+      const previous = window.scrollY
+      window.scrollBy(0, distance)
+      if (window.scrollY === previous) return
+    }
     updateDrag(pointer.y)
     dragScrollFrameRef.current = requestAnimationFrame(scrollDuringDrag)
   }
@@ -4727,7 +4674,7 @@ function FolderPlaylist({
     dragRowRef.current = null
     setDraftIds(null)
     setDragId(null)
-    if (!id || !finalIds) return
+    if (!id || !finalIds || event.type === 'pointercancel') return
     if (finalIds.some((value, index) => value !== scriptures[index]?.id)) {
       focusHandleIdRef.current = id
       onReorder(finalIds)
@@ -4746,103 +4693,7 @@ function FolderPlaylist({
     setNotice(`${byId.get(id)?.reference ?? 'Verse'} moved to position ${target + 1} of ${ids.length}.`)
   }
 
-  return (
-    <div className="playlist-section">
-      <div className="playlist-section-heading">
-        <h3>Playlist ({scriptures.length})</h3>
-        {scriptures.length > 1 && (
-          <span className="playlist-reorder-hint">
-            <svg aria-hidden="true" viewBox="0 0 20 20">
-              <circle cx="7" cy="5" r="1.4" />
-              <circle cx="13" cy="5" r="1.4" />
-              <circle cx="7" cy="10" r="1.4" />
-              <circle cx="13" cy="10" r="1.4" />
-              <circle cx="7" cy="15" r="1.4" />
-              <circle cx="13" cy="15" r="1.4" />
-            </svg>
-            Drag to reorder verses
-          </span>
-        )}
-      </div>
-      <div
-        className={`playlist-track-list${draftIds ? ' is-dragging' : ''}`}
-        ref={listRef}
-        aria-label="Verses in this collection"
-        role="list"
-        onPointerMove={dragOver}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onScroll={() => {
-          if (dragPointerRef.current) updateDrag(dragPointerRef.current.y)
-        }}
-      >
-        {displayed.map((scripture) => {
-          const isCurrent = currentId === scripture.id
-          return (
-            <div
-              className={`playlist-track${isCurrent ? ' is-selected' : ''}${dragId === scripture.id ? ' is-drag-source' : ''}`}
-              data-track-id={scripture.id}
-              key={scripture.id}
-              role="listitem"
-            >
-              <div className="playlist-track-row">
-                <button
-                  className="playlist-track-handle"
-                  type="button"
-                  data-handle-id={scripture.id}
-                  aria-label={`Reorder ${scripture.reference}`}
-                  title="Drag to reorder, or use the up and down arrow keys"
-                  disabled={scriptures.length < 2}
-                  onPointerDown={(event) => startDrag(event, scripture.id)}
-                  onKeyDown={(event) => keyboardMove(event, scripture.id)}
-                >
-                  <svg aria-hidden="true" viewBox="0 0 20 20">
-                    <circle cx="7" cy="5" r="1.4" />
-                    <circle cx="13" cy="5" r="1.4" />
-                    <circle cx="7" cy="10" r="1.4" />
-                    <circle cx="13" cy="10" r="1.4" />
-                    <circle cx="7" cy="15" r="1.4" />
-                    <circle cx="13" cy="15" r="1.4" />
-                  </svg>
-                </button>
-                <button
-                  className="playlist-track-main"
-                  type="button"
-                  aria-current={isCurrent ? 'true' : undefined}
-                  onClick={() => onPlay(scripture)}
-                >
-                  <span className="playlist-track-reference">{scripture.reference}</span>
-                  <span className="playlist-track-preview">{scripture.text}</span>
-                </button>
-                <span className="playlist-track-translation">{scripture.translation}</span>
-                <VerseOptions
-                  scripture={scripture}
-                  folders={folders}
-                  label={`Options for ${scripture.reference}`}
-                  onEdit={() => setEditingId(scripture.id)}
-                  onMove={(folderId) => onMove(scripture, folderId)}
-                  onDelete={() => onDelete(scripture)}
-                  onNotice={setNotice}
-                />
-              </div>
-              {editingId === scripture.id && (
-                <VerseEditForm scripture={scripture} onSave={(reference, translation, text) => onEdit(scripture, reference, translation, text)} onClose={() => setEditingId(null)} onNotice={setNotice} />
-              )}
-            </div>
-          )
-        })}
-        {scriptures.length === 0 && <p className="empty-list">No verses match this view.</p>}
-      </div>
-      {notice && <p className="playlist-notice" role="status">{notice}</p>}
-      <p className="playlist-order-note">
-        <svg aria-hidden="true" viewBox="0 0 20 20">
-          <circle cx="10" cy="10" r="7.5" />
-          <path d="M10 9v5M10 6.2v.1" />
-        </svg>
-        Playlist order is custom for this folder and does not change the order in All verses.
-      </p>
-    </div>
-  )
+  return { displayed, draftIds, dragId, notice, listRef, dragPointerRef, startDrag, updateDrag, dragOver, endDrag, keyboardMove }
 }
 
 function FolderDetailsDialog({
