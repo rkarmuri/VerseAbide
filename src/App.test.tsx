@@ -405,9 +405,31 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' })).toBeInTheDocument()
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'My Treasures' }))
     expect(window.location.pathname).toBe('/my-verses')
-    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
     expect(screen.getByRole('dialog', { name: 'Add a verse' })).toBeInTheDocument()
+  })
+
+  it('creates a first folder from the welcome screen and keeps it accessible after reload', async () => {
+    const app = renderApp('/my-verses')
+    for (const feature of ['Folders', 'Tags', 'Add Verses', 'Playlists']) {
+      expect(screen.getByRole('heading', { name: feature })).toBeInTheDocument()
+    }
+    const create = screen.getByRole('button', { name: 'Create Your First Folder' })
+    await user.click(create)
+    await user.click(within(screen.getByRole('dialog', { name: 'Create New Folder' })).getByRole('button', { name: 'Cancel' }))
+    expect(create).toHaveFocus()
+    await user.click(create)
+    await user.type(screen.getByLabelText('Folder Name'), 'Prayer')
+    await user.click(within(screen.getByRole('dialog', { name: 'Create New Folder' })).getByRole('button', { name: 'Create Folder' }))
+    expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Prayer 0' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a verse' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Verse playlist player' })).not.toBeInTheDocument()
+    app.unmount()
+    renderApp('/my-verses')
+    expect(screen.getByRole('button', { name: 'Prayer 0' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create Your First Folder' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -549,7 +571,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: `Play ${first.reference}, week 1, Adults & Youth` }))
     expect(speech.synthesis.resume).toHaveBeenCalled()
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'My Treasures' }))
-    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeVisible()
     expect(screen.getByText('Playing 2026 Weekly Verses')).toBeInTheDocument()
     await user.click(within(screen.getByRole('region', { name: 'Verse playlist player' })).getByRole('button', { name: 'Next verse' }))
     expect(lastUtterance(speech.synthesis).text).toContain('Romans 8:8')
@@ -693,7 +715,7 @@ describe('VerseAbide application', () => {
   it.each([
     ['/', 'Let His Word live in you.', 'Home'],
     ['/verses', 'Church Scripture Memory', 'Weekly Verses'],
-    ['/my-verses', 'A verse worth keeping.', 'My Treasures'],
+    ['/my-verses', 'My Treasures', 'My Treasures'],
     ['/practice', 'Practice & Recall', 'Practice'],
     ['/reference', 'Reference', 'Reference'],
   ])('opens %s directly', (path, heading, label) => {
@@ -733,7 +755,7 @@ describe('VerseAbide application', () => {
   it.each([
     ['Home', 'Let His Word live in you.'],
     ['Weekly Verses', 'Church Scripture Memory'],
-    ['My Treasures', 'A verse worth keeping.'],
+    ['My Treasures', 'My Treasures'],
     ['Practice', 'Practice & Recall'],
     ['Settings', 'Settings'],
   ])('opens %s at the top when leaving Reference', async (destination, heading) => {
@@ -766,7 +788,7 @@ describe('VerseAbide application', () => {
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Reference' }))
     expect(scrollTo).not.toHaveBeenCalled()
     act(() => window.history.back())
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeInTheDocument())
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
     scrollTo.mockClear()
     act(() => frame?.(0))
@@ -979,7 +1001,7 @@ describe('VerseAbide application', () => {
         'Saved verses could not be read. Add a verse to start a fresh library.',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeInTheDocument()
   })
 
   it('reports unreadable saved folders and continues with an empty folder list', () => {
@@ -1036,7 +1058,7 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Local storage is unavailable. Your verses will not persist after closing this page.',
     )
-    expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeInTheDocument()
   })
 
   it.each([
@@ -1524,7 +1546,7 @@ describe('VerseAbide application', () => {
   it('adds a verse with normalized tags and closes the modal after saving', async () => {
     seedLibrary([], [{ id: 'marriage', name: 'Marriage preparation' }])
     renderApp()
-    expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
     await openManualAddForm(user)
 
     const addDialog = screen.getByRole('dialog', { name: 'Add a verse' })
@@ -2627,7 +2649,7 @@ describe('VerseAbide application', () => {
     expect(dialog).toHaveTextContent('its uploaded audio recording')
     await user.click(within(dialog).getByRole('button', { name: 'Delete verse' }))
     await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument(),
+      expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeInTheDocument(),
     )
     expect(window.location.pathname).toBe('/my-verses')
     expect(screen.getByRole('button', { name: 'Add your first verse' })).toBeInTheDocument()
@@ -4174,7 +4196,7 @@ describe('VerseAbide application', () => {
     expect(
       screen.getByText('Saved verses could not be read. Add a verse to start a fresh library.'),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /My Treasures/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeInTheDocument()
   })
 
   it('reports corrupt folder data when scripture data is valid', () => {

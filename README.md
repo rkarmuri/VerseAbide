@@ -6,6 +6,7 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 
 - Add verses manually or browse NASB, NLT, and NKJV through API.Bible and ESV through Crossway. Available API.Bible translations depend on your API key.
 - Organize verses with folders and tags. Search your library, filter by folder or tag, and customize folder names, descriptions, and icons.
+- An empty My Treasures library introduces folders, tags, verses, and playlists; create a first folder or add a verse directly. Existing empty folders remain accessible.
 - On laptop, desktop, and landscape tablets, My Treasures places folders, the verse list, and the selected verse side by side. On mobile, switch between All verses and playlists and use the verse list's playback and options controls. Folders show the same preview as All verses on tablet and desktop. Tablet and desktop users can switch between list and grid views; every verse offers playback and options to edit manual entries, move, copy, or delete.
 - Listen using a device-provided voice or an uploaded recording (up to 25 MB), with adjustable playback speed.
 - Play the featured weekly verse directly from its card; album verse controls play the selected verse and its visible queue.

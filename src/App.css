@@ -2841,6 +2841,152 @@ body:has(.expanded-player[open]) {
 .add-form-reset svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .add-form > .form-actions .button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
+.treasures-welcome {
+  max-width: 930px;
+  margin: 0 auto;
+  padding: 2px 0 0;
+  text-align: center;
+}
+
+.treasures-welcome h1 {
+  margin: 0;
+  color: var(--ink);
+  font: 500 clamp(38px, 5vw, 58px)/1.1 var(--serif);
+}
+
+.treasures-welcome-intro {
+  margin: 14px 0 40px;
+  color: var(--ink);
+  font: 400 clamp(17px, 2vw, 23px)/1.45 var(--serif);
+}
+
+.treasures-welcome-features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 28px;
+  text-align: left;
+}
+
+.treasures-welcome-feature {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 134px;
+  padding: 18px 26px;
+  border: 1px solid var(--surface-border);
+  border-radius: 18px;
+  background: var(--panel-muted);
+}
+
+.treasures-welcome-icon {
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  flex: 0 0 74px;
+  border-radius: 17px;
+  background: var(--surface-selected);
+  color: var(--green-dark);
+}
+
+.treasures-welcome-icon svg {
+  width: 43px;
+  height: 43px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.treasures-welcome-feature > div {
+  min-width: 0;
+  margin-left: 24px;
+  padding-left: 28px;
+  border-left: 1px solid var(--surface-border);
+}
+
+.treasures-welcome-feature h2 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font: 600 27px/1.1 var(--serif);
+}
+
+.treasures-welcome-feature p {
+  margin: 0;
+  color: var(--ink);
+  font-size: calc(15px * var(--font-scale, 1));
+  line-height: 1.5;
+}
+
+.treasures-welcome-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  margin-top: 40px;
+}
+
+.treasures-welcome-create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 58px;
+  width: min(100%, 388px);
+  padding: 10px 24px;
+  border: 0;
+  border-radius: 999px;
+  background: #c9e995;
+  color: #14281a;
+  font-size: calc(17px * var(--font-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.treasures-welcome-create span {
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.treasures-welcome-create:hover { background: #b8df7b; }
+.treasures-welcome-add {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--green-dark);
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+:root[data-theme='dark'] .treasures-welcome-feature {
+  border-color: #31563a;
+  background: #08291b;
+}
+
+:root[data-theme='dark'] .treasures-welcome-icon {
+  background: #315831;
+  color: #d0ea9e;
+}
+
+:root[data-theme='dark'] .treasures-welcome-feature > div { border-color: #72885a; }
+
+@media (max-width: 760px) {
+  .treasures-welcome-intro { margin-bottom: 26px; }
+  .treasures-welcome-features { grid-template-columns: 1fr; gap: 12px; }
+  .treasures-welcome-feature { min-height: 110px; padding: 16px; }
+  .treasures-welcome-icon { width: 60px; height: 60px; flex-basis: 60px; border-radius: 14px; }
+  .treasures-welcome-icon svg { width: 34px; height: 34px; }
+  .treasures-welcome-feature > div { margin-left: 16px; padding-left: 18px; }
+  .treasures-welcome-feature h2 { font-size: 23px; }
+  .treasures-welcome-feature p { font-size: calc(13px * var(--font-scale, 1)); }
+  .treasures-welcome-actions { margin-top: 26px; }
+}
+
 .empty-study {
   display: flex;
   flex-direction: column;

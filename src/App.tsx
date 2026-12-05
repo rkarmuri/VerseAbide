@@ -793,6 +793,7 @@ function App() {
     0,
   )
   const hasCollection = scriptures.length > 0
+  const hasLibraryContent = hasCollection || folders.length > 0
   const hasPlayer = hasCollection || Boolean(playingScripture)
   const allTags = [
     ...new Map(
@@ -2175,16 +2176,35 @@ function App() {
             onNavigate={followDestination}
           />
         )}
-        {pathname === '/my-verses' && !hasCollection && (
-          <div className="empty-study" aria-label="Empty personal library">
-            <div className="empty-mark" aria-hidden="true">V</div>
-            <p className="eyebrow">START YOUR COLLECTION</p>
-            <h1>A verse worth keeping.</h1>
-            <p>Choose NASB, NLT, NKJV, or ESV—or add your own verse—to begin listening and practicing.</p>
-            <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
-              Add your first verse <span aria-hidden="true">→</span>
-            </button>
-          </div>
+        {pathname === '/my-verses' && !hasLibraryContent && (
+          <section className="treasures-welcome" aria-labelledby="treasures-welcome-title">
+            <h1 id="treasures-welcome-title">My Treasures</h1>
+            <p className="treasures-welcome-intro">Your personal library of verses to keep, organize, and practice.</p>
+            <div className="treasures-welcome-features">
+              <article className="treasures-welcome-feature">
+                <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5.5h6l2 2H21v10.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /></svg></span>
+                <div><h2>Folders</h2><p>Organize verses by topic (e.g., Faith, Prayer, Promises).</p></div>
+              </article>
+              <article className="treasures-welcome-feature">
+                <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12 12 3h8v8l-9 9a1.5 1.5 0 0 1-2.1 0L3 14.1a1.5 1.5 0 0 1 0-2.1ZM16.5 7.5h.01" /></svg></span>
+                <div><h2>Tags</h2><p>Find and group verses (e.g., Promise, Command, Prayer).</p></div>
+              </article>
+              <article className="treasures-welcome-feature">
+                <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 18V6a3 3 0 0 1 3-3h11v15H8a3 3 0 0 0-3 3m0-3a3 3 0 0 0 3 3h11M9 7h6" /></svg></span>
+                <div><h2>Add Verses</h2><p>Keep verses inside folders for easy revision.</p></div>
+              </article>
+              <article className="treasures-welcome-feature">
+                <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h13M3 11h10M3 16h8M16 12l5 3.5-5 3.5z" /></svg></span>
+                <div><h2>Playlists</h2><p>Listen in order, repeat, or shuffle as you practice and memorize.</p></div>
+              </article>
+            </div>
+            <div className="treasures-welcome-actions">
+              <button ref={folderButtonRef} className="treasures-welcome-create" type="button" aria-haspopup="dialog" onClick={() => { setFolderError(''); setIsCreatingFolder(true) }}>
+                <span aria-hidden="true">+</span> Create Your First Folder
+              </button>
+              <button className="treasures-welcome-add" type="button" onClick={() => setIsAdding(true)}>Add your first verse</button>
+            </div>
+          </section>
         )}
         {pathname === '/verses' && (
           <WeeklyVerses
@@ -2282,7 +2302,7 @@ function App() {
             <a href="/" onClick={(event) => followDestination(event, '/')}>Go to Home</a>
           </section>
         )}
-        {pathname === '/my-verses' && hasCollection && (
+        {pathname === '/my-verses' && hasLibraryContent && (
         <div className={`workspace is-mobile-${mobileLibraryView}`}>
           <aside className="library-panel" aria-label="Your scripture library">
             <div className="library-header">
