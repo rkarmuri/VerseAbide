@@ -2002,6 +2002,37 @@ body:has(.expanded-player[open]) {
   font-size: 14px;
 }
 
+.expanded-reference-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid rgb(245 243 234 / 30%);
+  border-radius: 999px;
+  background: rgb(245 243 234 / 8%);
+  color: #f5f3ea;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.expanded-reference-link:hover {
+  background: rgb(245 243 234 / 16%);
+}
+
+.expanded-reference-link svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 .expanded-speed {
   flex: 0 0 auto;
   text-align: center;
@@ -4646,29 +4677,6 @@ body:has(.expanded-player[open]) {
 }
 
 @media (min-width: 761px) and (max-width: 1200px) {
-  .topbar-actions .theme-control-label {
-    display: none;
-  }
-
-  .topbar-actions .theme-control button {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-  }
-
-  .topbar-actions .theme-control button svg {
-    display: block;
-    width: 17px;
-    height: 17px;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 1.6;
-  }
-
   .app-navigation a {
     padding: 0 7px;
   }
@@ -4770,113 +4778,30 @@ body:has(.expanded-player[open]) {
 
 }
 
-.topbar-actions .header-theme-control {
-  --header-theme-active: var(--green);
-  position: relative;
-  isolation: isolate;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-:root[data-theme='dark'] .header-theme-control {
-  --header-theme-active: #4e6948;
-}
-
-:root[data-theme='dark'] .topbar-actions .header-theme-control {
-  background: transparent;
-}
-
-.header-theme-control::before {
-  position: absolute;
-  z-index: -1;
-  inset: 5px 8px;
-  border: 1px solid var(--surface-border);
-  border-radius: 999px;
-  background: var(--surface-alt);
-  box-shadow: none;
-  content: '';
-}
-
-.header-theme-control::after {
-  position: absolute;
-  z-index: -1;
-  top: 6px;
-  left: 9px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--header-theme-active);
-  transform: translateX(0);
-  transition: transform 450ms cubic-bezier(.22, 1, .36, 1), background-color 450ms ease;
-  content: '';
-}
-
-.header-theme-control.is-dark::after {
-  transform: translateX(38px);
-}
-
-.topbar-actions .header-theme-control button {
-  position: relative;
-  isolation: isolate;
+.settings-link {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  min-height: 44px;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  transition: color 450ms ease;
-}
-
-.header-theme-control button[aria-pressed='true'],
-:root[data-theme='dark'] .header-theme-control button[aria-pressed='true'] {
-  background: transparent;
-}
-
-.header-theme-control button:hover:not([aria-pressed='true']) {
-  background: transparent;
-}
-
-.header-theme-control button::before {
-  position: absolute;
-  z-index: -1;
-  width: 32px;
-  height: 32px;
+  border: 1px solid var(--surface-border);
   border-radius: 50%;
-  content: '';
+  background: var(--surface-selected);
+  color: var(--green-dark);
 }
 
-.header-theme-control button:hover:not([aria-pressed='true'])::before {
+.settings-link:hover,
+.settings-link[aria-current='page'] {
   background: var(--surface-hover);
 }
 
-.header-theme-control button:first-child::before,
-.header-theme-control button:first-child svg {
-  transform: translateX(3px);
-}
-
-.header-theme-control button:last-child::before,
-.header-theme-control button:last-child svg {
-  transform: translateX(-3px);
-}
-
-.header-theme-control button svg {
-  display: block;
-  width: 18px;
-  height: 18px;
+.settings-link svg {
+  width: 23px;
+  height: 23px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.6;
-}
-
-.header-theme-control .theme-control-label {
-  display: none;
+  stroke-width: 1.7;
 }
 
 .settings-appearance .theme-control button {
@@ -4900,6 +4825,16 @@ body:has(.expanded-player[open]) {
   margin: 0 auto;
   padding-bottom: 12px;
 }
+.settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.settings-back:hover { text-decoration: underline; }
 .settings-page > h1 {
   min-height: 60px;
   margin: 0 0 12px;

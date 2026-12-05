@@ -102,6 +102,8 @@ describe('API.Bible server proxy', () => {
     ['chapters&bibleId=bible-1&bookId=GEN', '/bibles/bible-1/books/GEN/chapters'],
     ['verses&bibleId=bible-1&chapterId=GEN.1', '/bibles/bible-1/chapters/GEN.1/verses'],
     ['verse&bibleId=bible-1&verseId=GEN.1.1', '/bibles/bible-1/verses/GEN.1.1?content-type=text&include-titles=false&include-verse-numbers=false'],
+    ['chapter&bibleId=bible-1&chapterId=GEN.1', '/bibles/bible-1/chapters/GEN.1?content-type=html&include-titles=true&include-verse-numbers=true&include-verse-spans=true'],
+    ['search&bibleId=bible-1&query=hope+peace&offset=20', '/bibles/bible-1/search?query=hope+peace&limit=20&offset=20'],
   ])('proxies the %s request to the expected path', async (query, path) => {
     const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ data: [] }) }))
     vi.stubGlobal('fetch', fetch)
@@ -122,6 +124,8 @@ describe('API.Bible server proxy', () => {
     ['chapters&bibleId=bible-1', 'bookId'],
     ['verses&bibleId=bible-1', 'chapterId'],
     ['verse&bibleId=bible-1', 'verseId'],
+    ['chapter&bibleId=bible-1', 'chapterId'],
+    ['search', 'bibleId'],
     ['books&bibleId=..%2Fsecret', 'bibleId'],
     ['chapters&bibleId=bible-1&bookId=..%2Fsecret', 'bookId'],
     ['verses&bibleId=bible-1&chapterId=..%2Fsecret', 'chapterId'],
@@ -135,6 +139,17 @@ describe('API.Bible server proxy', () => {
     expect(JSON.parse(response.body).message).toBe(`A valid ${field} is required.`)
     expect(fetch).not.toHaveBeenCalled()
   })
+
+  it.each(['search&bibleId=bible-1&query=', 'search&bibleId=bible-1&query=hope&offset=-1', `search&bibleId=bible-1&query=${'a'.repeat(201)}`])(
+    'rejects invalid search inputs without calling the provider: %s', async (query) => {
+      const fetch = vi.fn()
+      vi.stubGlobal('fetch', fetch)
+      const response = createResponse()
+      await createBibleHandler(() => 'key')({ method: 'GET', url: `/api/bible?resource=${query}` }, response)
+      expect(response.statusCode).toBe(400)
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([
     [404, 404, 'That Bible selection was not found.'],

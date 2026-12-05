@@ -1,0 +1,559 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import ReferencePage from './ReferencePage'
+import { parseChapterContent, parseReference } from './referenceUtils'
+
+const KEY = 'verseabide.reference.v1'
+
+function provider(url: string) {
+  const params = new URL(url, 'http://localhost').searchParams
+  const resource = params.get('resource')
+  let data: unknown
+  if (resource === 'bibles') data = [
+    { id: 'nasb', abbreviation: 'NASB', name: 'NASB' },
+    { id: 'nlt', abbreviation: 'NLT', name: 'NLT' },
+  ]
+  else if (resource === 'books') data = [{ id: 'JHN', name: 'John', nameLong: 'John' }]
+  else if (resource === 'chapters') data = [
+    { id: 'JHN.14', number: '14', reference: 'John 14' },
+    { id: 'JHN.15', number: '15', reference: 'John 15' },
+    { id: 'JHN.16', number: '16', reference: 'John 16' },
+  ]
+  else if (resource === 'verses') {
+    const id = params.get('chapterId')
+    data = [1, 2].map((number) => ({ id: `${id}.${number}`, reference: `John ${id?.split('.')[1]}:${number}` }))
+  }
+  else if (resource === 'chapter') {
+    const id = params.get('chapterId')
+    const links: Record<string, { previous: string | null; next: string | null }> = {
+      'JHN.14': { previous: null, next: 'JHN.15' },
+      'JHN.15': { previous: 'JHN.14', next: 'JHN.16' },
+      'JHN.16': { previous: 'JHN.15', next: 'ACT.intro' },
+      'ACT.intro': { previous: 'JHN.16', next: 'ACT.1' },
+      'ACT.1': { previous: 'ACT.intro', next: null },
+    }
+    const link = (chapterId: string | null | undefined) => chapterId
+      ? { id: chapterId, bookId: chapterId.split('.')[0], number: chapterId.split('.')[1] } : null
+    const reference = id?.startsWith('ACT.') ? `Acts ${id.split('.')[1]}` : `John ${id?.split('.')[1]}`
+    data = {
+      id, reference, number: id?.split('.')[1],
+      content: '<p class="s">A heading</p><p><span data-number="1" class="v">1</span>First example. <span data-number="2" class="v">2</span>Second example.</p>',
+      next: link(id ? links[id]?.next : null),
+      previous: link(id ? links[id]?.previous : null),
+      copyright: 'Test attribution',
+    }
+  } else if (resource === 'search') data = {
+    total: 25, offset: Number(params.get('offset')), limit: 20,
+    verses: [{ id: 'JHN.16.2', chapterId: 'JHN.16', reference: 'John 16:2', text: 'Example.' }],
+  }
+  return Promise.resolve({ ok: true, json: async () => ({ data, meta: { fumsToken: 'token' } }) })
+}
+
+describe('Reference reader', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.stubGlobal('fetch', vi.fn(provider))
+    vi.stubGlobal('fums', vi.fn())
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('renders provider chapters, saves bookmarks, highlights and text size across visits', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    expect(await screen.findByRole('heading', { name: 'John 15' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'A heading' })).toBeInTheDocument()
+    expect(screen.getByText(/Test attribution/)).toBeInTheDocument()
+    expect(window.fums).toHaveBeenCalledWith('trackView', 'token')
+    screen.getByRole('button', { name: /^Highlight verse 2:/ }).focus()
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
+    await user.click(screen.getByRole('button', { name: 'Bookmark chapter' }))
+    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
+    expect(screen.queryByRole('button', { name: 'Text size' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    await user.selectOptions(screen.getByLabelText('Font size'), '2')
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'John 15' }).closest('article')).toHaveClass('reference-size-2')
+    unmount()
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: /^Remove highlight from verse 2:/ })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
+    expect(screen.getByRole('button', { name: 'Remove chapter bookmark' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
+    expect(screen.getByRole('heading', { name: 'John 15' }).closest('article')).toHaveClass('reference-size-2')
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    expect(screen.getByLabelText('Font size')).toHaveValue('2')
+    await user.selectOptions(screen.getByLabelText('Font size'), '0')
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'John 15' }).closest('article')).toHaveClass('reference-size-0')
+    fireEvent.wheel(window, { deltaY: 100 })
+    expect(await screen.findByRole('heading', { name: 'John 16' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
+    await user.click(screen.getByRole('button', { name: 'John 15 (NASB)' }))
+    expect(await screen.findByRole('heading', { name: 'John 15' })).toBeInTheDocument()
+  })
+
+  it('places reader settings between search and bookmarks without a back button', () => {
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    const header = screen.getByRole('heading', { name: 'Reference' }).closest('header')!
+    expect(within(header).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Search', 'Reader settings', 'Bookmarks',
+    ])
+    expect(within(header).queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+  })
+
+  it('loads chapters in both directions across a book boundary and keeps highlights chapter-specific', async () => {
+    const user = userEvent.setup()
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    const article = (await screen.findByRole('heading', { name: 'John 15' })).closest('article')!
+    vi.spyOn(article, 'getBoundingClientRect').mockImplementation(() => ({
+      top: document.querySelector('[data-chapter-id="JHN.14"]') ? 300 : 100,
+      bottom: 200, left: 0, right: 0, width: 0, height: 100, x: 0, y: 0, toJSON: () => ({}),
+    }))
+    fireEvent.wheel(window, { deltaY: -100 })
+    expect(await screen.findByRole('heading', { name: 'John 14' })).toBeInTheDocument()
+    expect(scrollBy).toHaveBeenCalledWith(0, 200)
+    fireEvent.wheel(window, { deltaY: 100 })
+    const john16 = (await screen.findByRole('heading', { name: 'John 16' })).closest('article')!
+    await user.click(within(john16).getByRole('button', { name: /^Highlight verse 2:/ }))
+    expect(within(john16).getByRole('button', { name: /^Remove highlight from verse 2:/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(article).getByRole('button', { name: /^Highlight verse 2:/ })).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => expect(screen.queryByText('Loading next chapter...')).not.toBeInTheDocument())
+    fireEvent.wheel(window, { deltaY: 100 })
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('chapterId=ACT.intro'))).toBe(true))
+    expect(await screen.findByRole('heading', { name: 'Acts 1' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Acts intro' })).not.toBeInTheDocument()
+    expect(window.fums).toHaveBeenCalledTimes(4)
+  })
+
+  it('reports adjacent chapter errors and retries without losing the current chapter', async () => {
+    const user = userEvent.setup()
+    let failed = false
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('resource=chapter') && url.includes('chapterId=JHN.16') && !failed) {
+        failed = true
+        return Promise.resolve({ ok: false, json: async () => ({ message: 'Chapter unavailable.' }) })
+      }
+      return provider(url)
+    }))
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    fireEvent.wheel(window, { deltaY: 100 })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Chapter unavailable.')
+    expect(screen.getByRole('heading', { name: 'John 15' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Lock toolbar' }))
+    expect(screen.getByRole('button', { name: 'Try next chapter again' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Unlock scrolling to retry.')
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Lock toolbar' }))
+    await user.click(screen.getByRole('button', { name: 'Try next chapter again' }))
+    expect(await screen.findByRole('heading', { name: 'John 16' })).toBeInTheDocument()
+  })
+
+  it('scrolls upward across a book boundary and updates the current chapter', async () => {
+    render(<ReferencePage target={{ chapterId: 'ACT.1', firstVerse: 1, lastVerse: 1, spansChapters: false }} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'Acts 1' })
+    fireEvent.wheel(window, { deltaY: -100 })
+    const previous = (await screen.findByRole('heading', { name: 'John 16' })).closest('article')!
+    expect(screen.queryByRole('heading', { name: 'Acts intro' })).not.toBeInTheDocument()
+    vi.spyOn(previous, 'getBoundingClientRect').mockReturnValue({
+      top: 0, bottom: 500, left: 0, right: 0, width: 0, height: 500, x: 0, y: 0, toJSON: () => ({}),
+    })
+    fireEvent.scroll(window)
+    expect(screen.getByText('John 16 · NASB')).toBeInTheDocument()
+  })
+
+  it('swipes across book boundaries and returns to the end of the previous chapter', async () => {
+    localStorage.setItem(KEY, JSON.stringify({
+      bookmarks: [], highlights: [], fontSize: 1, verticalScrolling: false, fontFamily: 'classic',
+    }))
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1000)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    render(<ReferencePage target={{ chapterId: 'JHN.16', firstVerse: 1, lastVerse: 1, spansChapters: false }} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 16' })
+    const first = screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' })
+    first.scrollLeft = 700
+    fireEvent.touchStart(first, { touches: [{ clientX: 250, clientY: 100 }] })
+    fireEvent.touchEnd(first, { changedTouches: [{ clientX: 100, clientY: 100 }] })
+    await screen.findByRole('heading', { name: 'Acts 1' })
+    const second = screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' })
+    fireEvent.touchStart(second, { touches: [{ clientX: 100, clientY: 100 }] })
+    fireEvent.touchEnd(second, { changedTouches: [{ clientX: 250, clientY: 100 }] })
+    await screen.findByRole('heading', { name: 'John 16' })
+    expect(screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' }).scrollLeft).toBe(700)
+    expect(screen.queryByRole('heading', { name: 'Acts intro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next chapter' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Previous chapter' })).not.toBeInTheDocument()
+  })
+
+  it('keeps swipes within a chapter until an edge is reached', async () => {
+    localStorage.setItem(KEY, JSON.stringify({
+      bookmarks: [], highlights: [], fontSize: 1, verticalScrolling: false, fontFamily: 'classic',
+    }))
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    const passage = screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' })
+    Object.defineProperty(passage, 'scrollWidth', { value: 1000 })
+    Object.defineProperty(passage, 'clientWidth', { value: 300 })
+    passage.scrollLeft = 200
+    fireEvent.touchStart(passage, { touches: [{ clientX: 250, clientY: 100 }] })
+    fireEvent.touchEnd(passage, { changedTouches: [{ clientX: 100, clientY: 100 }] })
+    expect(screen.getByRole('heading', { name: 'John 15' })).toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('chapterId=JHN.16'))).toBe(false)
+  })
+
+  it('reveals reader controls on passage tap without losing verse highlighting', async () => {
+    const user = userEvent.setup()
+    let scrollY = 0
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    const chrome = screen.getByRole('button', { name: 'Choose passage' }).closest('.reference-chrome')!
+    screen.getByRole('button', { name: 'Choose passage' }).focus()
+    scrollY = 100
+    fireEvent.scroll(window)
+    expect(chrome).toHaveClass('is-hidden')
+    const passage = screen.getByRole('region', { name: 'Scripture passage' })
+    expect(passage).toHaveFocus()
+    await user.click(within(passage).getByRole('button', { name: /^Highlight verse 2:/ }))
+    expect(chrome).not.toHaveClass('is-hidden')
+    expect(within(passage).getByRole('button', { name: /^Remove highlight from verse 2:/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('discards a pending neighboring chapter after navigating away', async () => {
+    const user = userEvent.setup()
+    let finishChapter: ((response: Awaited<ReturnType<typeof provider>>) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('resource=chapter') && url.includes('chapterId=JHN.16')) {
+        return new Promise<Awaited<ReturnType<typeof provider>>>((resolve) => { finishChapter = resolve })
+      }
+      return provider(url)
+    }))
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    fireEvent.wheel(window, { deltaY: 100 })
+    await waitFor(() => expect(finishChapter).toBeDefined())
+    await user.click(screen.getByRole('button', { name: 'Choose passage' }))
+    await user.click(screen.getByRole('button', { name: 'NASB' }))
+    await user.click(await screen.findByRole('button', { name: 'John' }))
+    await user.click(await screen.findByRole('button', { name: '14' }))
+    await user.click(await screen.findByRole('button', { name: 'John 14:1' }))
+    await screen.findByRole('heading', { name: 'John 14' })
+    const response = await provider('/api/bible?resource=chapter&chapterId=JHN.16')
+    await act(async () => { finishChapter!(response) })
+    await waitFor(() => expect(screen.queryByText('Loading next chapter...')).not.toBeInTheDocument())
+    expect(screen.queryByRole('heading', { name: 'John 16' })).not.toBeInTheDocument()
+  })
+
+  it('limits loaded chapters and reloads an evicted chapter when scrolling back', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      const params = new URL(url, 'http://localhost').searchParams
+      if (params.get('resource') !== 'chapter') return provider(url)
+      const id = params.get('chapterId') ?? ''
+      const number = Number(id.split('.')[1])
+      const link = (n: number) => ({ id: `JHN.${n}`, bookId: 'JHN', number: String(n) })
+      return Promise.resolve({ ok: true, json: async () => ({
+        data: {
+          id, reference: `John ${number}`, number: String(number),
+          content: '<p><span data-number="1" class="v">1</span>Example.</p>',
+          previous: number > 1 ? link(number - 1) : null,
+          next: number < 17 ? link(number + 1) : null,
+        },
+      }) })
+    }))
+    const { container } = render(<ReferencePage target={{ chapterId: 'JHN.1', firstVerse: 1, lastVerse: 1, spansChapters: false }} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 1' })
+    for (let number = 2; number <= 16; number += 1) {
+      fireEvent.wheel(window, { deltaY: 100 })
+      await screen.findByRole('heading', { name: `John ${number}` })
+      await waitFor(() => expect(screen.queryByText('Loading next chapter...')).not.toBeInTheDocument())
+      fireEvent.scroll(window)
+    }
+    expect(container.querySelectorAll('[data-chapter-id]')).toHaveLength(15)
+    expect(screen.queryByRole('heading', { name: 'John 1' })).not.toBeInTheDocument()
+    const first = container.querySelector<HTMLElement>('[data-chapter-id="JHN.2"]')!
+    vi.spyOn(first, 'getBoundingClientRect').mockReturnValue({
+      top: 0, bottom: 500, left: 0, right: 0, width: 0, height: 500, x: 0, y: 0, toJSON: () => ({}),
+    })
+    fireEvent.scroll(window)
+    fireEvent.wheel(window, { deltaY: -100 })
+    expect(await screen.findByRole('heading', { name: 'John 1' })).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-chapter-id]')).toHaveLength(15)
+  })
+
+  it('searches and opens a result and shows unavailable translations explicitly', async () => {
+    const user = userEvent.setup()
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    await user.click(screen.getByRole('button', { name: 'Search', expanded: false }))
+    await user.type(screen.getByLabelText('Search NASB'), 'example words')
+    await user.click(within(screen.getByLabelText('Search NASB').closest('form')!).getByRole('button', { name: 'Search' }))
+    expect(await screen.findByRole('button', { name: 'John 16:2' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next results' }))
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('offset=20'))).toBe(true))
+    await user.click(await screen.findByRole('button', { name: 'John 16:2' }))
+    expect(await screen.findByRole('heading', { name: 'John 16' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Highlight verse 2:/ })).toHaveClass('is-highlighted')
+    await user.click(screen.getByRole('button', { name: 'Choose passage' }))
+    expect(screen.getByRole('button', { name: 'NKJV (unavailable)' })).toBeDisabled()
+  })
+
+  it('chooses a translation, book, chapter, and verse without changing the passage until selection', async () => {
+    const user = userEvent.setup()
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    await user.click(screen.getByRole('button', { name: 'Choose passage' }))
+    await user.click(screen.getByRole('button', { name: 'NLT' }))
+    await user.click(await screen.findByRole('button', { name: 'John' }))
+    await user.click(await screen.findByRole('button', { name: '16' }))
+    expect(screen.getByRole('heading', { name: 'John 15', hidden: true })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'John 16:2' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'John 16' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Highlight verse 2:/ })).toHaveClass('is-highlighted')
+    expect(screen.getByText('John 16 · NLT')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Choose passage' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Choose passage' }))
+    await user.click(screen.getByRole('button', { name: 'NLT' }))
+    await user.click(await screen.findByRole('button', { name: 'John' }))
+    await user.click(await screen.findByRole('button', { name: '16' }))
+    await user.click(await screen.findByRole('button', { name: 'John 16:1' }))
+    expect(screen.getByRole('button', { name: /^Highlight verse 1:/ })).toHaveClass('is-highlighted')
+    expect(screen.getByRole('button', { name: /^Highlight verse 2:/ })).not.toHaveClass('is-highlighted')
+  })
+
+  it('groups book choices and marks the current passage in the picker', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('resource=books')) return Promise.resolve({
+        ok: true, json: async () => ({ data: [
+          { id: 'GEN', name: 'Genesis', nameLong: 'Genesis' },
+          { id: 'JHN', name: 'John', nameLong: 'John' },
+          { id: 'OTHER', name: 'Other book', nameLong: 'Other book' },
+        ] }),
+      })
+      if (url.includes('resource=verses')) return Promise.resolve({
+        ok: true, json: async () => ({ data: [{ id: 'JHN.15.1-2', reference: 'John 15:1-2' }] }),
+      })
+      return provider(url)
+    }))
+    render(<ReferencePage target={{ chapterId: 'JHN.15', firstVerse: 2, lastVerse: 2, spansChapters: false }} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    await user.click(screen.getByRole('button', { name: 'Choose passage' }))
+    expect(screen.getByRole('button', { name: 'NASB' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'NASB' }))
+    expect(await screen.findByRole('heading', { name: 'Old Testament' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'New Testament' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Other books' })).toBeInTheDocument()
+    const john = screen.getByRole('button', { name: 'John' })
+    expect(john).toHaveTextContent('Jhn')
+    expect(john).toHaveAttribute('aria-pressed', 'true')
+    await user.click(john)
+    expect(await screen.findByRole('button', { name: '15' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: '15' }))
+    expect(await screen.findByRole('button', { name: 'John 15:1-2' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('closes the picker without changing the passage and retries a failed request', async () => {
+    const user = userEvent.setup()
+    let failed = false
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('resource=books') && !failed) {
+        failed = true
+        return Promise.resolve({ ok: false, json: async () => ({ message: 'Books unavailable.' }) })
+      }
+      return provider(url)
+    }))
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    await user.click(screen.getByRole('button', { name: 'Choose passage' }))
+    await user.click(screen.getByRole('button', { name: 'NLT' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Books unavailable.')
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('button', { name: 'John' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '← Back' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('John 15 · NASB')).toBeInTheDocument()
+  })
+
+  it('surfaces provider and storage failures instead of overwriting saved data', async () => {
+    localStorage.setItem(KEY, '{broken')
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({ message: 'Provider unavailable.' }) })))
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('could not be loaded from browser storage')
+    expect(await screen.findByText(/Provider unavailable/)).toBeInTheDocument()
+    expect(localStorage.getItem(KEY)).toBe('{broken')
+  })
+
+  it('reports a storage write failure without showing the bookmark as saved', async () => {
+    const user = userEvent.setup()
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Quota exceeded') })
+    await user.click(screen.getByRole('button', { name: 'Bookmark chapter' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('could not be saved')
+    expect(screen.getByRole('button', { name: 'Bookmark chapter' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('preserves existing reading data and saves font and scrolling preferences', async () => {
+    localStorage.setItem(KEY, JSON.stringify({
+      bookmarks: [{ code: 'NASB', chapterId: 'JHN.15', label: 'John 15' }],
+      highlights: ['NASB:JHN.15:2'], fontSize: 1,
+    }))
+    const user = userEvent.setup()
+    const changeTheme = vi.fn()
+    const { unmount } = render(<ReferencePage target={null} themeMode="system" onThemeChange={changeTheme} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    expect(screen.getByRole('dialog', { name: 'Reader settings' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Select theme'), 'dark')
+    expect(changeTheme).toHaveBeenCalledWith('dark')
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reader settings' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    await user.selectOptions(screen.getByLabelText('Font family'), 'sans')
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Vertical scrolling' }))
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' })).toHaveClass('is-horizontal')
+    expect(screen.getByRole('heading', { name: 'John 15' }).closest('article')).toHaveClass('reference-font-sans')
+    unmount()
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: /^Remove highlight from verse 2:/ })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
+    expect(screen.getByRole('button', { name: 'Remove chapter bookmark' })).toBeInTheDocument()
+  })
+
+  it('blocks scrolling while locked and restores it on unlock or leaving Reference', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Lock toolbar' }))
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    expect(document.documentElement).toHaveClass('reference-scroll-locked')
+    expect(fireEvent.wheel(window, { cancelable: true, deltaY: 100 })).toBe(false)
+    expect(fireEvent.keyDown(document.body, { key: 'ArrowDown', cancelable: true })).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Choose passage' }))
+    expect(fireEvent.wheel(screen.getByRole('dialog'), { cancelable: true, deltaY: 100 })).toBe(true)
+    await user.click(screen.getByRole('button', { name: '← Back' }))
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reader settings' })
+    expect(fireEvent.wheel(dialog, { cancelable: true, deltaY: 100 })).toBe(true)
+    await user.click(screen.getByRole('checkbox', { name: 'Lock toolbar' }))
+    expect(document.documentElement).not.toHaveClass('reference-scroll-locked')
+    expect(fireEvent.wheel(window, { cancelable: true, deltaY: 100 })).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Lock toolbar' }))
+    unmount()
+    expect(document.documentElement).not.toHaveClass('reference-scroll-locked')
+  })
+
+  it('closes the settings modal on cancel, backdrop, or close button', async () => {
+    const user = userEvent.setup()
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    const open = screen.getByRole('button', { name: 'Reader settings' })
+    await user.click(open)
+    fireEvent(screen.getByRole('dialog', { name: 'Reader settings' }), new Event('cancel', { cancelable: true }))
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    expect(open).toHaveFocus()
+    await user.click(open)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    await user.click(open)
+    fireEvent.click(screen.getByRole('dialog', { name: 'Reader settings' }))
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+    await user.click(open)
+    await user.click(screen.getByRole('button', { name: 'Close reader settings' }))
+    expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+  })
+
+  it('keeps both dialogs open until their exit animations finish', async () => {
+    const user = userEvent.setup()
+    const animations: Array<{ cancel: ReturnType<typeof vi.fn>; onfinish: (() => void) | null }> = []
+    Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+      configurable: true,
+      value: vi.fn(() => {
+        const animation = { cancel: vi.fn(), onfinish: null }
+        animations.push(animation)
+        return animation
+      }),
+    })
+    try {
+      render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+      await screen.findByRole('heading', { name: 'John 15' })
+      const settings = screen.getByRole('button', { name: 'Reader settings' })
+      await user.click(settings)
+      await user.selectOptions(screen.getByLabelText('Font size'), '2')
+      expect(screen.getByRole('dialog', { name: 'Reader settings' })).toBeInTheDocument()
+      expect(animations[0].cancel).toHaveBeenCalledOnce()
+      fireEvent.keyDown(screen.getByRole('dialog', { name: 'Reader settings' }), { key: 'Escape' })
+      expect(animations).toHaveLength(2)
+      act(() => animations[1].onfinish?.())
+      expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
+      expect(settings).toHaveFocus()
+      expect(screen.getByRole('heading', { name: 'John 15' }).closest('article')).toHaveClass('reference-size-2')
+
+      const picker = screen.getByRole('button', { name: 'Choose passage' })
+      await user.click(picker)
+      await user.click(screen.getByRole('button', { name: 'NASB' }))
+      await user.click(await screen.findByRole('button', { name: 'John' }))
+      await user.click(await screen.findByRole('button', { name: '16' }))
+      await user.click(await screen.findByRole('button', { name: 'John 16:2' }))
+      expect(screen.getByRole('dialog', { name: 'Choose verse' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'John 15', hidden: true })).toBeInTheDocument()
+      act(() => animations[3].onfinish?.())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'John 16' })).toBeInTheDocument()
+      expect(picker).toHaveFocus()
+    } finally {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
+    }
+  })
+
+  it('closes reader dialogs immediately when reduced motion is requested', async () => {
+    const user = userEvent.setup()
+    const animate = vi.fn()
+    Object.defineProperty(HTMLDialogElement.prototype, 'animate', { configurable: true, value: animate })
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    try {
+      render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+      await screen.findByRole('heading', { name: 'John 15' })
+      await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+      await user.click(screen.getByRole('button', { name: 'Close reader settings' }))
+      await user.click(screen.getByRole('button', { name: 'Choose passage' }))
+      await user.click(screen.getByRole('button', { name: '← Back' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(animate).not.toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
+    }
+  })
+})
+
+describe('Reference parsing', () => {
+  it('maps supported references and rejects unrecognized or partial input', () => {
+    expect(parseReference('John 15:2-3')).toEqual({ chapterId: 'JHN.15', firstVerse: 2, lastVerse: 3, spansChapters: false })
+    expect(parseReference('I Corinthians 13 : 12 (b)')).toEqual({ chapterId: '1CO.13', firstVerse: 12, lastVerse: 12, spansChapters: false })
+    expect(parseReference('John 15:2-16:3')?.spansChapters).toBe(true)
+    expect(parseReference('A personal thought')).toBeNull()
+    expect(parseReference('John 15:2 and something else')).toBeNull()
+  })
+
+  it('extracts headings and verse markers as text without retaining scripts or HTML', () => {
+    expect(parseChapterContent('<p class="s">Heading</p><p><span class="v" data-number="1">1</span>Safe <em>text</em><script>bad()</script></p>')).toEqual([
+      { heading: true, parts: [{ verse: null, text: 'Heading' }] },
+      { heading: false, parts: [{ verse: '1', text: '', number: '1' }, { verse: '1', text: 'Safe text' }] },
+    ])
+  })
+})

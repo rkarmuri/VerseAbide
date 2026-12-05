@@ -33,6 +33,21 @@ export type ApiBibleVerseResult = {
   fumsToken: string | null
 }
 
+export type ApiBibleChapterText = ApiBibleChapter & {
+  content: string
+  copyright?: string
+  next?: { id: string; bookId: string; number: string } | null
+  previous?: { id: string; bookId: string; number: string } | null
+}
+
+export type ApiBibleSearch = {
+  total: number
+  offset: number
+  limit: number
+  verses: Array<{ id: string; chapterId: string; reference: string; text: string }>
+  passages?: Array<{ reference: string; chapterIds: string[]; content: string; copyright?: string }>
+}
+
 type ApiResponse<T> = {
   data: T
   meta?: { fumsToken?: string }
@@ -145,6 +160,27 @@ export async function fetchBibleVerse(
     verseId,
   })
   return { verse: data, fumsToken: meta?.fumsToken ?? null }
+}
+
+export async function fetchBibleChapter(
+  bibleId: string,
+  chapterId: string,
+): Promise<{ chapter: ApiBibleChapterText; fumsToken: string | null }> {
+  const { data, meta } = await requestApiBible<ApiBibleChapterText>({
+    resource: 'chapter', bibleId, chapterId,
+  })
+  return { chapter: data, fumsToken: meta?.fumsToken ?? null }
+}
+
+export async function searchBible(
+  bibleId: string,
+  query: string,
+  offset = 0,
+): Promise<{ results: ApiBibleSearch; fumsToken: string | null }> {
+  const { data, meta } = await requestApiBible<ApiBibleSearch>({
+    resource: 'search', bibleId, query, offset: String(offset),
+  })
+  return { results: data, fumsToken: meta?.fumsToken ?? null }
 }
 
 export function trackBibleView(token: string | null) {

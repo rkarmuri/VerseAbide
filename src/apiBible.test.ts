@@ -3,9 +3,11 @@ import {
   fetchAvailableBibles,
   fetchBibleBooks,
   fetchBibleChapters,
+  fetchBibleChapter,
   fetchBibleVerse,
   fetchBibleVerses,
   trackBibleView,
+  searchBible,
 } from './apiBible'
 
 describe('Bible selection client', () => {
@@ -67,6 +69,19 @@ describe('Bible selection client', () => {
     expect(track).not.toHaveBeenCalled()
     trackBibleView('view-token')
     expect(track).toHaveBeenCalledWith('trackView', 'view-token')
+  })
+
+  it('requests chapter content and paginated search results with view tokens', async () => {
+    const fetch = vi.fn(async (url: string) => ({
+      url, ok: true, json: async () => ({ data: { id: 'result' }, meta: { fumsToken: 'token' } }),
+    }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(fetchBibleChapter('bible', 'JHN.15')).resolves.toEqual({ chapter: { id: 'result' }, fumsToken: 'token' })
+    await expect(searchBible('bible', 'hope & peace', 20)).resolves.toEqual({ results: { id: 'result' }, fumsToken: 'token' })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      '/api/bible?resource=chapter&bibleId=bible&chapterId=JHN.15',
+      '/api/bible?resource=search&bibleId=bible&query=hope+%26+peace&offset=20',
+    ])
   })
 
   it.each([

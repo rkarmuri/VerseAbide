@@ -3,6 +3,7 @@
     { "source": "/verses", "destination": "/index.html" },
     { "source": "/my-verses", "destination": "/index.html" },
     { "source": "/practice", "destination": "/index.html" },
+    { "source": "/reference", "destination": "/index.html" },
     { "source": "/settings", "destination": "/index.html" }
   ]
 }

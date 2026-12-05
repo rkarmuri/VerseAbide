@@ -1,0 +1,580 @@
+.reference-reader {
+  color: var(--ink);
+}
+
+html.reference-scroll-locked,
+html.reference-scroll-locked body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.reference-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--page-bg);
+}
+
+.reference-chrome.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.reference-header,
+.reference-toolbar,
+.reference-actions,
+.reference-search-row,
+.reference-pagination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.reference-header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+}
+
+.reference-header h1 {
+  margin: 0;
+  font: 600 32px var(--serif);
+}
+
+.reference-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.reference-reader button,
+.reference-reader select,
+.reference-reader input {
+  color: inherit;
+  font: inherit;
+}
+
+.reference-actions button,
+.reference-panel button {
+  border: 1px solid var(--surface-border);
+  border-radius: 20px;
+  padding: 8px 14px;
+  background: var(--surface-alt);
+  cursor: pointer;
+}
+
+.reference-actions button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 8px;
+}
+
+.reference-actions svg,
+.reference-toolbar svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.reference-toolbar button[aria-pressed='true'] svg {
+  fill: var(--surface-selected);
+}
+
+.reference-panel {
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid var(--surface-border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.reference-panel h2 {
+  margin-top: 0;
+  font-size: 18px;
+}
+
+.reference-panel label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.reference-settings-dialog {
+  position: fixed;
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  height: min(640px, calc(100dvh - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--surface-border);
+  border-radius: 18px;
+  background: var(--panel-muted);
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 28%);
+}
+
+.reference-settings-dialog::backdrop {
+  background: rgb(8 16 10 / 30%);
+  animation: reference-backdrop-in 200ms ease-out both;
+}
+
+.reference-settings-dialog.is-closing::backdrop {
+  animation: reference-backdrop-out 180ms ease-in both;
+}
+
+@keyframes reference-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes reference-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-settings-dialog::backdrop,
+  .reference-settings-dialog.is-closing::backdrop { animation: none; }
+}
+
+.reference-picker-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.reference-picker-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.reference-picker-heading button {
+  flex: none;
+  padding: 8px 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.reference-picker-heading h2 {
+  margin: 0;
+  font: 600 21px var(--serif);
+}
+
+.reference-picker-selection {
+  margin: 0 0 10px;
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--surface-selected);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.reference-picker-options {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.reference-picker-options.is-numbered,
+.reference-picker-options.is-translations,
+.reference-picker-book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  align-content: start;
+  gap: 4px;
+}
+
+.reference-picker-options.is-translations {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+
+.reference-picker-book-group h3 {
+  margin: 12px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font: 600 12px var(--sans);
+}
+
+.reference-picker-options button {
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reference-picker-options.is-translations button {
+  border-color: var(--surface-border);
+  background: var(--surface);
+}
+
+.reference-picker-options button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.reference-picker-options button[aria-pressed='true'] {
+  border-color: var(--green);
+  background: var(--surface-selected);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.reference-picker-options button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.reference-settings-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.reference-settings-eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--green);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .12em;
+}
+
+.reference-settings-heading h2 {
+  margin: 0;
+  font: 600 28px var(--serif);
+}
+
+.reference-settings-heading p {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.reference-settings-heading button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--surface-border);
+  border-radius: 50%;
+  background: var(--surface-alt);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.reference-settings {
+  display: grid;
+  gap: 22px;
+}
+
+.reference-settings h3 {
+  margin: 0 0 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.reference-settings-card {
+  border: 1px solid var(--surface-border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.reference-settings-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px 12px;
+  padding: 16px;
+}
+
+.reference-settings-font {
+  grid-column: 1 / -1;
+}
+
+.reference-settings label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reference-settings select {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--surface-border);
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+
+.reference-settings .reference-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 74px;
+  padding: 14px 16px;
+  cursor: pointer;
+}
+
+.reference-settings .reference-toggle + .reference-toggle {
+  border-top: 1px solid var(--line);
+}
+
+.reference-settings .reference-toggle span {
+  min-width: 0;
+}
+
+.reference-settings .reference-toggle strong {
+  display: block;
+}
+
+.reference-settings .reference-toggle input {
+  appearance: none;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--surface-border);
+  border-radius: 999px;
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+
+.reference-settings .reference-toggle input::before {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  content: '';
+}
+
+.reference-settings .reference-toggle input:checked {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.reference-settings .reference-toggle input:checked::before {
+  transform: translateX(18px);
+  background: var(--surface);
+}
+
+.reference-settings small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.reference-search-row input {
+  width: min(100%, 460px);
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+
+.reference-panel small,
+.reference-copyright {
+  color: var(--muted);
+}
+
+.reference-panel ul {
+  padding-left: 20px;
+}
+
+.reference-panel li {
+  margin: 8px 0;
+}
+
+.reference-toolbar {
+  justify-content: center;
+  gap: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.reference-toolbar button {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.reference-toolbar button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.reference-toolbar button[aria-pressed='true'] {
+  color: var(--green);
+}
+
+.reference-current-passage {
+  font-weight: 600;
+}
+
+.reference-chapter-stream {
+  position: relative;
+  overflow-anchor: none;
+}
+
+.reference-previous-loading {
+  position: absolute;
+  top: 0;
+  margin: 0;
+  transform: translateY(-100%);
+  background: var(--surface);
+}
+
+.reference-content {
+  max-width: 1040px;
+  margin: 24px auto;
+  font-family: var(--serif);
+  font-size: 25px;
+  line-height: 1.55;
+}
+
+.reference-content.reference-size-0 { font-size: 21px; }
+.reference-content.reference-size-2 { font-size: 30px; }
+.reference-content.reference-font-georgia { font-family: Georgia, serif; }
+.reference-content.reference-font-sans { font-family: var(--sans); }
+
+.reference-passage.is-horizontal {
+  height: min(60vh, 550px);
+  column-width: min(80vw, 600px);
+  column-gap: 28px;
+  column-fill: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+}
+
+.reference-passage.is-horizontal.is-locked {
+  overflow-x: hidden;
+  touch-action: none;
+}
+
+.reference-content h2 {
+  margin: 0 0 14px;
+  font-size: 1.5em;
+}
+
+.reference-content h3 {
+  margin: 20px 0 10px;
+  color: var(--green);
+  font-family: var(--sans);
+  font-size: .9em;
+}
+
+.reference-content p {
+  margin: 0 0 12px;
+}
+
+.reference-content sup {
+  color: var(--green);
+  font-size: .6em;
+  font-weight: 700;
+}
+
+.reference-content .reference-verse {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.reference-content .reference-verse.is-highlighted {
+  background: var(--surface-selected);
+}
+
+.reference-content .reference-verse:focus-visible {
+  outline: 3px solid rgb(94 114 86 / 42%);
+  outline-offset: 2px;
+}
+
+.reference-content .reference-copyright,
+.reference-content .reference-reading-hint,
+.reference-notice,
+.reference-error {
+  margin: 16px 0;
+  font: 13px/1.5 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.reference-content .reference-reading-hint {
+  color: var(--muted);
+}
+
+.reference-error { color: #a23d32; }
+:root[data-theme='dark'] .reference-error { color: #ffb8a9; }
+
+@media (min-width: 761px) {
+  .reference-settings-dialog[open] {
+    inset: 16px 16px 16px auto;
+    margin: auto 0;
+  }
+  .app-shell:has(.reference-reader) { --reference-topbar-height: 82px; }
+  .app-shell.has-player-dock:has(.reference-reader) { --reference-topbar-height: 68px; }
+  .app-shell:has(.reference-reader) .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 11;
+    background: var(--page-bg);
+  }
+  .reference-chrome { top: var(--reference-topbar-height, 0px); }
+}
+
+@media (max-width: 760px) {
+  .reference-header { justify-content: flex-start; }
+  .reference-header > div:first-of-type { flex: 1; min-width: 0; }
+  .reference-header h1 { font-size: 27px; }
+  .reference-header p { font-size: 12px; }
+  .reference-actions { gap: 5px; }
+  .reference-actions button { padding: 8px; font-size: 12px; }
+  .reference-toolbar { gap: 3px; }
+  .reference-toolbar button { min-width: 30px; padding: 4px; }
+  .reference-content { font-size: 22px; }
+  .reference-content.reference-size-0 { font-size: 19px; }
+  .reference-content.reference-size-2 { font-size: 27px; }
+}

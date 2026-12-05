@@ -63,6 +63,23 @@ export function createBibleHandler(
       const verseId = readId(url, 'verseId', response)
       if (!verseId) return
       path = `/bibles/${bibleId}/verses/${verseId}?content-type=text&include-titles=false&include-verse-numbers=false`
+    } else if (resource === 'chapter') {
+      const bibleId = readId(url, 'bibleId', response)
+      if (!bibleId) return
+      const chapterId = readId(url, 'chapterId', response)
+      if (!chapterId) return
+      path = `/bibles/${bibleId}/chapters/${chapterId}?content-type=html&include-titles=true&include-verse-numbers=true&include-verse-spans=true`
+    } else if (resource === 'search') {
+      const bibleId = readId(url, 'bibleId', response)
+      if (!bibleId) return
+      const query = url.searchParams.get('query')?.trim()
+      const offset = url.searchParams.get('offset') || '0'
+      if (!query || query.length > 200 || !/^\d{1,6}$/.test(offset)) {
+        sendJson(response, 400, { message: 'Enter a search of up to 200 characters and a valid offset.' })
+        return
+      }
+      const params = new URLSearchParams({ query, limit: '20', offset })
+      path = `/bibles/${bibleId}/search?${params}`
     } else {
       sendJson(response, 400, { message: 'Choose a supported Bible resource.' })
       return

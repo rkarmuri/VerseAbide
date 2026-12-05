@@ -277,6 +277,25 @@ async function openPlayer(user: ReturnType<typeof userEvent.setup>) {
   return screen.getByRole('dialog', { name: 'Verse Player' })
 }
 
+function mockReferenceProvider() {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const params = new URL(input, 'http://localhost').searchParams
+    const chapter = params.get('chapterId')
+    const chapters: Record<string, { reference: string; verse: number }> = {
+      'JHN.15': { reference: 'John 15', verse: 2 },
+      'ROM.8': { reference: 'Romans 8', verse: 28 },
+      '1CO.13': { reference: '1 Corinthians 13', verse: 4 },
+    }
+    const current = chapter ? chapters[chapter] : undefined
+    const data = params.get('resource') === 'bibles'
+      ? [{ id: 'nasb', abbreviation: 'NASB', name: 'NASB' }, { id: 'nlt', abbreviation: 'NLT', name: 'NLT' }]
+      : current
+        ? { id: chapter, reference: current.reference, content: `<p><span class="v" data-number="${current.verse}">${current.verse}</span>Example verse.</p>` }
+        : []
+    return { ok: true, json: async () => ({ data }) }
+  }))
+}
+
 describe('VerseAbide application', () => {
   let user: ReturnType<typeof userEvent.setup>
   let system: ReturnType<typeof setupMatchMedia>
@@ -348,23 +367,20 @@ describe('VerseAbide application', () => {
     expect(
       screen.getByText(`© ${new Date().getFullYear()} VerseAbide. All rights reserved.`),
     ).toBeInTheDocument()
-    const quickAppearance = screen.getByRole('group', { name: 'Quick appearance' })
-    expect(within(quickAppearance).queryByRole('button', { name: 'System' })).not.toBeInTheDocument()
-    expect(within(quickAppearance).getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('group', { name: 'Quick appearance' })).not.toBeInTheDocument()
     expect(document.documentElement).toHaveAttribute('data-theme', 'light')
 
     act(() => system.setDark(true))
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
-    expect(within(quickAppearance).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(within(quickAppearance).getByRole('button', { name: 'Light' }))
+    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    const settingsAppearance = screen.getByRole('group', { name: 'Appearance mode' })
+    await user.click(within(settingsAppearance).getByRole('button', { name: 'Light' }))
     expect(document.documentElement).toHaveAttribute('data-theme', 'light')
     expect(window.localStorage.getItem(THEME_KEY)).toBe('light')
     expect(system.listenerCount()).toBe(0)
 
     act(() => system.setDark(false))
-    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Settings' }))
-    const settingsAppearance = screen.getByRole('group', { name: 'Appearance mode' })
     expect(within(settingsAppearance).getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(within(settingsAppearance).getByRole('button', { name: 'System' }))
     expect(document.documentElement).toHaveAttribute('data-theme', 'light')
@@ -372,7 +388,6 @@ describe('VerseAbide application', () => {
     act(() => system.setDark(true))
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
     expect(within(settingsAppearance).getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(quickAppearance).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows the welcome page when no verses remain, even with an old collection marker', () => {
@@ -679,7 +694,7 @@ describe('VerseAbide application', () => {
     ['/verses', 'Church Scripture Memory', 'Weekly Verses'],
     ['/my-verses', 'A verse worth keeping.', 'My Treasures'],
     ['/practice', 'Practice & Recall', 'Practice'],
-    ['/settings', 'Settings', 'Settings'],
+    ['/reference', 'Reference', 'Reference'],
   ])('opens %s directly', (path, heading, label) => {
     renderApp(path)
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
@@ -688,12 +703,12 @@ describe('VerseAbide application', () => {
 
   it('supports direct destinations and browser back and forward', async () => {
     seedLibrary([makeScripture()])
-    renderApp('/settings')
+    renderApp('/reference')
     const navigation = screen.getByRole('navigation', { name: 'Main navigation' })
     const indicator = navigation.querySelector('.mobile-nav-indicator')
     expect(indicator).toHaveStyle({ transform: 'translateX(400%)' })
-    expect(within(navigation).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    expect(within(navigation).getByRole('link', { name: 'Reference' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { name: 'Reference' })).toBeInTheDocument()
     await user.click(within(navigation).getByRole('link', { name: 'Weekly Verses' }))
     expect(window.location.pathname).toBe('/verses')
     expect(indicator).toHaveStyle({ transform: 'translateX(100%)' })
@@ -714,10 +729,96 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Psalm 23:1' })).toBeInTheDocument()
   })
 
+  it('opens the current passage in Reference without stopping playback', async () => {
+    mockReferenceProvider()
+    seedLibrary([
+      makeScripture({ reference: 'John 15:2', translation: 'NASB' }),
+      makeScripture({ id: 'verse-2', reference: 'Romans 8:28', translation: 'NLT' }),
+    ])
+    renderApp('/my-verses')
+    await user.click(screen.getByRole('button', { name: 'Play verses' }))
+    const cancellations = speech.synthesis.cancel.mock.calls.length
+    const dialog = await openPlayer(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Go to reference' }))
+    expect(window.location.pathname).toBe('/reference')
+    expect(await screen.findByRole('heading', { name: 'John 15' })).toBeInTheDocument()
+    expect(screen.getByText('John 15 · NASB')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Highlight verse 2:/ })).toHaveAttribute('data-reference-target', 'true')
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancellations)
+    expect(screen.getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next verse' }))
+    const afterNext = speech.synthesis.cancel.mock.calls.length
+    const nextDialog = await openPlayer(user)
+    await user.click(within(nextDialog).getByRole('button', { name: 'Go to reference' }))
+    expect(await screen.findByRole('heading', { name: 'Romans 8' })).toBeInTheDocument()
+    expect(screen.getByText('Romans 8 · NLT')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Highlight verse 28:/ })).toHaveAttribute('data-reference-target', 'true')
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(afterNext)
+  })
+
+  it('opens the full verse for excerpt labels and explains an unsupported translation', async () => {
+    mockReferenceProvider()
+    seedLibrary([makeScripture({ reference: '1 Corinthians 13:4 (b)', translation: 'ESV' })])
+    renderApp('/my-verses')
+    const dialog = await openPlayer(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Go to reference' }))
+    expect(await screen.findByRole('heading', { name: '1 Corinthians 13' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Highlight verse 4:/ })).toHaveAttribute('data-reference-target', 'true')
+    expect(screen.getByText('ESV is not available in Reference. Showing NASB instead.')).toBeInTheDocument()
+  })
+
+  it('returns from Reference using browser history', async () => {
+    seedLibrary([makeScripture()])
+    renderApp('/my-verses')
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Reference' }))
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+    window.history.back()
+    await waitFor(() => expect(window.location.pathname).toBe('/my-verses'))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'My Treasures', level: 1 })).toBeInTheDocument())
+  })
+
+  it('uses the shared appearance preference from reader settings', async () => {
+    renderApp('/reference')
+    await user.click(screen.getByRole('button', { name: 'Reader settings' }))
+    await user.selectOptions(screen.getByLabelText('Select theme'), 'dark')
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('data-theme', 'dark'))
+    expect(window.localStorage.getItem(THEME_KEY)).toBe('dark')
+  })
+
+  it('explains when a custom player reference cannot be opened', async () => {
+    seedLibrary([makeScripture({ reference: 'My personal note', translation: 'Custom' })])
+    renderApp('/my-verses')
+    const dialog = await openPlayer(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Go to reference' }))
+    expect(window.location.pathname).toBe('/my-verses')
+    expect(within(dialog).getByText(/could not be recognized/)).toBeInTheDocument()
+  })
+
+  it('opens settings from a destination and returns without adding a history entry', async () => {
+    renderApp('/reference')
+    expect(screen.getByText('The whole Bible to read, explore, and study.')).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/reference')
+    await user.click(screen.getByRole('link', { name: 'Back' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Reference' })).toBeInTheDocument())
+    act(() => window.history.forward())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument())
+  })
+
+  it('returns home when settings is opened directly', async () => {
+    renderApp('/settings')
+    expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/')
+    await user.click(screen.getByRole('link', { name: 'Back' }))
+    expect(screen.getByRole('heading', { name: 'Let His Word live in you.' })).toBeInTheDocument()
+  })
+
   it('opens the current player and Practice from the settings cards', async () => {
     seedLibrary([makeScripture()])
     renderApp()
-    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Settings' }))
     await user.click(screen.getByRole('button', { name: 'Open player' }))
     expect(await screen.findByRole('dialog', { name: /verse player/i })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Close player' }))
@@ -754,6 +855,10 @@ describe('VerseAbide application', () => {
     await user.click(within(navigation).getByRole('link', { name: 'Home' }))
     expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
+    await user.click(within(navigation).getByRole('link', { name: 'Reference' }))
+    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
     act(() => lastUtterance(speech.synthesis).onend?.())
     expect(lastUtterance(speech.synthesis).text).toContain('John 3:16')
     expect(within(dock).getByText('John 3:16')).toBeInTheDocument()
@@ -768,7 +873,7 @@ describe('VerseAbide application', () => {
     await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
     act(() => lastUtterance(speech.synthesis).onend?.())
     await waitFor(() => expect(audio.instances).toHaveLength(1))
-    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Settings' }))
     expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
     expect(audio.instances).toHaveLength(1)
     expect(audio.instances[0].pause).not.toHaveBeenCalled()
@@ -4053,12 +4158,15 @@ describe('VerseAbide application', () => {
       screen.getByText('Could not save your preferred voice. Check your browser storage settings.'),
     ).toBeInTheDocument()
     await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
+    await user.click(screen.getByRole('link', { name: 'Settings' }))
     await user.click(screen.getByRole('button', { name: 'Dark' }))
     expect(
       screen.getByText(
         'Could not save your appearance preference. Check your browser storage settings.',
       ),
     ).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Back' }))
+    await screen.findByRole('button', { name: 'Create folder' })
     await user.click(screen.getByRole('button', { name: 'Create folder' }))
     await user.type(screen.getByLabelText('Folder Name'), 'Prayer')
     await user.click(within(screen.getByRole('dialog', { name: 'Create New Folder' })).getByRole('button', { name: 'Create Folder' }))

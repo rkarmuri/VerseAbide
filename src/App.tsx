@@ -36,18 +36,20 @@ import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
 import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
 import PlayerQueue from './PlayerQueue'
 import { moveInOrder } from './playlistOrder'
+import ReferencePage from './ReferencePage'
+import { bookAbbreviation, bookTestament, parseReference, type ReferenceTarget } from './referenceUtils'
 import versewellIcon from './assets/VerseWell Favicon.png'
 import './App.css'
 
 const destinations = [
   { path: '/', label: 'Home', icon: 'M3 10 12 3l9 7M5 9v11h14V9M9 20v-6h6v6' },
-  { path: '/verses', label: 'Weekly Verses', icon: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13' },
-  { path: '/my-verses', label: 'My Treasures', icon: 'M3 6h7l2 2h9v10H3z' },
+  { path: '/verses', label: 'Weekly Verses', icon: 'M4 5h16v16H4zM4 9h16M8 3v4M16 3v4M8 13h2m4 0h2M8 17h2' },
+  { path: '/my-verses', label: 'My Treasures', icon: 'M16 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v2M6.5 7h5M6.5 10h3M6.5 13h2M10 15l8-8a2 2 0 0 1 2.8 2.8l-8 8-3.8 1zM17 8.5l2.5 2.5' },
   { path: '/practice', label: 'Practice', icon: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6' },
-  { path: '/settings', label: 'Settings', icon: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4' },
+  { path: '/reference', label: 'Reference', icon: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13' },
 ] as const
 
-type Destination = (typeof destinations)[number]['path']
+type Destination = (typeof destinations)[number]['path'] | '/settings'
 
 type PlayerGesture = {
   pointerId: number
@@ -109,45 +111,12 @@ function bibleVerseLabel(verse: ApiBibleVerse, translation: string) {
     : formatNkjvBookNumber(verse.reference, translation)
 }
 
-const apiBibleBookIds = (
-  'GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL ' +
-  'MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV'
-).split(' ')
-const bookAbbreviations = (
-  'Gen Exo Lev Num Deu Jos Jud Rth 1Sa 2Sa 1Ki 2Ki 1Ch 2Ch Ezr Neh Est Job Psa Pro Ecc Sng Isa Jer Lam Ezk Dan Hos Joe Amo Obd Jon Mic Nah Hab Zep Hag Zec Mal ' +
-  'Mat Mrk Luk Jhn Act Rom 1Co 2Co Gal Eph Php Col 1Th 2Th 1Ti 2Ti Tit Phm Heb Jas 1Pe 2Pe 1Jn 2Jn 3Jn Jude Rev'
-).split(' ')
-const abbreviationByBookId = new Map(
-  esvBooks().flatMap((book, index) => [
-    [book.id.toUpperCase(), bookAbbreviations[index]],
-    [apiBibleBookIds[index], bookAbbreviations[index]],
-  ]),
-)
-
-const testamentBookIds = {
-  'Old Testament': new Set([
-    ...esvBooks().slice(0, 39).map((book) => book.id.toUpperCase()),
-    ...apiBibleBookIds.slice(0, 39),
-  ]),
-  'New Testament': new Set([
-    ...esvBooks().slice(39).map((book) => book.id.toUpperCase()),
-    ...apiBibleBookIds.slice(39),
-  ]),
-}
-
 function bookLabel(book: ApiBibleBook, translation: string) {
   return formatNkjvBookNumber(book.name || book.nameLong, translation)
 }
 
 function shortBookLabel(book: ApiBibleBook, translation: string) {
-  return abbreviationByBookId.get(book.id.toUpperCase()) ?? bookLabel(book, translation)
-}
-
-function bookTestament(book: ApiBibleBook): 'Old Testament' | 'New Testament' | 'Other books' {
-  const id = book.id.toUpperCase()
-  if (testamentBookIds['Old Testament'].has(id)) return 'Old Testament'
-  if (testamentBookIds['New Testament'].has(id)) return 'New Testament'
-  return 'Other books'
+  return bookAbbreviation(book.id) ?? bookLabel(book, translation)
 }
 
 function isEsvTranslation(translation: string) {
@@ -577,6 +546,7 @@ function App() {
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [isAdding, setIsAdding] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
+  const [referenceRequest, setReferenceRequest] = useState<{ target: ReferenceTarget | null; translation?: string; notice?: string; id: number }>({ target: null, id: 0 })
   const [isPlayerMaximized, setIsPlayerMaximized] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
@@ -601,11 +571,6 @@ function App() {
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
   const [selectedVoiceURI, setSelectedVoiceURI] = useState(initialData.voiceURI)
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialData.themeMode)
-  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
-    initialData.themeMode === 'system'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-      : initialData.themeMode,
-  )
   const [audioMessage, setAudioMessage] = useState<string | null>(null)
   const [player, setPlayer] = useState<PlaylistState>({
     scriptureIds: [],
@@ -679,7 +644,11 @@ function App() {
 
   function navigate(path: Destination) {
     if (window.location.pathname === path) return
-    window.history.pushState(null, '', path)
+    const returnTo = destinations.find((destination) => destination.path === window.location.pathname)?.path
+    window.history.pushState(
+      path === '/settings' && returnTo ? { settingsReturnTo: returnTo } : null,
+      '', path,
+    )
     setPathname(path)
   }
 
@@ -687,6 +656,23 @@ function App() {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     navigate(path)
+  }
+
+  function openPlayerReference(scripture: Scripture) {
+    const target = parseReference(scripture.reference)
+    if (!target) {
+      setAudioMessage('This reference could not be recognized. Open Reference and choose the passage manually.')
+      return
+    }
+    const supported = ['NASB', 'NKJV', 'NLT'].includes(scripture.translation.trim().toUpperCase())
+    setReferenceRequest((current) => ({
+      target,
+      translation: supported ? scripture.translation : undefined,
+      notice: supported ? undefined : `${scripture.translation} is not available in Reference. Showing NASB instead.`,
+      id: current.id + 1,
+    }))
+    closePlayerDialog()
+    navigate('/reference')
   }
 
   function updatePlayer(
@@ -915,7 +901,6 @@ function App() {
             : 'light'
           : themeMode
       document.documentElement.dataset.theme = resolved
-      setResolvedTheme(resolved)
     }
 
     applyTheme()
@@ -1989,15 +1974,13 @@ function App() {
     }
   }
 
-  function renderThemeControl(settings: boolean) {
-    const modes: readonly ThemeMode[] = settings
-      ? ['system', 'light', 'dark']
-      : ['light', 'dark']
+  function renderThemeControl() {
+    const modes: readonly ThemeMode[] = ['system', 'light', 'dark']
     return (
       <div
-        className={`theme-control ${settings ? 'settings-theme-control' : `header-theme-control is-${resolvedTheme}`}`}
+        className="theme-control settings-theme-control"
         role="group"
-        aria-label={settings ? 'Appearance mode' : 'Quick appearance'}
+        aria-label="Appearance mode"
       >
         {modes.map((mode) => (
           <button
@@ -2005,24 +1988,9 @@ function App() {
             type="button"
             aria-label={mode === 'system' ? 'System' : mode === 'light' ? 'Light' : 'Dark'}
             title={`Use ${mode} appearance`}
-            aria-pressed={settings ? themeMode === mode : resolvedTheme === mode}
+            aria-pressed={themeMode === mode}
             onClick={() => chooseTheme(mode)}
           >
-            <svg aria-hidden="true" viewBox="0 0 20 20">
-              {mode === 'system' ? (
-                <>
-                  <rect x="3.5" y="3.5" width="13" height="9.5" rx="1.5" />
-                  <path d="M7.5 17h5M10 13v4" />
-                </>
-              ) : mode === 'light' ? (
-                <>
-                  <circle cx="10" cy="10" r="3.25" />
-                  <path d="M10 2.5v1.75M10 15.75v1.75M2.5 10h1.75M15.75 10h1.75M4.7 4.7l1.25 1.25m8.1 8.1 1.25 1.25m0-10.6L14.05 5.95m-8.1 8.1L4.7 15.3" />
-                </>
-              ) : (
-                <path d="M15.8 12.8A6.3 6.3 0 0 1 7.2 4.2a6.5 6.5 0 1 0 8.6 8.6Z" />
-              )}
-            </svg>
             <span className="theme-control-label" aria-hidden="true">
               {mode === 'system' ? 'System' : mode === 'light' ? 'Light' : 'Dark'}
             </span>
@@ -2126,6 +2094,9 @@ function App() {
     )
   }
 
+  const settingsReturnTo = destinations.find(
+    (destination) => destination.path === window.history.state?.settingsReturnTo,
+  )?.path
 
   return (
     <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${pathname === '/practice' ? ' is-practice' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}`}>
@@ -2157,7 +2128,18 @@ function App() {
           ))}
         </nav>
         <div className="topbar-actions">
-          {renderThemeControl(false)}
+          <a
+            className="settings-link"
+            href="/settings"
+            aria-label="Settings"
+            aria-current={pathname === '/settings' ? 'page' : undefined}
+            onClick={(event) => followDestination(event, '/settings')}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M10 3.2 10.5 2h3l.5 1.2.5 1.6c.5.2 1 .4 1.5.7l1.5-.8 1.2-.5 2.1 2.1-.5 1.2-.8 1.5c.3.5.5 1 .7 1.5l1.6.5 1.2.5v3l-1.2.5-1.6.5c-.2.5-.4 1-.7 1.5l.8 1.5.5 1.2-2.1 2.1-1.2-.5-1.5-.8c-.5.3-1 .5-1.5.7l-.5 1.6-.5 1.2h-3l-.5-1.2-.5-1.6c-.5-.2-1-.4-1.5-.7l-1.5.8-1.2.5-2.1-2.1.5-1.2.8-1.5c-.3-.5-.5-1-.7-1.5L2 13.5v-3l1.7-.5c.2-.5.4-1 .7-1.5l-.8-1.5-.5-1.2 2.1-2.1 1.2.5 1.5.8c.5-.3 1-.5 1.5-.7z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </a>
         </div>
       </header>
 
@@ -2211,8 +2193,23 @@ function App() {
             onStartRecording={() => stopPlaylist()}
           />
         )}
+        {pathname === '/reference' && (
+          <ReferencePage key={referenceRequest.id} target={referenceRequest.target} translation={referenceRequest.translation} notice={referenceRequest.notice} themeMode={themeMode} onThemeChange={chooseTheme} />
+        )}
         {pathname === '/settings' && (
           <section className="destination-page settings-page">
+            <a
+              className="settings-back"
+              href={settingsReturnTo ?? '/'}
+              onClick={(event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                if (settingsReturnTo) window.history.back()
+                else navigate('/')
+              }}
+            >
+              <span aria-hidden="true">←</span> Back
+            </a>
             <h1>Settings</h1>
             <h2 className="settings-section-title">App Experience</h2>
             <div className="settings-experience">
@@ -2226,7 +2223,7 @@ function App() {
                 <div>
                   <h2>Appearance</h2>
                   <p>Choose a theme or follow your device settings.</p>
-                  {renderThemeControl(true)}
+                  {renderThemeControl()}
                 </div>
               </div>
               <div className="settings-row">
@@ -2260,7 +2257,7 @@ function App() {
             </div>
           </section>
         )}
-        {!destinations.some((destination) => destination.path === pathname) && (
+        {pathname !== '/settings' && !destinations.some((destination) => destination.path === pathname) && (
           <section className="destination-page">
             <h1>Page not found</h1>
             <a href="/" onClick={(event) => followDestination(event, '/')}>Go to Home</a>
@@ -2963,6 +2960,10 @@ function App() {
                     <p>{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</p>
                   )}
                 </div>
+                <button type="button" className="expanded-reference-link" onClick={() => openPlayerReference(playerScripture)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
+                  Go to reference
+                </button>
               </div>
               <div className="expanded-player-options">
                 <div className="expanded-settings">
@@ -3249,7 +3250,7 @@ function AddScriptureForm({
   const numberedChapters = chapters.filter((chapter) => /^\d+$/.test(chapter.number))
   const verseCount = verses.filter((verse) => /^\d/.test(bibleVerseLabel(verse, selectedBibleCode))).length
   const bookGroups = (['Old Testament', 'New Testament', 'Other books'] as const).map((testament) => {
-    const testamentBooks = books.filter((book) => bookTestament(book) === testament)
+    const testamentBooks = books.filter((book) => bookTestament(book.id) === testament)
     return {
       testament,
       count: testamentBooks.length,
