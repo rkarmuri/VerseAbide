@@ -114,7 +114,25 @@
 .practice-scripture blockquote { max-width: 650px; margin: 18px auto; font-family: var(--serif); font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.4; }
 .practice-scripture small { display: block; color: var(--muted); margin-top: 12px; }
 .practice-label { display: inline-block; padding: 5px 12px; border-radius: 20px; background: var(--surface-selected); color: var(--green-dark); font-size: .85rem; font-weight: 700; }
-.practice-cross { color: var(--green-dark); font-size: 22px; }
+.practice-cross { width: 24px; height: 24px; color: var(--green-dark); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.practice-visibility {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 1px solid var(--surface-border);
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--green-dark);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 700;
+}
+.practice-visibility:hover { background: var(--surface-selected); }
+.practice-visibility:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 3px; }
+.practice-visibility svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .practice-recorder { margin-top: 14px; text-align: center; }
 .practice-listen { width: 100%; padding: 12px; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface-alt); color: var(--ink); font-weight: 650; }
 .practice-microphone { display: grid; place-items: center; width: 72px; height: 72px; margin: 18px auto 10px; border: 0; border-radius: 50%; background: var(--green-dark); color: var(--surface); }

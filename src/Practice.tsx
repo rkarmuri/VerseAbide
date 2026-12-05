@@ -89,7 +89,7 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
   const [savedUrl, setSavedUrl] = useState('')
   const [status, setStatus] = useState<'idle' | 'requesting' | 'recording' | 'processing' | 'saving'>('idle')
   const [seconds, setSeconds] = useState(0)
-  const [showVerse, setShowVerse] = useState(true)
+  const [showVerse, setShowVerse] = useState(false)
   const [message, setMessage] = useState('')
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -195,6 +195,7 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
     if (!selected.length) return
     setSession(selected)
     setIndex(0)
+    setShowVerse(false)
     setMessage('')
   }
 
@@ -325,7 +326,7 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
     if (take && !window.confirm('Discard this unsaved recording?')) return
     setTake(null)
     setSeconds(0)
-    setShowVerse(true)
+    setShowVerse(false)
     setMessage('')
     setIndex(next)
   }
@@ -333,7 +334,7 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
   function leaveSession() {
     if (take && !window.confirm('Discard this unsaved recording?')) return false
     setTake(null)
-    setShowVerse(true)
+    setShowVerse(false)
     setSeconds(0)
     setSession([])
     setChosen([])
@@ -442,9 +443,12 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
           <article className="practice-scripture">
             <p className="practice-label">{current.source === 'weekly' ? `Week ${current.weekly?.week}` : 'My Treasures'}</p>
             <h2>{current.reference}</h2>
-            <span className="practice-cross" aria-hidden="true">✝</span>
-            {showVerse ? <blockquote>{current.text}</blockquote> : <blockquote>Take a moment to recall this verse.</blockquote>}
-            <button type="button" className="practice-back" onClick={() => setShowVerse((visible) => !visible)}>{showVerse ? 'Hide verse' : 'Reveal verse'}</button>
+            <svg className="practice-cross" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3h4v5h5v4h-5v9h-4v-9H5V8h5z" /></svg>
+            <blockquote id="practice-verse-text">{showVerse ? current.text : 'Take a moment to recall this verse.'}</blockquote>
+            <button type="button" className="practice-visibility" aria-expanded={showVerse} aria-controls="practice-verse-text" onClick={() => setShowVerse((visible) => !visible)}>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{showVerse && <path d="M3 3l18 18" />}</svg>
+              {showVerse ? 'Hide verse' : 'Reveal verse'}
+            </button>
             {current.translation && <p className="practice-label">{current.translation}</p>}
             {current.copyright && <small>{current.copyright}</small>}
             {current.translation.trim().toUpperCase() === 'ESV' && <small>ESV® Bible © 2001 Crossway. Used by permission. All rights reserved. <a href="/copyright.html">Copyright</a></small>}

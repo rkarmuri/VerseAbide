@@ -320,6 +320,7 @@ describe('VerseAbide application', () => {
     })
     let id = 0
     vi.stubGlobal('crypto', { randomUUID: () => `generated-${++id}` })
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     system = setupMatchMedia()
     speech = setupSpeech([
       makeVoice('English US', 'en-US', 'voice-us'),
@@ -735,8 +736,7 @@ describe('VerseAbide application', () => {
     ['My Treasures', 'A verse worth keeping.'],
     ['Practice', 'Practice & Recall'],
     ['Settings', 'Settings'],
-  ])('opens %s at the top when leaving Reference on mobile', async (destination, heading) => {
-    useMobileViewport()
+  ])('opens %s at the top when leaving Reference', async (destination, heading) => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
     renderApp('/reference')
@@ -746,8 +746,16 @@ describe('VerseAbide application', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
-  it('scrolls to the top when browser history leaves Reference on mobile', async () => {
+  it('still opens the destination at the top on mobile', async () => {
     useMobileViewport()
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderApp('/reference')
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Practice' }))
+    expect(screen.getByRole('heading', { name: 'Practice & Recall' })).toBeInTheDocument()
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  it('scrolls to the top when browser history leaves Reference', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     let frame: FrameRequestCallback | undefined
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {

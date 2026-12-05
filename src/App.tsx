@@ -615,8 +615,7 @@ function App() {
   }, [])
 
   useLayoutEffect(() => {
-    const leavingReference = previousPathname.current === '/reference' && pathname !== '/reference' &&
-      window.matchMedia('(max-width: 760px)').matches
+    const leavingReference = previousPathname.current === '/reference' && pathname !== '/reference'
     previousPathname.current = pathname
     if (!leavingReference) return
     window.scrollTo(0, 0)
