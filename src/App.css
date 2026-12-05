@@ -3167,7 +3167,7 @@ body:has(.expanded-player[open]) {
   font-size: calc((11px) * var(--font-scale, 1));
 }
 
-.page-footer span:nth-child(2) {
+.page-footer span:first-child {
   color: #383f36;
   font-size: calc((9px) * var(--font-scale, 1));
   font-weight: 700;
@@ -3881,7 +3881,7 @@ body:has(.expanded-player[open]) {
   color: #d3dbd1;
 }
 
-:root[data-theme='dark'] .page-footer span:nth-child(2) {
+:root[data-theme='dark'] .page-footer span:first-child {
   color: #e4e9e1;
 }
 

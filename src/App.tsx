@@ -510,7 +510,9 @@ function shuffle<T>(items: T[]): T[] {
 
 function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
+  const [referenceOpened, setReferenceOpened] = useState(() => window.location.pathname === '/reference')
   const previousPathname = useRef(pathname)
+  const captureReferencePosition = useRef<(() => void) | null>(null)
   const [initialData] = useState(() => {
     const scriptureData = readScriptures()
     const folderData = readFolders()
@@ -609,7 +611,11 @@ function App() {
   scripturesRef.current = scriptures
 
   useEffect(() => {
-    const handlePopState = () => setPathname(window.location.pathname)
+    const handlePopState = () => {
+      if (previousPathname.current === '/reference' && window.location.pathname !== '/reference') captureReferencePosition.current?.()
+      if (window.location.pathname === '/reference') setReferenceOpened(true)
+      setPathname(window.location.pathname)
+    }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
@@ -655,6 +661,8 @@ function App() {
 
   function navigate(path: Destination) {
     if (window.location.pathname === path) return
+    if (window.location.pathname === '/reference') captureReferencePosition.current?.()
+    if (path === '/reference') setReferenceOpened(true)
     const returnTo = destinations.find((destination) => destination.path === window.location.pathname)?.path
     window.history.pushState(
       path === '/settings' && returnTo ? { settingsReturnTo: returnTo } : null,
@@ -2204,8 +2212,8 @@ function App() {
             onStartRecording={() => stopPlaylist()}
           />
         )}
-        {pathname === '/reference' && (
-          <ReferencePage key={referenceRequest.id} target={referenceRequest.target} translation={referenceRequest.translation} notice={referenceRequest.notice} themeMode={themeMode} onThemeChange={chooseTheme} />
+        {referenceOpened && (
+          <ReferencePage key={referenceRequest.id} active={pathname === '/reference'} capturePositionRef={captureReferencePosition} target={referenceRequest.target} translation={referenceRequest.translation} notice={referenceRequest.notice} themeMode={themeMode} onThemeChange={chooseTheme} />
         )}
         {pathname === '/settings' && (
           <section className="destination-page settings-page">
@@ -3160,7 +3168,6 @@ function App() {
         </dialog>
       )}
       <footer className="page-footer">
-        <span>Made for slow mornings and steady hearts.</span>
         <span>YOUR WORDS. YOUR PACE.</span>
         <span>© {new Date().getFullYear()} VerseAbide. All rights reserved.</span>
       </footer>

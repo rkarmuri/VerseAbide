@@ -773,6 +773,32 @@ describe('VerseAbide application', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
+  it('resumes Reference when navigating back and still resets the destination when leaving', async () => {
+    mockReferenceProvider()
+    let scrollY = 0
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    vi.mocked(window.scrollTo).mockImplementation((x, y) => {
+      if (typeof x === 'number' && typeof y === 'number') scrollY = y
+    })
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    renderApp('/reference')
+    await screen.findByRole('heading', { name: 'John 15' })
+    scrollY = 850
+    await user.click(screen.getByRole('link', { name: 'Home' }))
+    expect(scrollY).toBe(0)
+    expect(screen.queryByRole('heading', { name: 'Reference' })).not.toBeInTheDocument()
+    scrollY = 300
+    act(() => window.history.back())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'John 15' })).toBeInTheDocument())
+    expect(scrollY).toBe(850)
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('resource=chapter'))).toHaveLength(1)
+    act(() => window.history.forward())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Let His Word live in you.' })).toBeInTheDocument())
+    expect(scrollY).toBe(0)
+    expect(screen.queryByText('Made for slow mornings and steady hearts.')).not.toBeInTheDocument()
+    expect(screen.getByText('YOUR WORDS. YOUR PACE.')).toBeInTheDocument()
+  })
+
   it('opens the current passage in Reference without stopping playback', async () => {
     mockReferenceProvider()
     seedLibrary([
@@ -790,6 +816,7 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('button', { name: /^Highlight verse 2:/ })).toHaveAttribute('data-reference-target', 'true')
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancellations)
     expect(screen.getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'My Treasures' }))
     await user.click(screen.getByRole('button', { name: 'Next verse' }))
     const afterNext = speech.synthesis.cancel.mock.calls.length
     const nextDialog = await openPlayer(user)
@@ -798,6 +825,10 @@ describe('VerseAbide application', () => {
     expect(screen.getByText('Romans 8 · NLT')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Highlight verse 28:/ })).toHaveAttribute('data-reference-target', 'true')
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(afterNext)
+    await user.click(screen.getByRole('link', { name: 'Home' }))
+    await user.click(screen.getByRole('link', { name: 'Reference' }))
+    expect(screen.getByRole('heading', { name: 'Romans 8' })).toBeInTheDocument()
+    expect(screen.getByText('Romans 8 · NLT')).toBeInTheDocument()
   })
 
   it('opens the full verse for excerpt labels and explains an unsupported translation', async () => {

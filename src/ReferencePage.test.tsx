@@ -198,6 +198,41 @@ describe('Reference reader', () => {
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('chapterId=JHN.16'))).toBe(false)
   })
 
+  it('restores horizontal reading position and does not react to other pages while hidden', async () => {
+    localStorage.setItem(KEY, JSON.stringify({
+      bookmarks: [], highlights: [], fontSize: 1, verticalScrolling: false, fontFamily: 'classic',
+    }))
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    const capturePositionRef: { current: (() => void) | null } = { current: null }
+    const props = { target: null, themeMode: 'system' as const, onThemeChange: vi.fn(), capturePositionRef }
+    const { rerender } = render(<ReferencePage {...props} active />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    const passage = screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' })
+    passage.scrollLeft = 240
+    capturePositionRef.current?.()
+    rerender(<ReferencePage {...props} active={false} />)
+    expect(screen.queryByRole('heading', { name: 'Reference' })).not.toBeInTheDocument()
+    passage.scrollLeft = 0
+    fireEvent.wheel(window, { deltaY: 100 })
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('chapterId=JHN.16'))).toBe(false)
+    rerender(<ReferencePage {...props} active />)
+    expect(screen.getByRole('heading', { name: 'John 15' })).toBeInTheDocument()
+    expect(passage.scrollLeft).toBe(240)
+  })
+
+  it('suspends continuous chapter loading while the reader is hidden', async () => {
+    const props = { target: null, themeMode: 'system' as const, onThemeChange: vi.fn() }
+    const { rerender } = render(<ReferencePage {...props} active />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    rerender(<ReferencePage {...props} active={false} />)
+    fireEvent.wheel(window, { deltaY: 100 })
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('chapterId=JHN.16'))).toBe(false)
+    rerender(<ReferencePage {...props} active />)
+    fireEvent.wheel(window, { deltaY: 100 })
+    expect(await screen.findByRole('heading', { name: 'John 16' })).toBeInTheDocument()
+  })
+
   it('reveals reader controls on passage tap without losing verse highlighting', async () => {
     const user = userEvent.setup()
     let scrollY = 0

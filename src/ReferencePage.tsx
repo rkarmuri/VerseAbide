@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import {
   fetchAvailableBibles, fetchBibleChapter,
   trackBibleView,
@@ -17,6 +17,8 @@ type ThemeMode = 'system' | 'light' | 'dark'
 type Direction = 'previous' | 'next'
 type Saved = { bookmarks: Bookmark[]; highlights: string[]; fontSize: number; verticalScrolling: boolean; fontFamily: FontFamily }
 type Props = {
+  active?: boolean
+  capturePositionRef?: MutableRefObject<(() => void) | null>
   target: ReferenceTarget | null
   translation?: string
   notice?: string
@@ -55,7 +57,7 @@ function readSaved(): { saved: Saved; error: string } {
   }
 }
 
-function ReferencePage({ target, translation, notice, themeMode, onThemeChange }: Props) {
+function ReferencePage({ active = true, capturePositionRef, target, translation, notice, themeMode, onThemeChange }: Props) {
   const [initialSaved] = useState(readSaved)
   const [saved, setSaved] = useState(initialSaved.saved)
   const [storageError, setStorageError] = useState(initialSaved.error)
@@ -80,6 +82,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
   const [showPassagePicker, setShowPassagePicker] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [scrollLocked, setScrollLocked] = useState(false)
+  const readerRef = useRef<HTMLElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null)
   const { dialogRef: settingsDialogRef, close: closeReaderSettings } = useReferenceDialog(showReaderSettings, () => {
@@ -99,15 +102,50 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
   const horizontalPending = useRef(false)
   const touchStart = useRef<{ x: number; y: number; atStart: boolean; atEnd: boolean } | null>(null)
   const wheelGesture = useRef<{ atStart: boolean; atEnd: boolean; used: boolean; timer: number } | null>(null)
+  const readingPosition = useRef<{ y: number; x: number | null } | null>(null)
 
   const bible = bibles.find((item) => item.code === code)
 
-  useEffect(() => { continuousEnabled.current = saved.verticalScrolling && !scrollLocked }, [saved.verticalScrolling, scrollLocked])
+  useLayoutEffect(() => { continuousEnabled.current = active && saved.verticalScrolling && !scrollLocked }, [active, saved.verticalScrolling, scrollLocked])
   useEffect(() => { activeChapter.current = chapterId }, [chapterId])
   useEffect(() => () => { if (wheelGesture.current) window.clearTimeout(wheelGesture.current.timer) }, [])
 
+  useLayoutEffect(() => {
+    if (!active) {
+      prependAnchor.current = null
+      setShowReaderSettings(false)
+      setShowPassagePicker(false)
+      setScrollLocked(false)
+      return
+    }
+    const reader = readerRef.current
+    if (capturePositionRef) {
+      capturePositionRef.current = () => {
+        readingPosition.current = {
+          y: window.scrollY,
+          x: reader?.querySelector<HTMLElement>('.reference-passage.is-horizontal')?.scrollLeft ?? null,
+        }
+      }
+    }
+    const restore = () => {
+      const position = readingPosition.current
+      if (!position) return
+      const before = window.scrollY
+      window.scrollTo(0, position.y)
+      if (window.scrollY !== before) adjustingScroll.current = true
+      const passage = reader?.querySelector<HTMLElement>('.reference-passage.is-horizontal')
+      if (passage && position.x !== null) passage.scrollLeft = position.x
+    }
+    restore()
+    const frame = readingPosition.current ? window.requestAnimationFrame(restore) : null
+    return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame)
+      if (capturePositionRef) capturePositionRef.current = null
+    }
+  }, [active, capturePositionRef])
+
   useEffect(() => {
-    if (!scrollLocked) return
+    if (!active || !scrollLocked) return
     const blockScroll = (event: Event) => {
       if (event.target instanceof Node && contentRef.current?.contains(event.target)) event.preventDefault()
     }
@@ -126,7 +164,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
       window.removeEventListener('touchmove', blockScroll)
       window.removeEventListener('keydown', blockKeys, true)
     }
-  }, [scrollLocked])
+  }, [active, scrollLocked])
 
   useEffect(() => {
     let active = true
@@ -183,6 +221,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
   }, [bible, anchorId, attempt])
 
   useLayoutEffect(() => {
+    if (!active) return
     const anchor = prependAnchor.current
     if (!anchor) return
     prependAnchor.current = null
@@ -193,26 +232,26 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
         window.scrollBy(0, offset)
       }
     }
-  }, [chapters])
+  }, [active, chapters])
 
   useLayoutEffect(() => {
-    if (saved.verticalScrolling || horizontalEntry.current !== chapterId) return
+    if (!active || saved.verticalScrolling || horizontalEntry.current !== chapterId) return
     const passage = contentRef.current?.querySelector<HTMLElement>('.reference-passage.is-horizontal')
     if (passage) {
       passage.scrollLeft = passage.scrollWidth - passage.clientWidth
       horizontalEntry.current = null
     }
-  }, [chapters, chapterId, saved.verticalScrolling])
+  }, [active, chapters, chapterId, saved.verticalScrolling])
 
   useEffect(() => {
-    if (scrollLocked || loadedBibleId !== bible?.bible.id || !selectedTarget || !chapters.some((item) => item.id === selectedTarget.chapterId)) return
+    if (!active || scrollLocked || loadedBibleId !== bible?.bible.id || !selectedTarget || !chapters.some((item) => item.id === selectedTarget.chapterId)) return
     if (scrolledTarget.current?.target === selectedTarget && scrolledTarget.current.bibleId === loadedBibleId) return
     const element = contentRef.current?.querySelector<HTMLElement>('[data-reference-target="true"]')
     if (element) {
       if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ block: 'center' })
       scrolledTarget.current = { target: selectedTarget, bibleId: loadedBibleId }
     }
-  }, [bible, chapters, loadedBibleId, selectedTarget, scrollLocked])
+  }, [active, bible, chapters, loadedBibleId, selectedTarget, scrollLocked])
 
   function updateSaved(next: Saved) {
     if (initialSaved.error) return false
@@ -393,7 +432,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
   }
 
   useEffect(() => {
-    if (!saved.verticalScrolling || scrollLocked || !visibleChapters.length) return
+    if (!active || !saved.verticalScrolling || scrollLocked || !visibleChapters.length) return
     let lastY = window.scrollY
     let touchY: number | null = null
     const updateCurrentChapter = () => {
@@ -465,7 +504,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
   }
 
   return (
-    <section className={`reference-reader${saved.verticalScrolling ? '' : ' is-horizontal'}`} aria-labelledby="reference-title">
+    <section ref={readerRef} className={`reference-reader${saved.verticalScrolling ? '' : ' is-horizontal'}`} aria-labelledby="reference-title" hidden={!active}>
       <div ref={chromeRef} className={`reference-chrome${!controlsVisible ? ' is-hidden' : ''}`}>
       <header className="reference-header">
         <div><h1 id="reference-title">Reference</h1><p>The whole Bible to read, explore, and study.</p></div>

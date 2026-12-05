@@ -2,6 +2,10 @@
   color: var(--ink);
 }
 
+.reference-reader[hidden] {
+  display: none;
+}
+
 .reference-chrome {
   position: sticky;
   top: 0;
@@ -512,9 +516,9 @@
     inset: 16px 16px 16px auto;
     margin: auto 0;
   }
-  .app-shell:has(.reference-reader) { --reference-topbar-height: 82px; }
-  .app-shell.has-player-dock:has(.reference-reader) { --reference-topbar-height: 68px; }
-  .app-shell:has(.reference-reader) .topbar {
+  .app-shell:has(.reference-reader:not([hidden])) { --reference-topbar-height: 82px; }
+  .app-shell.has-player-dock:has(.reference-reader:not([hidden])) { --reference-topbar-height: 68px; }
+  .app-shell:has(.reference-reader:not([hidden])) .topbar {
     position: sticky;
     top: 0;
     z-index: 11;
@@ -524,8 +528,8 @@
 }
 
 @media (max-width: 760px) {
-  .app-shell:has(.reference-chrome.is-hidden) .app-navigation,
-  .app-shell:has(.reference-chrome.is-hidden) .bottom-player {
+  .app-shell:has(.reference-reader:not([hidden]) .reference-chrome.is-hidden) .app-navigation,
+  .app-shell:has(.reference-reader:not([hidden]) .reference-chrome.is-hidden) .bottom-player {
     visibility: hidden;
     pointer-events: none;
   }
