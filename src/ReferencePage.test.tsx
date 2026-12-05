@@ -52,6 +52,7 @@ describe('Reference reader', () => {
     localStorage.clear()
     vi.stubGlobal('fetch', vi.fn(provider))
     vi.stubGlobal('fums', vi.fn())
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
   })
 
   afterEach(() => {
@@ -213,6 +214,39 @@ describe('Reference reader', () => {
     await user.click(within(passage).getByRole('button', { name: /^Highlight verse 2:/ }))
     expect(chrome).not.toHaveClass('is-hidden')
     expect(within(passage).getByRole('button', { name: /^Remove highlight from verse 2:/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('hides mobile controls on a horizontal swipe and reveals them on tap', async () => {
+    localStorage.setItem(KEY, JSON.stringify({
+      bookmarks: [], highlights: [], fontSize: 1, verticalScrolling: false, fontFamily: 'classic',
+    }))
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(max-width: 760px)' })))
+    const user = userEvent.setup()
+    render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'John 15' })
+    const chrome = screen.getByRole('button', { name: 'Choose passage' }).closest('.reference-chrome')!
+    const passage = screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' })
+    Object.defineProperty(passage, 'scrollWidth', { value: 1000 })
+    Object.defineProperty(passage, 'clientWidth', { value: 300 })
+    passage.scrollLeft = 200
+    fireEvent.touchStart(passage, { touches: [{ clientX: 250, clientY: 100 }] })
+    fireEvent.touchEnd(passage, { changedTouches: [{ clientX: 100, clientY: 100 }] })
+    expect(chrome).toHaveClass('is-hidden')
+    await user.click(within(passage).getByRole('button', { name: /^Highlight verse 2:/ }))
+    expect(chrome).not.toHaveClass('is-hidden')
+    expect(within(passage).getByRole('button', { name: /^Remove highlight from verse 2:/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('moves focus into the reader when focused mobile navigation is hidden', async () => {
+    let scrollY = 0
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(max-width: 760px)' })))
+    render(<div className="app-shell"><nav className="app-navigation"><button type="button">Navigation</button></nav><ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} /></div>)
+    await screen.findByRole('heading', { name: 'John 15' })
+    screen.getByRole('button', { name: 'Navigation' }).focus()
+    scrollY = 100
+    fireEvent.scroll(window)
+    expect(screen.getByRole('region', { name: 'Scripture passage' })).toHaveFocus()
   })
 
   it('discards a pending neighboring chapter after navigating away', async () => {

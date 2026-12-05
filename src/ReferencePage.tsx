@@ -248,6 +248,16 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
   const visibleChapter = visibleChapters.find((item) => item.id === chapterId) ?? null
   const label = visibleChapter?.reference ?? chapterId
 
+  function hideControls() {
+    const active = document.activeElement
+    const mobileAppControl = window.matchMedia('(max-width: 760px)').matches &&
+      active instanceof Element && active.closest('.app-navigation, .bottom-player')
+    if (chromeRef.current?.contains(active) || mobileAppControl) {
+      contentRef.current?.querySelector<HTMLElement>('.reference-passage')?.focus({ preventScroll: true })
+    }
+    setControlsVisible(false)
+  }
+
   async function navigateAdjacent(direction: Direction): Promise<boolean> {
     if (!bible || !visibleChapter || navigating || scrollLocked || streamEnd[direction]) return false
     const index = visibleChapters.findIndex((item) => item.id === visibleChapter.id)
@@ -307,6 +317,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
     const dx = touch.clientX - start.x
     const dy = touch.clientY - start.y
     if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy)) return
+    if (window.matchMedia('(max-width: 760px)').matches) hideControls()
     if (dx < 0 && start.atEnd) navigateHorizontal('next')
     else if (dx > 0 && start.atStart) navigateHorizontal('previous')
   }
@@ -406,10 +417,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
       if (adjustingScroll.current) { adjustingScroll.current = false; lastY = y; return }
       if (y !== lastY) {
         if (!showReaderSettings && !showPassagePicker) {
-          if (chromeRef.current?.contains(document.activeElement)) {
-            contentRef.current?.querySelector<HTMLElement>('.reference-passage')?.focus({ preventScroll: true })
-          }
-          setControlsVisible(false)
+          hideControls()
         }
         checkEdge(y < lastY ? 'previous' : 'next')
       }
@@ -457,8 +465,8 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
   }
 
   return (
-    <section className="reference-reader" aria-labelledby="reference-title">
-      <div ref={chromeRef} className={`reference-chrome${saved.verticalScrolling && !controlsVisible ? ' is-hidden' : ''}`}>
+    <section className={`reference-reader${saved.verticalScrolling ? '' : ' is-horizontal'}`} aria-labelledby="reference-title">
+      <div ref={chromeRef} className={`reference-chrome${!controlsVisible ? ' is-hidden' : ''}`}>
       <header className="reference-header">
         <div><h1 id="reference-title">Reference</h1><p>The whole Bible to read, explore, and study.</p></div>
         <div className="reference-actions">
@@ -558,7 +566,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
         {(saved.verticalScrolling ? visibleChapters : [visibleChapter]).map((current) => {
           const blocks = parseChapterContent(current.content)
           const targetInChapter = selectedTarget?.chapterId === current.id ? selectedTarget : null
-          return <article key={current.id} data-chapter-id={current.id} className={`reference-content reference-size-${saved.fontSize} reference-font-${saved.fontFamily}`} onClick={() => { if (saved.verticalScrolling) setControlsVisible(true) }}>
+          return <article key={current.id} data-chapter-id={current.id} className={`reference-content reference-size-${saved.fontSize} reference-font-${saved.fontFamily}`} onClick={() => setControlsVisible(true)}>
           <h2>{current.reference}</h2>
           <p className="reference-reading-hint">{saved.verticalScrolling ? 'Select a verse to highlight it. Tap the reading area to show reader controls.' : 'Select a verse to highlight it. Swipe horizontally to keep reading.'}</p>
           {targetInChapter?.spansChapters && <p className="reference-notice">This passage continues beyond this chapter. {saved.verticalScrolling ? 'Scroll down to continue reading.' : 'Swipe left at the end of the chapter to continue reading.'}</p>}
@@ -574,7 +582,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
             onWheel={horizontalWheel}
             onKeyDown={(event) => {
               if (event.target !== event.currentTarget) return
-              if (saved.verticalScrolling && (event.key === 'Enter' || event.key === ' ')) {
+              if ((saved.verticalScrolling || !controlsVisible) && (event.key === 'Enter' || event.key === ' ')) {
                 event.preventDefault()
                 setControlsVisible(true)
               } else if (!saved.verticalScrolling && !scrollLocked) {

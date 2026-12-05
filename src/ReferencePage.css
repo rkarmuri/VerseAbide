@@ -428,7 +428,7 @@
 .reference-content.reference-font-sans { font-family: var(--sans); }
 
 .reference-passage.is-horizontal {
-  height: min(60vh, 550px);
+  height: max(60vh, calc(100dvh - 200px));
   column-width: min(80vw, 600px);
   column-gap: 28px;
   column-fill: auto;
@@ -504,6 +504,10 @@
 :root[data-theme='dark'] .reference-error { color: #ffb8a9; }
 
 @media (min-width: 761px) {
+  .reference-reader.is-horizontal .reference-chrome.is-hidden {
+    visibility: visible;
+    pointer-events: auto;
+  }
   .reference-settings-dialog[open] {
     inset: 16px 16px 16px auto;
     margin: auto 0;
@@ -520,6 +524,11 @@
 }
 
 @media (max-width: 760px) {
+  .app-shell:has(.reference-chrome.is-hidden) .app-navigation,
+  .app-shell:has(.reference-chrome.is-hidden) .bottom-player {
+    visibility: hidden;
+    pointer-events: none;
+  }
   .reference-header { justify-content: flex-start; }
   .reference-header > div:first-of-type { flex: 1; min-width: 0; }
   .reference-header h1 { font-size: 27px; }
