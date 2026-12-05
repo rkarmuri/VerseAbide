@@ -510,6 +510,7 @@ function shuffle<T>(items: T[]): T[] {
 
 function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
+  const previousPathname = useRef(pathname)
   const [initialData] = useState(() => {
     const scriptureData = readScriptures()
     const folderData = readFolders()
@@ -612,6 +613,17 @@ function App() {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+
+  useLayoutEffect(() => {
+    const leavingReference = previousPathname.current === '/reference' && pathname !== '/reference' &&
+      window.matchMedia('(max-width: 760px)').matches
+    previousPathname.current = pathname
+    if (!leavingReference) return
+    window.scrollTo(0, 0)
+    // History navigation can restore its saved position after the route renders.
+    const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0))
+    return () => window.cancelAnimationFrame(frame)
+  }, [pathname])
 
   useEffect(() => {
     let active = true

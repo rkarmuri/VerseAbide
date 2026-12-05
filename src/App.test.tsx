@@ -729,6 +729,42 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Psalm 23:1' })).toBeInTheDocument()
   })
 
+  it.each([
+    ['Home', 'Let His Word live in you.'],
+    ['Weekly Verses', 'Church Scripture Memory'],
+    ['My Treasures', 'A verse worth keeping.'],
+    ['Practice', 'Practice & Recall'],
+    ['Settings', 'Settings'],
+  ])('opens %s at the top when leaving Reference on mobile', async (destination, heading) => {
+    useMobileViewport()
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    renderApp('/reference')
+    await user.click(screen.getByRole('link', { name: new RegExp(`^${destination}$`) }))
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
+    expect(scrollTo).toHaveBeenCalledOnce()
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  it('scrolls to the top when browser history leaves Reference on mobile', async () => {
+    useMobileViewport()
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    let frame: FrameRequestCallback | undefined
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frame = callback
+      return 1
+    })
+    renderApp('/my-verses')
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Reference' }))
+    expect(scrollTo).not.toHaveBeenCalled()
+    act(() => window.history.back())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'A verse worth keeping.' })).toBeInTheDocument())
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    scrollTo.mockClear()
+    act(() => frame?.(0))
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
   it('opens the current passage in Reference without stopping playback', async () => {
     mockReferenceProvider()
     seedLibrary([

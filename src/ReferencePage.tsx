@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import {
   fetchAvailableBibles, fetchBibleChapter,
-  searchBible, trackBibleView,
-  type ApiBibleChapterText, type ApiBibleSearch,
+  trackBibleView,
+  type ApiBibleChapterText,
 } from './apiBible'
 import PassagePicker from './PassagePicker'
 import { parseChapterContent, type ReferenceTarget } from './referenceUtils'
@@ -76,19 +76,10 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [selectedTarget, setSelectedTarget] = useState(target)
-  const [showBookmarks, setShowBookmarks] = useState(false)
-  const [showSearch, setShowSearch] = useState(false)
   const [showReaderSettings, setShowReaderSettings] = useState(false)
   const [showPassagePicker, setShowPassagePicker] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [scrollLocked, setScrollLocked] = useState(false)
-  const [searchText, setSearchText] = useState('')
-  const [searchResult, setSearchResult] = useState<ApiBibleSearch | null>(null)
-  const [searchError, setSearchError] = useState('')
-  const [searching, setSearching] = useState(false)
-  const [submittedQuery, setSubmittedQuery] = useState('')
-  const [searchAttempt, setSearchAttempt] = useState(0)
-  const [searchOffset, setSearchOffset] = useState(0)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null)
   const { dialogRef: settingsDialogRef, close: closeReaderSettings } = useReferenceDialog(showReaderSettings, () => {
@@ -117,16 +108,12 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
 
   useEffect(() => {
     if (!scrollLocked) return
-    const root = document.documentElement
-    root.classList.add('reference-scroll-locked')
     const blockScroll = (event: Event) => {
-      if (event.target instanceof Node && (settingsDialogRef.current?.contains(event.target) ||
-        document.querySelector('.reference-picker-dialog')?.contains(event.target))) return
-      event.preventDefault()
+      if (event.target instanceof Node && contentRef.current?.contains(event.target)) event.preventDefault()
     }
     const blockKeys = (event: KeyboardEvent) => {
       const element = event.target instanceof Element ? event.target : null
-      if (element && (settingsDialogRef.current?.contains(element) || element.closest('.reference-picker-dialog'))) return
+      if (!element || !contentRef.current?.contains(element)) return
       if (element?.closest('input, textarea, select, [contenteditable="true"]')) return
       if (event.key === ' ' && element?.closest('button, a, [role="button"]')) return
       if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)) event.preventDefault()
@@ -135,12 +122,11 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
     window.addEventListener('touchmove', blockScroll, { passive: false })
     window.addEventListener('keydown', blockKeys, true)
     return () => {
-      root.classList.remove('reference-scroll-locked')
       window.removeEventListener('wheel', blockScroll)
       window.removeEventListener('touchmove', blockScroll)
       window.removeEventListener('keydown', blockKeys, true)
     }
-  }, [scrollLocked, settingsDialogRef])
+  }, [scrollLocked])
 
   useEffect(() => {
     let active = true
@@ -228,25 +214,6 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
     }
   }, [bible, chapters, loadedBibleId, selectedTarget, scrollLocked])
 
-  useEffect(() => {
-    if (!bible || !submittedQuery || !showSearch) return
-    let active = true
-    setSearching(true)
-    setSearchError('')
-    setSearchResult(null)
-    void searchBible(bible.bible.id, submittedQuery, searchOffset).then(({ results, fumsToken }) => {
-      if (!active) return
-      setSearchResult(results)
-      setSearching(false)
-      trackBibleView(fumsToken)
-    }).catch((reason: unknown) => {
-      if (!active) return
-      setSearching(false)
-      setSearchError(reason instanceof Error ? reason.message : 'Search failed.')
-    })
-    return () => { active = false }
-  }, [bible, submittedQuery, searchOffset, searchAttempt, showSearch])
-
   function updateSaved(next: Saved) {
     if (initialSaved.error) return false
     try {
@@ -277,21 +244,8 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
     setSelectedTarget(null)
   }
 
-  function submitSearch(event: FormEvent) {
-    event.preventDefault()
-    const query = searchText.trim()
-    if (!query) {
-      setSearchError('Enter words or a Bible reference to search.')
-      return
-    }
-    setSearchOffset(0)
-    setSubmittedQuery(query)
-    setSearchAttempt((value) => value + 1)
-  }
-
   const visibleChapters = loadedBibleId === bible?.bible.id ? chapters : []
   const visibleChapter = visibleChapters.find((item) => item.id === chapterId) ?? null
-  const bookmark = saved.bookmarks.some((item) => item.code === code && item.chapterId === chapterId)
   const label = visibleChapter?.reference ?? chapterId
 
   async function navigateAdjacent(direction: Direction): Promise<boolean> {
@@ -451,7 +405,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
       updateCurrentChapter()
       if (adjustingScroll.current) { adjustingScroll.current = false; lastY = y; return }
       if (y !== lastY) {
-        if (!showReaderSettings && !showPassagePicker && !showSearch && !showBookmarks) {
+        if (!showReaderSettings && !showPassagePicker) {
           if (chromeRef.current?.contains(document.activeElement)) {
             contentRef.current?.querySelector<HTMLElement>('.reference-passage')?.focus({ preventScroll: true })
           }
@@ -491,13 +445,6 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
     }
   })
 
-  function toggleBookmark() {
-    const bookmarks = bookmark
-      ? saved.bookmarks.filter((item) => item.code !== code || item.chapterId !== chapterId)
-      : [...saved.bookmarks, { code, chapterId, label }]
-    updateSaved({ ...saved, bookmarks })
-  }
-
   function toggleHighlight(chapter: string, verse: string) {
     const id = `${code}:${chapter}:${verse}`
     updateSaved({
@@ -515,9 +462,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
       <header className="reference-header">
         <div><h1 id="reference-title">Reference</h1><p>The whole Bible to read, explore, and study.</p></div>
         <div className="reference-actions">
-          <button type="button" aria-label="Search" title="Search" aria-expanded={showSearch} onClick={() => setShowSearch(!showSearch)}><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" /></svg></button>
           <button ref={settingsButtonRef} type="button" aria-label="Reader settings" title="Reader settings" aria-haspopup="dialog" aria-expanded={showReaderSettings} onClick={() => setShowReaderSettings(true)}><svg aria-hidden="true" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h3m4 0h9M4 12h8m4 0h4M4 18h1m4 0h11" /><circle cx="9" cy="6" r="2" /><circle cx="14" cy="12" r="2" /><circle cx="7" cy="18" r="2" /></svg></button>
-          <button type="button" aria-label="Bookmarks" title="Bookmarks" aria-expanded={showBookmarks} onClick={() => setShowBookmarks(!showBookmarks)}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" /></svg></button>
         </div>
       </header>
       <div className="reference-toolbar">
@@ -529,59 +474,6 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
       </div>
       {notice && <p className="reference-notice" role="status">{notice}</p>}
       {storageError && <p className="reference-error" role="alert">{storageError}</p>}
-      {showSearch && (
-        <div className="reference-panel">
-          <form onSubmit={submitSearch}>
-            <label htmlFor="reference-search">Search {code}</label>
-            <div className="reference-search-row">
-              <input id="reference-search" value={searchText} maxLength={200} onChange={(event) => setSearchText(event.target.value)} placeholder="Words or a Bible reference" />
-              <button type="submit" disabled={!bible || searching}>Search</button>
-            </div>
-            <small>Search terms are sent to API.Bible.</small>
-          </form>
-          {searching && <p role="status">Searching...</p>}
-          {searchError && <p role="alert">{searchError}</p>}
-          {searchResult && (
-            <div>
-              <p>{searchResult.total} results</p>
-              <ul>
-                {(searchResult.verses ?? []).map((verse) => (
-                  <li key={verse.id}><button type="button" onClick={() => {
-                    openChapter(verse.chapterId)
-                    const number = Number.parseInt(verse.id.split('.').pop() ?? '', 10)
-                    if (Number.isFinite(number)) setSelectedTarget({ chapterId: verse.chapterId, firstVerse: number, lastVerse: number, spansChapters: false })
-                    setShowSearch(false)
-                  }}>{verse.reference}</button></li>
-                ))}
-                {(searchResult.passages ?? []).map((passage) => (
-                  <li key={passage.reference}><button type="button" disabled={!passage.chapterIds?.length} onClick={() => {
-                    openChapter(passage.chapterIds[0])
-                    setShowSearch(false)
-                  }}>{passage.reference}</button></li>
-                ))}
-              </ul>
-              <div className="reference-pagination">
-                <button type="button" disabled={searchOffset === 0} onClick={() => setSearchOffset(Math.max(0, searchOffset - 20))}>Previous results</button>
-                <button type="button" disabled={searchOffset + 20 >= searchResult.total} onClick={() => setSearchOffset(searchOffset + 20)}>Next results</button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-      {showBookmarks && (
-        <div className="reference-panel">
-          <h2>Saved chapters</h2>
-          <button type="button" aria-pressed={bookmark} disabled={!visibleChapter} onClick={toggleBookmark}>{bookmark ? 'Remove chapter bookmark' : 'Bookmark chapter'}</button>
-          {saved.bookmarks.length === 0 ? <p>No saved chapters yet.</p> : (
-            <ul>{saved.bookmarks.map((item) => (
-              <li key={`${item.code}:${item.chapterId}`}>
-                <button type="button" onClick={() => { setCode(item.code); openChapter(item.chapterId); setShowBookmarks(false) }}>{item.label} ({item.code})</button>
-                {' '}<button type="button" aria-label={`Remove ${item.label} ${item.code} bookmark`} onClick={() => updateSaved({ ...saved, bookmarks: saved.bookmarks.filter((entry) => entry !== item) })}>Remove</button>
-              </li>
-            ))}</ul>
-          )}
-        </div>
-      )}
       {showPassagePicker && <PassagePicker
         bibles={bibles}
         translationsLoading={translationsLoading}
@@ -648,7 +540,7 @@ function ReferencePage({ target, translation, notice, themeMode, onThemeChange }
                   }} />
                 </label>
                 <label className="reference-toggle">
-                  <span><strong>Lock toolbar</strong><small id="reference-lock-hint">{scrollLocked ? 'Scrolling is locked until switched off.' : 'Prevent scrolling while reading.'}</small></span>
+                  <span><strong>Lock toolbar</strong><small id="reference-lock-hint">{scrollLocked ? 'Reader scrolling is locked until switched off.' : 'Prevent scrolling in the reader.'}</small></span>
                   <input type="checkbox" aria-label="Lock toolbar" aria-describedby="reference-lock-hint" checked={scrollLocked} onChange={(event) => { setScrollLocked(event.target.checked); closeReaderSettings() }} />
                 </label>
               </div>

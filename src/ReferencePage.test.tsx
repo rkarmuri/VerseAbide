@@ -43,9 +43,6 @@ function provider(url: string) {
       previous: link(id ? links[id]?.previous : null),
       copyright: 'Test attribution',
     }
-  } else if (resource === 'search') data = {
-    total: 25, offset: Number(params.get('offset')), limit: 20,
-    verses: [{ id: 'JHN.16.2', chapterId: 'JHN.16', reference: 'John 16:2', text: 'Example.' }],
   }
   return Promise.resolve({ ok: true, json: async () => ({ data, meta: { fumsToken: 'token' } }) })
 }
@@ -62,7 +59,7 @@ describe('Reference reader', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders provider chapters, saves bookmarks, highlights and text size across visits', async () => {
+  it('renders provider chapters and saves highlights and text size across visits', async () => {
     const user = userEvent.setup()
     const { unmount } = render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
     expect(await screen.findByRole('heading', { name: 'John 15' })).toBeInTheDocument()
@@ -71,9 +68,6 @@ describe('Reference reader', () => {
     expect(window.fums).toHaveBeenCalledWith('trackView', 'token')
     screen.getByRole('button', { name: /^Highlight verse 2:/ }).focus()
     await user.keyboard('{Enter}')
-    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
-    await user.click(screen.getByRole('button', { name: 'Bookmark chapter' }))
-    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
     expect(screen.queryByRole('button', { name: 'Text size' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reader settings' }))
     await user.selectOptions(screen.getByLabelText('Font size'), '2')
@@ -82,9 +76,6 @@ describe('Reference reader', () => {
     unmount()
     render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
     expect(await screen.findByRole('button', { name: /^Remove highlight from verse 2:/ })).toHaveAttribute('aria-pressed', 'true')
-    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
-    expect(screen.getByRole('button', { name: 'Remove chapter bookmark' })).toHaveAttribute('aria-pressed', 'true')
-    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
     expect(screen.getByRole('heading', { name: 'John 15' }).closest('article')).toHaveClass('reference-size-2')
     await user.click(screen.getByRole('button', { name: 'Reader settings' }))
     expect(screen.getByLabelText('Font size')).toHaveValue('2')
@@ -93,16 +84,13 @@ describe('Reference reader', () => {
     expect(screen.getByRole('heading', { name: 'John 15' }).closest('article')).toHaveClass('reference-size-0')
     fireEvent.wheel(window, { deltaY: 100 })
     expect(await screen.findByRole('heading', { name: 'John 16' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
-    await user.click(screen.getByRole('button', { name: 'John 15 (NASB)' }))
-    expect(await screen.findByRole('heading', { name: 'John 15' })).toBeInTheDocument()
   })
 
-  it('places reader settings between search and bookmarks without a back button', () => {
+  it('shows reader settings without search, bookmarks, or a back button', () => {
     render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
     const header = screen.getByRole('heading', { name: 'Reference' }).closest('header')!
     expect(within(header).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Search', 'Reader settings', 'Bookmarks',
+      'Reader settings',
     ])
     expect(within(header).queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
   })
@@ -288,19 +276,10 @@ describe('Reference reader', () => {
     expect(container.querySelectorAll('[data-chapter-id]')).toHaveLength(15)
   })
 
-  it('searches and opens a result and shows unavailable translations explicitly', async () => {
+  it('shows unavailable translations explicitly', async () => {
     const user = userEvent.setup()
     render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
     await screen.findByRole('heading', { name: 'John 15' })
-    await user.click(screen.getByRole('button', { name: 'Search', expanded: false }))
-    await user.type(screen.getByLabelText('Search NASB'), 'example words')
-    await user.click(within(screen.getByLabelText('Search NASB').closest('form')!).getByRole('button', { name: 'Search' }))
-    expect(await screen.findByRole('button', { name: 'John 16:2' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Next results' }))
-    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('offset=20'))).toBe(true))
-    await user.click(await screen.findByRole('button', { name: 'John 16:2' }))
-    expect(await screen.findByRole('heading', { name: 'John 16' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Highlight verse 2:/ })).toHaveClass('is-highlighted')
     await user.click(screen.getByRole('button', { name: 'Choose passage' }))
     expect(screen.getByRole('button', { name: 'NKJV (unavailable)' })).toBeDisabled()
   })
@@ -392,15 +371,15 @@ describe('Reference reader', () => {
     expect(localStorage.getItem(KEY)).toBe('{broken')
   })
 
-  it('reports a storage write failure without showing the bookmark as saved', async () => {
+  it('reports a storage write failure without showing the highlight as saved', async () => {
     const user = userEvent.setup()
     render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
     await screen.findByRole('heading', { name: 'John 15' })
-    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Quota exceeded') })
-    await user.click(screen.getByRole('button', { name: 'Bookmark chapter' }))
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Quota exceeded') })
+    await user.click(screen.getByRole('button', { name: /^Highlight verse 2:/ }))
     expect(screen.getByRole('alert')).toHaveTextContent('could not be saved')
-    expect(screen.getByRole('button', { name: 'Bookmark chapter' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: /^Highlight verse 2:/ })).toHaveAttribute('aria-pressed', 'false')
+    setItem.mockRestore()
   })
 
   it('preserves existing reading data and saves font and scrolling preferences', async () => {
@@ -430,20 +409,25 @@ describe('Reference reader', () => {
     render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
     expect(await screen.findByRole('button', { name: /^Remove highlight from verse 2:/ })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Scripture passage, scroll horizontally' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Bookmarks' }))
-    expect(screen.getByRole('button', { name: 'Remove chapter bookmark' })).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(KEY)!).bookmarks).toEqual([{ code: 'NASB', chapterId: 'JHN.15', label: 'John 15' }])
   })
 
-  it('blocks scrolling while locked and restores it on unlock or leaving Reference', async () => {
+  it('blocks reader scrolling while leaving headers and dialogs scrollable', async () => {
     const user = userEvent.setup()
     const { unmount } = render(<ReferencePage target={null} themeMode="system" onThemeChange={vi.fn()} />)
     await screen.findByRole('heading', { name: 'John 15' })
     await user.click(screen.getByRole('button', { name: 'Reader settings' }))
     await user.click(screen.getByRole('checkbox', { name: 'Lock toolbar' }))
     expect(screen.queryByRole('dialog', { name: 'Reader settings' })).not.toBeInTheDocument()
-    expect(document.documentElement).toHaveClass('reference-scroll-locked')
-    expect(fireEvent.wheel(window, { cancelable: true, deltaY: 100 })).toBe(false)
-    expect(fireEvent.keyDown(document.body, { key: 'ArrowDown', cancelable: true })).toBe(false)
+    const passage = screen.getByRole('region', { name: 'Scripture passage' })
+    const header = screen.getByRole('heading', { name: 'Reference' }).closest('header')!
+    expect(document.documentElement).not.toHaveClass('reference-scroll-locked')
+    expect(fireEvent.wheel(passage, { cancelable: true, deltaY: 100 })).toBe(false)
+    expect(fireEvent.touchMove(passage, { cancelable: true })).toBe(false)
+    expect(fireEvent.keyDown(passage, { key: 'ArrowDown', cancelable: true })).toBe(false)
+    expect(fireEvent.wheel(header, { cancelable: true, deltaY: 100 })).toBe(true)
+    expect(fireEvent.touchMove(header, { cancelable: true })).toBe(true)
+    expect(fireEvent.keyDown(header, { key: 'ArrowDown', cancelable: true })).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Choose passage' }))
     expect(fireEvent.wheel(screen.getByRole('dialog'), { cancelable: true, deltaY: 100 })).toBe(true)
     await user.click(screen.getByRole('button', { name: '← Back' }))
@@ -451,12 +435,11 @@ describe('Reference reader', () => {
     const dialog = screen.getByRole('dialog', { name: 'Reader settings' })
     expect(fireEvent.wheel(dialog, { cancelable: true, deltaY: 100 })).toBe(true)
     await user.click(screen.getByRole('checkbox', { name: 'Lock toolbar' }))
-    expect(document.documentElement).not.toHaveClass('reference-scroll-locked')
-    expect(fireEvent.wheel(window, { cancelable: true, deltaY: 100 })).toBe(true)
+    expect(fireEvent.wheel(passage, { cancelable: true, deltaY: 100 })).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Reader settings' }))
     await user.click(screen.getByRole('checkbox', { name: 'Lock toolbar' }))
     unmount()
-    expect(document.documentElement).not.toHaveClass('reference-scroll-locked')
+    expect(fireEvent.wheel(document.body, { cancelable: true, deltaY: 100 })).toBe(true)
   })
 
   it('closes the settings modal on cancel, backdrop, or close button', async () => {

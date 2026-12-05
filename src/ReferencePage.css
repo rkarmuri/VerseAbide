@@ -2,12 +2,6 @@
   color: var(--ink);
 }
 
-html.reference-scroll-locked,
-html.reference-scroll-locked body {
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
 .reference-chrome {
   position: sticky;
   top: 0;
@@ -22,9 +16,7 @@ html.reference-scroll-locked body {
 
 .reference-header,
 .reference-toolbar,
-.reference-actions,
-.reference-search-row,
-.reference-pagination {
+.reference-actions {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -53,8 +45,7 @@ html.reference-scroll-locked body {
   font: inherit;
 }
 
-.reference-actions button,
-.reference-panel button {
+.reference-actions button {
   border: 1px solid var(--surface-border);
   border-radius: 20px;
   padding: 8px 14px;
@@ -81,25 +72,6 @@ html.reference-scroll-locked body {
 
 .reference-toolbar button[aria-pressed='true'] svg {
   fill: var(--surface-selected);
-}
-
-.reference-panel {
-  margin-top: 16px;
-  padding: 18px;
-  border: 1px solid var(--surface-border);
-  border-radius: 14px;
-  background: var(--surface);
-}
-
-.reference-panel h2 {
-  margin-top: 0;
-  font-size: 18px;
-}
-
-.reference-panel label {
-  display: block;
-  margin-bottom: 8px;
-  font-weight: 600;
 }
 
 .reference-settings-dialog {
@@ -392,26 +364,8 @@ html.reference-scroll-locked body {
   line-height: 1.4;
 }
 
-.reference-search-row input {
-  width: min(100%, 460px);
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--surface-border);
-  border-radius: 10px;
-  background: var(--surface-alt);
-}
-
-.reference-panel small,
 .reference-copyright {
   color: var(--muted);
-}
-
-.reference-panel ul {
-  padding-left: 20px;
-}
-
-.reference-panel li {
-  margin: 8px 0;
 }
 
 .reference-toolbar {
