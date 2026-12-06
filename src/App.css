@@ -1896,6 +1896,11 @@ body:has(.expanded-player[open]) {
   margin: 25px auto 0;
 }
 
+.expanded-card-swipe-area {
+  overflow: hidden;
+  border-radius: 22px;
+}
+
 .expanded-verse-card {
   display: flex;
   min-height: 300px;
@@ -1911,11 +1916,8 @@ body:has(.expanded-player[open]) {
   touch-action: pan-y pinch-zoom;
 }
 
-.expanded-swipe-hint {
-  margin: 8px 0 0;
-  color: #d3dbcd;
-  font-size: 10px;
-  text-align: center;
+.expanded-verse-card.is-settling {
+  transition: transform 180ms ease-out;
 }
 
 .expanded-card-reference {

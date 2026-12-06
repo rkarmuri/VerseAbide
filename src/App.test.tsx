@@ -1279,7 +1279,7 @@ describe('VerseAbide application', () => {
     expect(within(player).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
     expect(within(secondTrack).getByRole('button', { name: 'Pause verse' })).toBeInTheDocument()
     const expanded = await openPlayer(user)
-    expect(within(expanded).getByText('Practice · Prayer')).toBeInTheDocument()
+    expect(within(expanded).getByText('Prayer')).toBeInTheDocument()
     expect(within(expanded).getByText('Second verse in the collection.')).toBeInTheDocument()
     expect(within(expanded).getByLabelText('Plays per verse')).toBeInTheDocument()
     expect(within(expanded).getByLabelText(/Voice/)).toBeInTheDocument()
@@ -1388,7 +1388,7 @@ describe('VerseAbide application', () => {
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     await user.selectOptions(within(dock).getByLabelText('Plays per verse'), '3')
     const player = await openPlayer(user)
-    expect(within(player).getByText('Practice · No folder')).toBeInTheDocument()
+    expect(within(player).getByText('No folder')).toBeInTheDocument()
     expect(within(player).getByRole('heading', { name: 'Up Next (0)' })).toBeVisible()
     expect(within(player).getByText('No upcoming verses.')).toBeVisible()
     expect(within(player).getByLabelText('Plays per verse')).toHaveValue('3')
@@ -1449,12 +1449,12 @@ describe('VerseAbide application', () => {
     )
     renderApp()
     const expanded = await openPlayer(user)
-    expect(within(expanded).getByText('Practice · Prayer')).toBeInTheDocument()
+    expect(within(expanded).getByText('Prayer')).toBeInTheDocument()
     expect(within(expanded).getByText('First text.')).toBeInTheDocument()
     expect(speech.synthesis.speak).not.toHaveBeenCalled()
     await user.click(within(expanded).getByRole('button', { name: 'Play verses' }))
     await user.click(within(expanded).getByRole('button', { name: 'Next verse' }))
-    expect(within(expanded).getByText('Practice · No folder')).toBeInTheDocument()
+    expect(within(expanded).getByText('No folder')).toBeInTheDocument()
     expect(within(expanded).getByText('Second text.')).toBeInTheDocument()
     expect(within(expanded).getByRole('heading', { name: 'Second 2:2' })).toBeInTheDocument()
     fireEvent(expanded, new Event('cancel', { bubbles: false, cancelable: true }))
@@ -3188,8 +3188,6 @@ describe('VerseAbide application', () => {
       fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: endX, clientY: endY }] })
     }
 
-    swipe(200, 100, 100, 100)
-    expect(speech.synthesis.speak).not.toHaveBeenCalled()
     await user.click(within(player).getByRole('button', { name: 'Play verses' }))
     const first = lastUtterance(speech.synthesis)
     swipe(100, 100, 200, 100)
@@ -3216,6 +3214,109 @@ describe('VerseAbide application', () => {
     await user.click(within(player).getByRole('button', { name: 'Repeat playlist' }))
     swipe(100, 100, 200, 100)
     expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
+  })
+
+  it('swipes through a My Treasures playlist before playback and follows a reordered queue', async () => {
+    seedLibrary(
+      [
+        makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer' }),
+        makeScripture({ id: 'two', reference: 'Second 2:2', folderId: 'prayer' }),
+        makeScripture({ id: 'three', reference: 'Third 3:3', folderId: 'prayer' }),
+        makeScripture({ id: 'other', reference: 'Other 4:4' }),
+      ],
+      [{ id: 'prayer', name: 'Prayer' }],
+    )
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Prayer 3' }))
+    const player = await openPlayer(user)
+    const card = player.querySelector<HTMLElement>('.expanded-verse-card')
+    if (!card) throw new Error('The player card is missing.')
+    expect(within(player).queryByText('Swipe the card to change verses')).not.toBeInTheDocument()
+    const queue = within(player).getByRole('list', { name: 'Upcoming verses' })
+    within(queue).getByRole('button', { name: 'Reorder upcoming Third 3:3' }).focus()
+    await user.keyboard('{ArrowUp}')
+    fireEvent.touchStart(card, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchMove(card, { touches: [{ clientX: 140, clientY: 102 }] })
+    expect(card.style.transform).toBe('translateX(-60px)')
+    fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 100, clientY: 102 }] })
+    expect(lastUtterance(speech.synthesis).text).toContain('Third 3:3')
+    expect(within(player).getByRole('heading', { name: 'Up Next (1)' })).toBeVisible()
+    expect(within(player).getByRole('listitem')).toHaveTextContent('Second 2:2')
+    fireEvent.touchStart(card, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
+    expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
+    fireEvent.touchStart(card, { touches: [{ clientX: 100, clientY: 100 }] })
+    fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 200, clientY: 100 }] })
+    expect(lastUtterance(speech.synthesis).text).toContain('Third 3:3')
+  })
+
+  it('starts the displayed My Treasures queue when swiping before playback', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2', folderId: 'prayer' }),
+    ], [{ id: 'prayer', name: 'Prayer' }])
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Prayer 2' }))
+    const player = await openPlayer(user)
+    const card = player.querySelector<HTMLElement>('.expanded-verse-card')
+    if (!card) throw new Error('The player card is missing.')
+    fireEvent.touchStart(card, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
+    expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
+    expect(within(player).getByText('Verse 2 of 2')).toBeInTheDocument()
+    expect(within(player).getByRole('button', { name: 'Pause playlist' })).toBeEnabled()
+  })
+
+  it('reports unsupported audio when swiping to a spoken verse before playback', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+    ])
+    Reflect.deleteProperty(window, 'speechSynthesis')
+    renderApp()
+    const player = await openPlayer(user)
+    const card = player.querySelector<HTMLElement>('.expanded-verse-card')
+    if (!card) throw new Error('The player card is missing.')
+    fireEvent.touchStart(card, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
+    expect(within(player).getByText('Audio playback is not supported in this browser.')).toBeInTheDocument()
+    expect(within(player).getByText('Ready')).toBeInTheDocument()
+  })
+
+  it('animates the swipe and ignores a pending transition if playback changes', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+      makeScripture({ id: 'three', reference: 'Third 3:3' }),
+    ])
+    renderApp()
+    const player = await openPlayer(user)
+    const card = player.querySelector<HTMLElement>('.expanded-verse-card')
+    if (!card) throw new Error('The player card is missing.')
+    const animations: Array<{ onfinish: (() => void) | null; cancel: ReturnType<typeof vi.fn> }> = []
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 300))
+    Object.defineProperty(card, 'animate', { value: vi.fn(() => {
+      const animation = { onfinish: null, cancel: vi.fn() }
+      animations.push(animation)
+      return animation
+    }) })
+    const swipe = () => {
+      fireEvent.touchStart(card, { touches: [{ clientX: 200, clientY: 100 }] })
+      fireEvent.touchMove(card, { touches: [{ clientX: 140, clientY: 100 }] })
+      fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
+    }
+    swipe()
+    expect(speech.synthesis.speak).not.toHaveBeenCalled()
+    act(() => animations[0].onfinish?.())
+    expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
+    expect(animations).toHaveLength(2)
+    act(() => animations[1].onfinish?.())
+    swipe()
+    await user.click(within(player).getByRole('button', { name: 'Previous verse' }))
+    const calls = speech.synthesis.speak.mock.calls.length
+    act(() => animations[2].onfinish?.())
+    expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls)
+    expect(lastUtterance(speech.synthesis).text).toContain('First 1:1')
   })
 
   it.each(['canceled', 'interrupted'])(

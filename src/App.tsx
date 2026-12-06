@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import {
   deleteVerseAudio,
   readVerseAudio,
@@ -589,7 +589,8 @@ function App() {
   const playerAnimationRef = useRef<Animation | null>(null)
   const playerClosingRef = useRef(false)
   const playerGestureRef = useRef<PlayerGesture | null>(null)
-  const playerCardTouchRef = useRef<{ x: number; y: number } | null>(null)
+  const playerCardTouchRef = useRef<{ x: number; y: number; axis: 'pending' | 'horizontal' | 'vertical' } | null>(null)
+  const playerCardAnimationRef = useRef<Animation | null>(null)
   const playerGestureCleanupRef = useRef<(() => void) | null>(null)
   const suppressPlayerClickUntilRef = useRef(0)
   const organizeButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -642,6 +643,11 @@ function App() {
   }, [])
 
   useEffect(() => () => playerGestureCleanupRef.current?.(), [])
+
+  useEffect(() => {
+    if (!isPlayerOpen) playerCardAnimationRef.current?.cancel()
+    return () => { playerCardAnimationRef.current?.cancel() }
+  }, [isPlayerOpen])
 
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 760px)')
@@ -1387,6 +1393,11 @@ function App() {
       setAudioMessage('A verse in this playlist is no longer available.')
       return
     }
+    if (!('speechSynthesis' in window) && (nextScripture.translation.trim().toUpperCase() !== 'ESV' || nextScripture.isManual || nextScripture.audioId)) {
+      stopPlaylist()
+      setAudioMessage('Audio playback is not supported in this browser.')
+      return
+    }
 
     updatePlayer((state) => ({
       ...state,
@@ -1403,6 +1414,69 @@ function App() {
   function canAdvancePlaylist(current: PlaylistState, direction: -1 | 1) {
     return current.scriptureIds.length > 0 &&
       (current.isLoop || (direction === -1 ? current.index > 0 : current.index < current.scriptureIds.length - 1))
+  }
+
+  function swipeQueueState(): PlaylistState {
+    const current = playerRef.current
+    return current.scriptureIds.length ? current : { ...current, scriptureIds: queueIds, index: queueIndex }
+  }
+
+  function advanceSwipedPlaylist(direction: -1 | 1) {
+    const current = playerRef.current
+    if (!current.scriptureIds.length) {
+      updatePlayer((state) => ({ ...state, scriptureIds: queueIds, index: queueIndex, source: playlistSource() }))
+    }
+    preparedQueueRef.current = false
+    advancePlaylist(direction)
+  }
+
+  function settlePlayerCard(card: HTMLElement) {
+    card.classList.add('is-settling')
+    card.style.transform = ''
+  }
+
+  function finishPlayerCardSwipe(card: HTMLElement, direction: -1 | 1) {
+    const current = playerRef.current
+    const requestId = speechRequestRef.current
+    const navigate = () => {
+      if (playerRef.current !== current || speechRequestRef.current !== requestId || playerClosingRef.current || !playerDialogRef.current) {
+        settlePlayerCard(card)
+        return false
+      }
+      flushSync(() => advanceSwipedPlaylist(direction))
+      return true
+    }
+    if (typeof card.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      card.style.transform = ''
+      navigate()
+      return
+    }
+    const width = card.getBoundingClientRect().width
+    if (!width) {
+      card.style.transform = ''
+      navigate()
+      return
+    }
+    const outgoing = card.animate(
+      [{ transform: card.style.transform || 'translateX(0)', opacity: 1 }, { transform: `translateX(${-direction * width}px)`, opacity: 0 }],
+      { duration: 150, easing: 'ease-in', fill: 'forwards' },
+    )
+    playerCardAnimationRef.current = outgoing
+    outgoing.onfinish = () => {
+      card.style.transform = ''
+      if (!navigate()) {
+        outgoing.cancel()
+        playerCardAnimationRef.current = null
+        return
+      }
+      const incoming = card.animate(
+        [{ transform: `translateX(${direction * width}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
+        { duration: 190, easing: 'ease-out' },
+      )
+      outgoing.cancel()
+      playerCardAnimationRef.current = incoming
+      incoming.onfinish = () => { playerCardAnimationRef.current = null }
+    }
   }
 
   function toggleShuffle() {
@@ -2973,7 +3047,7 @@ function App() {
             </button>
             <div>
               <h2 id="expanded-player-title">Verse Player</h2>
-              <p>{playingScripture?.id.startsWith('weekly:') ? player.source : `Practice · ${folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}`}</p>
+              <p>{playingScripture?.id.startsWith('weekly:') ? player.source : folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}</p>
             </div>
             <div className="expanded-player-window-actions">
               <button type="button" aria-label="Minimize player" onClick={closePlayerDialog}>
@@ -2991,43 +3065,75 @@ function App() {
           </header>
           <div className="expanded-player-body">
             <div className="expanded-verse-column">
+              <div className="expanded-card-swipe-area">
               <div
                 className="expanded-verse-card"
                 onTouchStart={(event) => {
+                  playerCardAnimationRef.current?.cancel()
+                  playerCardAnimationRef.current = null
+                  event.currentTarget.classList.remove('is-settling')
+                  event.currentTarget.style.transform = ''
                   if (event.touches.length !== 1 || (event.target instanceof Element && event.target.closest('a, button, input, select, textarea'))) {
                     playerCardTouchRef.current = null
                     return
                   }
                   const touch = event.touches[0]
-                  playerCardTouchRef.current = { x: touch.clientX, y: touch.clientY }
+                  playerCardTouchRef.current = { x: touch.clientX, y: touch.clientY, axis: 'pending' }
                 }}
                 onTouchMove={(event) => {
-                  if (event.touches.length !== 1) playerCardTouchRef.current = null
+                  const start = playerCardTouchRef.current
+                  if (!start) return
+                  if (event.touches.length !== 1) {
+                    playerCardTouchRef.current = null
+                    settlePlayerCard(event.currentTarget)
+                    return
+                  }
+                  const dx = event.touches[0].clientX - start.x
+                  const dy = event.touches[0].clientY - start.y
+                  if (start.axis === 'pending' && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
+                    start.axis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical'
+                  }
+                  if (start.axis !== 'horizontal') return
+                  const width = event.currentTarget.getBoundingClientRect().width
+                  const distance = width ? Math.max(-width, Math.min(width, dx)) : dx
+                  const direction = dx < 0 ? 1 : -1
+                  event.currentTarget.style.transform = `translateX(${canAdvancePlaylist(swipeQueueState(), direction) ? distance : distance * 0.25}px)`
                 }}
                 onTouchEnd={(event) => {
                   const start = playerCardTouchRef.current
                   playerCardTouchRef.current = null
-                  if (!start || event.touches.length !== 0 || event.changedTouches.length !== 1) return
+                  if (!start) return
+                  if (event.touches.length !== 0 || event.changedTouches.length !== 1 || start.axis === 'vertical') {
+                    settlePlayerCard(event.currentTarget)
+                    return
+                  }
                   const touch = event.changedTouches[0]
                   const dx = touch.clientX - start.x
                   const dy = touch.clientY - start.y
-                  if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy)) return
+                  if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy)) {
+                    settlePlayerCard(event.currentTarget)
+                    return
+                  }
                   const direction = dx < 0 ? 1 : -1
-                  if (canAdvancePlaylist(playerRef.current, direction)) advancePlaylist(direction)
+                  if (canAdvancePlaylist(swipeQueueState(), direction)) finishPlayerCardSwipe(event.currentTarget, direction)
+                  else settlePlayerCard(event.currentTarget)
                 }}
-                onTouchCancel={() => { playerCardTouchRef.current = null }}
+                onTouchCancel={(event) => {
+                  playerCardTouchRef.current = null
+                  settlePlayerCard(event.currentTarget)
+                }}
               >
                 <p className="expanded-card-reference">{playerScripture.reference}</p>
                 <div className="expanded-card-ornament" aria-hidden="true">
                   <span /><FolderIcon name="cross" /><span />
                 </div>
-                {player.scriptureIds.length > 1 && <p className="expanded-swipe-hint">Swipe the card to change verses</p>}
                 <p className="expanded-verse-text">
                   {isPracticing && !isRevealed && selectedScripture?.id === playerScripture.id
                     ? 'Take a breath. Say the verse from memory.'
                     : <>{playerScripture.text}{!playingWeeklyScripture && playerScripture.isManual && <ManualTranslationTag translation={playerScripture.translation} />}</>}
                 </p>
                 <span className="expanded-translation">{playerScripture.translation}</span>
+              </div>
               </div>
               {playerScripture.copyright && (
                 <p className="expanded-copyright">
