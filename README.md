@@ -4,12 +4,12 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 
 ## Features
 
-- Add verses manually or browse NASB, NLT, NKJV, and ESV. Available API.Bible translations depend on your API key.
+- Add verses manually or browse and save ESV verses.
 - Organize and search your collection with folders and tags.
-- Listen with a device voice or an uploaded recording, adjust playback speed, and play folders as playlists with shuffle and repeat.
+- Listen to ESV narration, a device voice, or an uploaded recording; adjust playback speed and play folders as playlists with shuffle and repeat.
 - Practice recalling verses, record your attempts, and track your progress.
 - Explore and listen to the church's weekly scripture memory schedule.
-- Read and highlight Bible chapters in Reference, customize the reading experience, and open the currently playing passage.
+- Read and highlight bundled WEB, ASV, KJV, and BSB chapters in Reference, customize the reading experience, and open the currently playing passage.
 - Use responsive layouts on mobile, tablet, and desktop, with light, dark, or system appearance.
 
 Verses, folders, tags, and existing practice history are stored in the browser's local storage; uploaded audio and practice recordings are stored separately in IndexedDB. Practice recordings expire after 30 days and are deleted while the app is open or the next time it opens; recall marks remain after audio is deleted. Copies downloaded to your device are not automatically deleted. The recall count includes verses already marked remembered in My Treasures, counted once per saved verse or weekly schedule entry. Microphone recording requires permission and a secure connection. Data is not synced between devices and can be lost if browser storage is cleared. Deleting a folder also deletes its verses.
@@ -38,13 +38,15 @@ Add your API.Bible key as `API_BIBLE_KEY` and your Crossway ESV API token as `ES
 npm run dev
 ```
 
-The keys are needed for their respective Bible providers; manual verse entry does not require them. Keep keys server-side: do not commit `.env.local` or put keys in `VITE_` variables. For Vercel deployments, configure both variables in the project settings. The `/api/bible` and `/api/esv` endpoints proxy provider requests. Vercel Web Analytics can be enabled in the project dashboard.
+The API.Bible key is used for Home verses; the ESV key is used to fetch ESV verses and narration. Manual entry and bundled Reference translations do not require a key. Keep keys server-side: do not commit `.env.local` or put keys in `VITE_` variables. For Vercel deployments, configure both variables in the project settings. The `/api/bible` and `/api/esv` endpoints proxy provider requests. Vercel Web Analytics can be enabled in the project dashboard.
 
 Vercel rewrites the application routes to the SPA for direct links and refreshes. Other hosting providers need equivalent rewrites for `/verses`, `/my-verses`, `/practice`, `/reference`, and `/settings`, without rewriting the API endpoints.
 
 ## Translation terms
 
-API.Bible translations and the [ESV API](https://api.esv.org/) have licensing and attribution requirements; check the terms for your intended use. Reference requires a network connection to load chapters; loaded chapters remain in memory while the app is open but are not stored for offline reading. The app displays provider copyright notices and includes API.Bible usage reporting. ESV storage is limited to 500 verses and half of any book, and existing ESV references must be recognizable before another can be saved.
+API.Bible translations and the [ESV API](https://api.esv.org/) have licensing and attribution requirements; check the terms for your intended use. Reference translations are shipped with the app and loaded on demand, but this does not provide offline support. WEB, ASV, and KJV are sourced from eBible.org; BSB is sourced from [Berean Bible](https://berean.bible/terms.htm). The app displays provider copyright notices and includes API.Bible usage reporting for Home. ESV storage is limited to 500 verses and half of any book, and existing ESV references must be recognizable before another can be saved.
+
+Manual entries use edition-specific notices when their translation abbreviations match the supported translations. The app does not enforce the other publishers' quotation limits; users must ensure their text and recordings comply with applicable permissions. For non-commercial NET ministry recordings, include a spoken credit to Biblical Studies Press, L.L.C.
 
 ## Checks
 

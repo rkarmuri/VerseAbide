@@ -14,6 +14,9 @@ import {
 import PracticeProgress from './PracticeProgress'
 import { recalledVerses, type PracticeTreasure } from './recallProgress'
 import PracticeRecordings from './PracticeRecordings'
+import { manualAttribution, weeklyAttribution } from './scriptureAttribution'
+import { ManualAttribution, ManualTranslationTag } from './ManualAttribution'
+import WeeklyAttribution from './WeeklyAttribution'
 import './Practice.css'
 
 type PracticeVerse = {
@@ -24,6 +27,7 @@ type PracticeVerse = {
   translation: string
   detail: string
   copyright?: string
+  isManual?: boolean
   weekly?: WeeklyVerse
 }
 
@@ -444,13 +448,15 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
             <p className="practice-label">{current.source === 'weekly' ? `Week ${current.weekly?.week}` : 'My Treasures'}</p>
             <h2>{current.reference}</h2>
             <svg className="practice-cross" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3h4v5h5v4h-5v9h-4v-9H5V8h5z" /></svg>
-            <blockquote id="practice-verse-text">{showVerse ? current.text : 'Take a moment to recall this verse.'}</blockquote>
+            <blockquote id="practice-verse-text">{showVerse ? <>{current.text}{current.isManual && <ManualTranslationTag translation={current.translation} />}</> : 'Take a moment to recall this verse.'}</blockquote>
             <button type="button" className="practice-visibility" aria-expanded={showVerse} aria-controls="practice-verse-text" onClick={() => setShowVerse((visible) => !visible)}>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{showVerse && <path d="M3 3l18 18" />}</svg>
               {showVerse ? 'Hide verse' : 'Reveal verse'}
             </button>
             {current.translation && <p className="practice-label">{current.translation}</p>}
             {current.copyright && <small>{current.copyright}</small>}
+            {current.weekly && weeklyAttribution(current.weekly.reference) && <small><WeeklyAttribution reference={current.weekly.reference} /></small>}
+            {current.isManual && manualAttribution(current.translation) && <small><ManualAttribution translation={current.translation} /></small>}
             {current.translation.trim().toUpperCase() === 'ESV' && <small>ESV® Bible © 2001 Crossway. Used by permission. All rights reserved. <a href="/copyright.html">Copyright</a></small>}
           </article>
           <section className="practice-recorder" aria-label="Practice recording">
@@ -482,6 +488,9 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
             }}>Your browser cannot play this recording.</audio><button type="button" disabled={busy} onClick={() => void deleteSaved()}>Delete saved recording</button></div>}
             </div>
             <p className="practice-small">No score, just an opportunity to remember. Recordings expire after 30 days and are deleted while the app is open or next time it opens.</p>
+            {current.isManual && current.translation.trim().toUpperCase() === 'NET' && (
+              <p className="practice-small">For non-commercial ministry recordings, include a spoken credit to Biblical Studies Press, L.L.C.</p>
+            )}
           </section>
           </div>
           <nav className="practice-pager" aria-label="Practice verses">

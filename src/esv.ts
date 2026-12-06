@@ -59,6 +59,18 @@ export async function fetchEsvVerse(verse: ApiBibleVerse): Promise<ApiBibleVerse
   return { verse: result.data, fumsToken: null }
 }
 
+export async function fetchEsvAudio(reference: string): Promise<Blob> {
+  const query = new URLSearchParams({ resource: 'audio', reference })
+  const response = await fetch(`/api/esv?${query}`)
+  if (!response.ok) {
+    const result = await response.json() as { message?: string }
+    throw new Error(result.message || 'ESV audio could not be loaded.')
+  }
+  const audio = await response.blob()
+  if (!audio.size || !audio.type.startsWith('audio/')) throw new Error('ESV returned invalid audio.')
+  return audio
+}
+
 export function validateEsvStorage(references: string[]): void {
   const totals = new Map<string, number>()
   let total = 0

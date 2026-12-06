@@ -19,6 +19,7 @@ import {
 import App from './App'
 import { readVerseAudio, saveVerseAudio } from './audioStorage'
 import { readPracticeRecording, readPracticeRecalls, savePracticeRecording } from './practiceStorage'
+import * as localBible from './localBible'
 import weeklySchedule from './weeklySchedule.json'
 
 const SCRIPTURES_KEY = 'scripture-memory.scriptures.v1'
@@ -116,6 +117,7 @@ function makeScripture(
     folderId: null,
     tags: [],
     audioId: null,
+    isManual: true,
     practiceCount: 0,
     rememberedCount: 0,
     lastPracticedAt: null,
@@ -278,22 +280,20 @@ async function openPlayer(user: ReturnType<typeof userEvent.setup>) {
 }
 
 function mockReferenceProvider() {
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
-    const params = new URL(input, 'http://localhost').searchParams
-    const chapter = params.get('chapterId')
-    const chapters: Record<string, { reference: string; verse: number }> = {
-      'JHN.15': { reference: 'John 15', verse: 2 },
-      'ROM.8': { reference: 'Romans 8', verse: 28 },
-      '1CO.13': { reference: '1 Corinthians 13', verse: 4 },
-    }
-    const current = chapter ? chapters[chapter] : undefined
-    const data = params.get('resource') === 'bibles'
-      ? [{ id: 'nasb', abbreviation: 'NASB', name: 'NASB' }, { id: 'nlt', abbreviation: 'NLT', name: 'NLT' }]
-      : current
-        ? { id: chapter, reference: current.reference, content: `<p><span class="v" data-number="${current.verse}">${current.verse}</span>Example verse.</p>` }
-        : []
-    return { ok: true, json: async () => ({ data }) }
-  }))
+  const chapters: Record<string, { reference: string; verse: number }> = {
+    'JHN.15': { reference: 'John 15', verse: 2 },
+    'ROM.8': { reference: 'Romans 8', verse: 28 },
+    '1CO.13': { reference: '1 Corinthians 13', verse: 4 },
+  }
+  vi.spyOn(localBible, 'fetchBibleChapter').mockImplementation(async (_id, chapterId) => {
+    const current = chapters[chapterId]
+    if (!current) throw new Error('Chapter unavailable.')
+    return { chapter: {
+      id: chapterId, number: chapterId.split('.')[1], reference: current.reference,
+      content: `<p><span class="v" data-number="${current.verse}">${current.verse}</span>Example verse.</p>`,
+      previous: null, next: null,
+    }, fumsToken: null }
+  })
 }
 
 describe('VerseAbide application', () => {
@@ -336,6 +336,28 @@ describe('VerseAbide application', () => {
     vi.unstubAllGlobals()
     window.localStorage.clear()
     document.documentElement.removeAttribute('data-theme')
+  })
+
+  it('plays saved ESV narration and releases the audio when stopped', async () => {
+    const audio = setupAudioPlayback()
+    const fetch = vi.fn(async (input: string) => {
+      if (!input.includes('/api/esv?')) throw new Error('Unexpected request')
+      return { ok: true, blob: async () => new Blob(['narration'], { type: 'audio/mpeg' }) }
+    })
+    vi.stubGlobal('fetch', fetch)
+    seedLibrary([makeScripture({ reference: 'John 3:16', isManual: false })])
+    renderApp()
+    const player = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(player).getByRole('button', { name: 'Play verses' }))
+    await waitFor(() => expect(audio.instances[0]?.play).toHaveBeenCalled())
+    expect(fetch.mock.calls[0][0]).toContain('resource=audio')
+    expect(speech.synthesis.speak).not.toHaveBeenCalled()
+    await user.click(within(player).getByRole('button', { name: 'Pause playlist' }))
+    expect(audio.instances[0].pause).toHaveBeenCalled()
+    await user.click(within(player).getByRole('button', { name: 'Resume playlist' }))
+    expect(audio.instances[0].play).toHaveBeenCalledTimes(2)
+    act(() => audio.instances[0].onended?.())
+    expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
   })
 
   it('renders the home dashboard and uses system appearance by default', async () => {
@@ -436,11 +458,27 @@ describe('VerseAbide application', () => {
     ['Weekly Verses', '/verses'],
     ['My Treasures', '/my-verses'],
     ['Practice', '/practice'],
+    ['Reference', '/reference'],
   ])('opens %s from the dashboard', async (title, path) => {
     renderApp('/')
     const explore = screen.getByRole('region', { name: 'Explore VerseAbide' })
     await user.click(within(explore).getByRole('link', { name: new RegExp(`^${title}\\b`) }))
     expect(window.location.pathname).toBe(path)
+  })
+
+  it('explains Reference and links to other translation resources', () => {
+    renderApp('/')
+    const explore = within(screen.getByRole('region', { name: 'Explore VerseAbide' }))
+    expect(explore.getByText(/In the audio player, choose/)).toHaveTextContent('Go to reference')
+    expect(explore.getByText(/To reduce API calls/)).toHaveTextContent('WEB (default), ASV, KJV, and BSB')
+    for (const [name, url] of [
+      ['YouVersion', 'https://www.bible.com/'],
+      ['Bible Gateway', 'https://www.biblegateway.com/'],
+      ['Olive Tree', 'https://www.olivetree.com/'],
+      ['Bible Hub', 'https://biblehub.com/'],
+    ]) {
+      expect(explore.getByRole('link', { name })).toHaveAttribute('href', url)
+    }
   })
 
   it('loads NASB foundation text with attribution and tracks each displayed verse', async () => {
@@ -481,6 +519,9 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: '2026 Weekly Verses' })).toBeVisible()
     expect(screen.getByText('52 weeks · 3 levels')).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Deuteronomy 30:11, NASB' })).toBeVisible()
+    const firstVerse = screen.getByRole('heading', { name: 'Deuteronomy 30:11, NASB' }).closest('li')!
+    expect(firstVerse).toHaveTextContent('All rights reserved.')
+    expect(within(firstVerse).getByRole('link', { name: 'The Lockman Foundation' })).toHaveAttribute('href', 'https://www.lockman.org/')
     expect(screen.getByRole('heading', { name: 'Matthew 18:10, NASB' })).toBeVisible()
     expect(screen.getAllByRole('listitem')).toHaveLength(152)
     await user.click(screen.getByRole('button', { name: 'Young Children' }))
@@ -578,6 +619,8 @@ describe('VerseAbide application', () => {
     expect(within(dock).getByText('Young Children · Jan 4, 2026')).toBeVisible()
     const expanded = await openPlayer(user)
     expect(within(expanded).getByText('Young Children · Jan 4, 2026')).toBeVisible()
+    expect(expanded).toHaveTextContent('All rights reserved.')
+    expect(within(expanded).getByRole('link', { name: 'The Lockman Foundation' })).toHaveAttribute('href', 'https://www.lockman.org/')
     expect(readStoredScriptures()).toEqual([])
   })
 
@@ -808,12 +851,12 @@ describe('VerseAbide application', () => {
     scrollY = 850
     await user.click(screen.getByRole('link', { name: 'Home' }))
     expect(scrollY).toBe(0)
-    expect(screen.queryByRole('heading', { name: 'Reference' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'John 15' })).not.toBeInTheDocument()
     scrollY = 300
     act(() => window.history.back())
     await waitFor(() => expect(screen.getByRole('heading', { name: 'John 15' })).toBeInTheDocument())
     expect(scrollY).toBe(850)
-    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('resource=chapter'))).toHaveLength(1)
+    expect(localBible.fetchBibleChapter).toHaveBeenCalledTimes(1)
     act(() => window.history.forward())
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Let His Word live in you.' })).toBeInTheDocument())
     expect(scrollY).toBe(0)
@@ -834,7 +877,8 @@ describe('VerseAbide application', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Go to reference' }))
     expect(window.location.pathname).toBe('/reference')
     expect(await screen.findByRole('heading', { name: 'John 15' })).toBeInTheDocument()
-    expect(screen.getByText('John 15 · NASB')).toBeInTheDocument()
+    expect(screen.getByText('John 15 · WEB')).toBeInTheDocument()
+    expect(screen.getByText('NASB is not available in Reference. Showing WEB instead.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Highlight verse 2:/ })).toHaveAttribute('data-reference-target', 'true')
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancellations)
     expect(screen.getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
@@ -844,13 +888,13 @@ describe('VerseAbide application', () => {
     const nextDialog = await openPlayer(user)
     await user.click(within(nextDialog).getByRole('button', { name: 'Go to reference' }))
     expect(await screen.findByRole('heading', { name: 'Romans 8' })).toBeInTheDocument()
-    expect(screen.getByText('Romans 8 · NLT')).toBeInTheDocument()
+    expect(screen.getByText('Romans 8 · WEB')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Highlight verse 28:/ })).toHaveAttribute('data-reference-target', 'true')
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(afterNext)
     await user.click(screen.getByRole('link', { name: 'Home' }))
     await user.click(screen.getByRole('link', { name: 'Reference' }))
     expect(screen.getByRole('heading', { name: 'Romans 8' })).toBeInTheDocument()
-    expect(screen.getByText('Romans 8 · NLT')).toBeInTheDocument()
+    expect(screen.getByText('Romans 8 · WEB')).toBeInTheDocument()
   })
 
   it('opens the full verse for excerpt labels and explains an unsupported translation', async () => {
@@ -861,7 +905,7 @@ describe('VerseAbide application', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Go to reference' }))
     expect(await screen.findByRole('heading', { name: '1 Corinthians 13' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Highlight verse 4:/ })).toHaveAttribute('data-reference-target', 'true')
-    expect(screen.getByText('ESV is not available in Reference. Showing NASB instead.')).toBeInTheDocument()
+    expect(screen.getByText('ESV is not available in Reference. Showing WEB instead.')).toBeInTheDocument()
   })
 
   it('returns from Reference using browser history', async () => {
@@ -1574,7 +1618,7 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('complementary', { name: 'Your scripture library' })).toBeInTheDocument()
     expect(screen.getByText('Verses in Marriage preparation')).toBeInTheDocument()
     expect(
-      screen.getByText('Love is patient.', { selector: '.verse-text' }),
+      screen.getByText('Love is patient. (NLT)', { selector: '.verse-text' }),
     ).toBeInTheDocument()
     expect(
       screen.getByText('1 Corinthians 13:4', { selector: '.bottom-player-track .playlist-title' }),
@@ -1599,128 +1643,6 @@ describe('VerseAbide application', () => {
       audioId: null,
       practiceCount: 0,
       rememberedCount: 0,
-    })
-  })
-
-  it('lets users select an API.Bible verse and keeps its copyright attribution', async () => {
-    const bibleResponse = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input), 'http://localhost')
-      const resource = url.searchParams.get('resource')
-      const dataByResource: Record<string, unknown> = {
-        bibles: [
-          {
-            id: 'nasb-id',
-            abbreviation: 'NASB',
-            abbreviationLocal: 'NASB',
-            name: 'New American Standard Bible',
-            nameLocal: 'New American Standard Bible',
-          },
-        ],
-        books: [
-          { id: 'GEN', name: 'Genesis', nameLong: 'The Book of Genesis' },
-          {
-            id: '1KI',
-            name: '1 Kings',
-            nameLong: 'The First Book of the Kings',
-          },
-          { id: '1SA', name: '', nameLong: 'The First Book of Samuel' },
-        ],
-        chapters: [
-          { id: 'GEN.intro.0', number: 'intro', reference: 'Genesis' },
-          { id: 'GEN.extra', number: 'extra', reference: '' },
-          { id: 'GEN.1', number: '1', reference: 'Genesis 1' },
-        ],
-        verses: [
-          { id: 'GEN.1.1', reference: 'Genesis 1:1' },
-          { id: 'GEN.1.intro', reference: 'Introduction' },
-        ],
-        verse: {
-          id: 'GEN.1.1',
-          reference: 'Genesis 1:1',
-          content: 'In the beginning God created the heavens and the earth.',
-          copyright: 'NASB copyright notice.',
-        },
-      }
-      const body =
-        resource === 'verse'
-          ? {
-              data: dataByResource.verse,
-              meta: { fumsToken: 'test-fums-token' },
-            }
-          : { data: dataByResource[resource ?? ''] ?? [] }
-      return {
-        ok: true,
-        json: async () => body,
-      }
-    })
-    const fums = vi.fn()
-    vi.stubGlobal('fetch', bibleResponse)
-    vi.stubGlobal('fums', fums)
-    renderApp()
-
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
-    await chooseBibleTranslation(user, 'NASB')
-    expect(await screen.findByRole('button', { name: '1 Kings' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'The First Book of Samuel' })).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'The First Book of the Kings' }),
-    ).not.toBeInTheDocument()
-    await chooseBibleBook(user, 'Genesis')
-    const chapterGrid = await screen.findByRole('group', { name: 'Chapters' })
-    expect(screen.getByText('1 chapter')).toBeInTheDocument()
-    expect(within(chapterGrid).getByRole('button', { name: 'Chapter 1' })).toBeInTheDocument()
-    expect(within(chapterGrid).queryByRole('button', { name: 'Genesis' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Other book sections' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Book introduction' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Chapter extra' })).not.toBeInTheDocument()
-    await chooseBibleChapter(user, '1')
-    const verseGrid = await screen.findByRole('group', { name: 'Verses' })
-    expect(within(verseGrid).getByRole('button', { name: 'Verse 1' })).toBeInTheDocument()
-    expect(within(verseGrid).getByRole('button', { name: 'Introduction' })).toBeInTheDocument()
-    expect(screen.getByText('1 verse')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Next: Review & Save' })).not.toBeInTheDocument()
-    await chooseBibleVerse(user, '1')
-
-    expect(
-      await screen.findByText(
-        'In the beginning God created the heavens and the earth.',
-      ),
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
-    expect(lastUtterance(speech.synthesis).text).toBe(
-      'Genesis 1:1. In the beginning God created the heavens and the earth.',
-    )
-    act(() => lastUtterance(speech.synthesis).onend?.())
-    await user.click(screen.getByRole('button', { name: 'Start over' }))
-    expect(screen.getByRole('heading', { name: 'Choose a Translation' })).toBeInTheDocument()
-    expect(screen.queryByText('In the beginning God created the heavens and the earth.')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save verse' })).not.toBeInTheDocument()
-    await chooseBibleTranslation(user, 'NASB')
-    await chooseBibleBook(user, 'Genesis')
-    await chooseBibleChapter(user, '1')
-    await chooseBibleVerse(user, '1')
-    await screen.findByText('In the beginning God created the heavens and the earth.')
-    expect(screen.getByRole('heading', { name: 'Review & Save' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Back to verses' }))
-    expect(screen.getByRole('button', { name: 'Verse 1' })).toHaveAttribute('aria-pressed', 'true')
-    const previewSummary = screen.getByText('Verse preview')
-    expect(previewSummary.closest('details')).toHaveAttribute('open')
-    expect(screen.getByText('NASB copyright notice.')).toBeInTheDocument()
-    await user.click(previewSummary)
-    expect(previewSummary.closest('details')).not.toHaveAttribute('open')
-    await user.click(previewSummary)
-    expect(previewSummary.closest('details')).toHaveAttribute('open')
-    await chooseBibleVerse(user, '1')
-    await user.click(screen.getByRole('button', { name: 'Save verse' }))
-
-    expect(screen.getByRole('heading', { name: 'Genesis 1:1' })).toBeInTheDocument()
-    expect(screen.getByText('Scripture text provided by API.Bible. NASB copyright notice.')).toBeInTheDocument()
-    expect(fums).toHaveBeenCalledWith('trackView', 'test-fums-token')
-    expect(readStoredScriptures()[0]).toMatchObject({
-      reference: 'Genesis 1:1',
-      translation: 'NASB',
-      text: 'In the beginning God created the heavens and the earth.',
-      copyright: 'NASB copyright notice.',
     })
   })
 
@@ -1783,10 +1705,69 @@ describe('VerseAbide application', () => {
     expect(within(player).getByRole('link', { name: 'ESV.org' })).toHaveAttribute('href', 'https://www.esv.org/')
   })
 
+  it('uses the local ESV picker without API.Bible requests and retains its selection when navigating back', async () => {
+    const fetch = vi.fn(async () => { throw new Error('Unexpected request') })
+    vi.stubGlobal('fetch', fetch)
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    expect(screen.getByRole('button', { name: /ESV English Standard Version/ })).toBeEnabled()
+    for (const code of ['NASB', 'NKJV', 'NLT']) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${code} `) })).not.toBeInTheDocument()
+    }
+    await chooseBibleTranslation(user, 'ESV')
+    await chooseBibleBook(user, 'Genesis')
+    await chooseBibleChapter(user, '1')
+    expect(await screen.findByRole('button', { name: 'Verse 1' })).toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: 'Chapter 1' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: 'Genesis' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Back to translations' }))
+    expect(screen.getByRole('button', { name: /ESV English Standard Version/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('preserves previously saved API.Bible text and copyright without fetching it again', () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    seedLibrary([makeScripture({
+      translation: 'NASB', isManual: false, text: 'Saved text.', copyright: 'Saved copyright notice.',
+    })])
+    renderApp()
+    expect(within(screen.getByRole('region', { name: 'Verse study' })).getByText('Saved text.')).toBeInTheDocument()
+    expect(screen.getByText('Scripture text provided by API.Bible. Saved copyright notice.')).toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('clears a pending ESV verse without restoring its late response', async () => {
+    let resolveVerse!: (response: { ok: boolean; json: () => Promise<unknown> }) => void
+    const pending = new Promise<{ ok: boolean; json: () => Promise<unknown> }>((resolve) => { resolveVerse = resolve })
+    vi.stubGlobal('fetch', vi.fn(() => pending))
+    renderApp()
+    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
+    await chooseBibleTranslation(user, 'ESV')
+    await chooseBibleBook(user, 'Genesis')
+    await chooseBibleChapter(user, '1')
+    await chooseBibleVerse(user, '1')
+    expect(screen.getByRole('status')).toHaveTextContent('Loading verse text')
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
+    expect(screen.getByRole('heading', { name: 'Choose a Translation' })).toBeInTheDocument()
+    await act(async () => {
+      resolveVerse({ ok: true, json: async () => ({ data: { id: '01001001', reference: 'Genesis 1:1', content: 'Example verse.' } }) })
+      await pending
+    })
+    expect(screen.queryByRole('heading', { name: 'Review & Save' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save verse' })).not.toBeInTheDocument()
+  })
+
   it('shows listening controls only from verse selection onward', async () => {
+    const audio = setupAudioPlayback()
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input), 'http://localhost')
-      return url.pathname === '/api/esv'
+      const url = String(input)
+      if (url.includes('/api/esv?') && url.includes('resource=audio')) {
+        return { ok: true, blob: async () => new Blob(['narration'], { type: 'audio/mpeg' }) }
+      }
+      return url.includes('/api/esv?')
         ? { ok: true, json: async () => ({ data: { id: '01001001', reference: 'Genesis 1:1', content: 'Example verse.' } }) }
         : { ok: true, json: async () => ({ data: [] }) }
     }))
@@ -1799,7 +1780,7 @@ describe('VerseAbide application', () => {
     expect(screen.queryByText('Listen before adding')).not.toBeInTheDocument()
     await chooseBibleChapter(user, '1')
     expect(screen.getByText('Listen before adding')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Listen with voice' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Listen to ESV audio' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Change chapter: ESV, Genesis 1' })).not.toBeInTheDocument()
     await user.click(screen.getByText('Genesis 1', { selector: '.chapter-mobile-context strong' }))
     expect(screen.getByRole('heading', { name: 'Select a Verse' })).toBeInTheDocument()
@@ -1809,11 +1790,12 @@ describe('VerseAbide application', () => {
     await chooseBibleVerse(user, '1')
     expect(await screen.findByRole('heading', { name: 'Review & Save' })).toBeInTheDocument()
     expect(within(screen.getByRole('navigation', { name: 'Verse selection steps' })).getByRole('button', { name: '4. Verse' })).toHaveAttribute('aria-current', 'step')
-    expect(screen.getByRole('button', { name: 'Listen with voice' })).toBeEnabled()
-    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
-    speech.synthesis.cancel.mockClear()
+    expect(screen.getByRole('button', { name: 'Listen to ESV audio' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Listen to ESV audio' }))
+    await waitFor(() => expect(audio.instances[0]?.play).toHaveBeenCalled())
     await user.click(screen.getByRole('button', { name: 'Go back to verses' }))
-    expect(speech.synthesis.cancel).toHaveBeenCalled()
+    expect(audio.instances[0].pause).toHaveBeenCalled()
+    expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
     expect(screen.getByRole('button', { name: 'Verse 1' })).toHaveAttribute('aria-pressed', 'true')
     await chooseBibleVerse(user, '1')
     expect(await screen.findByRole('heading', { name: 'Review & Save' })).toBeInTheDocument()
@@ -1946,34 +1928,6 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('button', { name: 'John' })).toBeInTheDocument()
   })
 
-  it('returns to translations from the book picker and resets the book when changing translation', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const resource = new URL(String(input), 'http://localhost').searchParams.get('resource')
-      return {
-        ok: true,
-        json: async () => ({
-          data: resource === 'bibles'
-            ? [{ id: 'nasb-id', abbreviation: 'NASB', name: 'New American Standard Bible' }]
-            : resource === 'books'
-              ? [{ id: 'GEN', name: 'Genesis', nameLong: 'Genesis' }]
-              : [{ id: 'GEN.1', number: '1', reference: 'Genesis 1' }],
-        }),
-      }
-    }))
-    renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
-    await chooseBibleTranslation(user, 'NASB')
-    expect(screen.getByText('NASB — New American Standard Bible')).toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: 'Genesis' }))
-    await user.click(screen.getByRole('button', { name: 'Back' }))
-    await user.click(screen.getByRole('button', { name: 'Back to translations' }))
-    expect(screen.getByRole('button', { name: /NASB New American Standard Bible/ })).toHaveAttribute('aria-pressed', 'true')
-    await chooseBibleTranslation(user, 'ESV')
-    expect(screen.getByText('ESV — English Standard Version')).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Genesis' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
-  })
-
   it('shows ESV attribution for manually entered ESV text', async () => {
     renderApp()
     await openManualAddForm(user)
@@ -1989,6 +1943,43 @@ describe('VerseAbide application', () => {
     await user.clear(screen.getByLabelText('Translation'))
     await user.type(screen.getByLabelText('Translation'), 'NASB')
     expect(dialog.queryByText(/ESV® Bible © 2001 Crossway/)).not.toBeInTheDocument()
+  })
+
+  it('shows linked NET attribution during manual entry, playback and copying', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderApp()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Reference'), 'John 3:16')
+    await user.type(screen.getByLabelText('Translation'), 'net')
+    await user.type(screen.getByLabelText('Verse text'), 'Example text.')
+    expect(screen.getByText(/include a spoken credit to Biblical Studies Press/)).toBeInTheDocument()
+    await reviewManualVerse(user)
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a verse' }))
+    expect(dialog.getByRole('link', { name: '(NET)' })).toHaveAttribute('href', 'https://netbible.com/')
+    expect(dialog.getByText(/NET Bible, copyright/)).toHaveTextContent('1996, 2019')
+    await user.click(screen.getByRole('button', { name: 'Save verse' }))
+    const study = within(screen.getByRole('region', { name: 'Verse study' }))
+    expect(study.getByRole('link', { name: '(NET)' })).toHaveAttribute('href', 'https://netbible.com/')
+    const player = await openPlayer(user)
+    expect(within(player).getByRole('link', { name: '(NET)' })).toHaveAttribute('href', 'https://netbible.com/')
+    expect(within(player).getByText(/NET Bible, copyright/)).toBeInTheDocument()
+    await user.click(within(player).getByRole('button', { name: 'Close player' }))
+    const list = within(screen.getByRole('region', { name: 'Verse list' }))
+    expect(list.getByRole('link', { name: '(NET)' })).toHaveAttribute('href', 'https://netbible.com/')
+    await user.click(list.getByRole('button', { name: 'Verse options' }))
+    await user.click(screen.getByRole('button', { name: 'Copy verse / reference' }))
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('“Example text.” (NET) — John 3:16'))
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('https://netbible.com/'))
+  })
+
+  it('links the Lockman Foundation in manual AMP notices', () => {
+    seedLibrary([makeScripture({ translation: 'AMP', isManual: true })])
+    renderApp()
+    const study = within(screen.getByRole('region', { name: 'Verse study' }))
+    expect(study.getByText(/Amplified Bible, copyright/)).toHaveTextContent('2015')
+    expect(study.getByRole('link', { name: 'www.Lockman.org' })).toHaveAttribute('href', 'https://www.lockman.org/')
+    expect(study.getByText(/The Lord is my shepherd/)).toHaveTextContent('(AMP)')
   })
 
   it('blocks new ESV saves when an existing ESV reference cannot be counted', async () => {
@@ -2035,42 +2026,6 @@ describe('VerseAbide application', () => {
     expect(attempts).toBe(2)
   })
 
-  it.each(['books', 'chapters', 'verses'])('retries a failed %s lookup when reselecting', async (failedResource) => {
-    let attempts = 0
-    const data: Record<string, unknown> = {
-      bibles: [{ id: 'nasb-id', abbreviation: 'NASB', abbreviationLocal: 'NASB', name: 'New American Standard Bible', nameLocal: 'New American Standard Bible' }],
-      books: [{ id: 'GEN', name: 'Genesis', nameLong: 'Genesis' }],
-      chapters: [{ id: 'GEN.1', number: '1', reference: 'Genesis 1' }],
-      verses: [{ id: 'GEN.1.1', reference: 'Genesis 1:1' }],
-    }
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const resource = new URL(String(input), 'http://localhost').searchParams.get('resource') ?? ''
-      if (resource === failedResource && ++attempts === 1) {
-        return { ok: false, json: async () => ({ message: 'Lookup failed.' }) }
-      }
-      return { ok: true, json: async () => ({ data: data[resource] }) }
-    }))
-    renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
-    await chooseBibleTranslation(user, 'NASB')
-    if (failedResource !== 'books') await chooseBibleBook(user, 'Genesis')
-    if (failedResource === 'verses') await chooseBibleChapter(user, '1')
-    expect(await screen.findByRole('alert')).toHaveTextContent('Lookup failed.')
-    if (failedResource === 'chapters') expect(screen.queryByText('0 chapters')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: failedResource === 'books' ? 'Back to translations' : 'Back' }))
-    if (failedResource === 'books') {
-      await chooseBibleTranslation(user, 'NASB')
-      expect(await screen.findByRole('button', { name: 'Genesis' })).toBeInTheDocument()
-    } else if (failedResource === 'chapters') {
-      await chooseBibleBook(user, 'Genesis')
-      expect(await screen.findByRole('button', { name: 'Chapter 1' })).toBeInTheDocument()
-    } else {
-      await chooseBibleChapter(user, '1')
-      expect(await screen.findByRole('button', { name: 'Verse 1' })).toBeInTheDocument()
-    }
-    expect(attempts).toBe(2)
-  })
-
   it('does not navigate on a late verse response after going back', async () => {
     let resolveVerse!: (response: { ok: boolean; json: () => Promise<unknown> }) => void
     const verseResponse = new Promise<{ ok: boolean; json: () => Promise<unknown> }>((resolve) => {
@@ -2099,64 +2054,6 @@ describe('VerseAbide application', () => {
     await chooseBibleChapter(user, '1')
     await chooseBibleVerse(user, '1')
     expect(await screen.findByRole('heading', { name: 'Review & Save' })).toBeInTheDocument()
-  })
-
-  it('uses Arabic book numbers for NKJV selections without changing API identifiers', async () => {
-    const fetchBible = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input), 'http://localhost')
-      const resource = url.searchParams.get('resource')
-      const responses: Record<string, unknown> = {
-        bibles: [
-          { id: 'nkjv-id', abbreviation: 'NKJV', name: 'New King James Version' },
-          { id: 'nasb-id', abbreviation: 'NASB', name: 'New American Standard Bible' },
-        ],
-        books: [
-          { id: '1JN', name: 'I John', nameLong: 'I John' },
-          { id: '2JN', name: 'II John', nameLong: 'II John' },
-          { id: '3JN', name: '', nameLong: 'III John' },
-          { id: 'ISA', name: 'Isaiah', nameLong: 'Isaiah' },
-          { id: 'TOB', name: 'Tobit', nameLong: 'Tobit' },
-        ],
-        chapters: [
-          { id: '3JN.intro', number: 'intro', reference: 'III John Introduction' },
-          { id: '3JN.1', number: '1', reference: 'III John 1' },
-        ],
-        verses: [{ id: '3JN.1.1', reference: 'III John 1:1' }],
-        verse: { id: '3JN.1.1', reference: 'III John 1:1', content: 'Test verse.', copyright: 'Notice.' },
-      }
-      return { ok: true, json: async () => ({ data: responses[resource ?? ''] }) }
-    })
-    vi.stubGlobal('fetch', fetchBible)
-    renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
-    await chooseBibleTranslation(user, 'NKJV')
-    for (const name of ['1 John', '2 John', '3 John', 'Isaiah']) {
-      expect(await screen.findByRole('button', { name })).toBeInTheDocument()
-    }
-    expect(screen.getByRole('button', { name: '1 John' })).toHaveTextContent('1Jn')
-    expect(screen.getByRole('button', { name: '3 John' })).toHaveTextContent('3Jn')
-    expect(screen.getByRole('button', { name: 'Tobit' })).toHaveTextContent('Tobit')
-    await chooseBibleBook(user, 'Tobit')
-    await screen.findByRole('button', { name: 'Chapter 1' })
-    await user.click(screen.getByRole('button', { name: 'Back' }))
-    await chooseBibleBook(user, '3 John')
-    expect(await screen.findByRole('button', { name: 'Chapter 1' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Book introduction' })).not.toBeInTheDocument()
-    await chooseBibleChapter(user, '1')
-    await chooseBibleVerse(user, '1')
-    expect(await screen.findByText('3 John 1:1 — NKJV')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
-    expect(lastUtterance(speech.synthesis).text).toBe('3 John 1:1. Test verse.')
-    await user.click(screen.getByRole('button', { name: 'Save verse' }))
-    expect(screen.getByRole('heading', { name: '3 John 1:1' })).toBeInTheDocument()
-    expect(readStoredScriptures()[0]).toMatchObject({ reference: '3 John 1:1', translation: 'NKJV', copyright: 'Notice.' })
-    const urls = fetchBible.mock.calls.map(([url]) => String(url))
-    expect(urls.some((url) => url.includes('bookId=TOB'))).toBe(true)
-    expect(urls.some((url) => url.includes('bookId=3JN'))).toBe(true)
-    expect(urls.some((url) => url.includes('verseId=3JN.1.1'))).toBe(true)
-    await user.click(screen.getByRole('button', { name: 'Add a verse' }))
-    await chooseBibleTranslation(user, 'NASB')
-    expect(await screen.findByRole('button', { name: 'I John' })).toBeInTheDocument()
   })
 
   it('formats previously saved NKJV references while leaving other references unchanged', () => {
@@ -2208,42 +2105,6 @@ describe('VerseAbide application', () => {
     expect(bibleOption).toHaveAttribute('aria-pressed', 'true')
     await user.click(manualOption)
     expect(screen.getByLabelText('Translation')).toHaveValue('My translation')
-  })
-
-  it('lets users retry when API.Bible translations initially fail to load', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockRejectedValueOnce(new Error('API.Bible is temporarily unavailable.'))
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            data: [
-              {
-                id: 'nasb-id',
-                abbreviation: 'NASB',
-                abbreviationLocal: 'NASB',
-                name: 'New American Standard Bible',
-                nameLocal: 'New American Standard Bible',
-              },
-            ],
-          }),
-        }),
-    )
-    renderApp()
-
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'API.Bible is temporarily unavailable.',
-    )
-    await user.click(screen.getByRole('button', { name: 'Try again' }))
-
-    expect(
-      await screen.findByRole('button', {
-        name: 'NASB New American Standard Bible',
-      }),
-    ).toBeInTheDocument()
   })
 
   it('stores a local recording and plays it after speaking the verse reference', async () => {
@@ -2411,43 +2272,6 @@ describe('VerseAbide application', () => {
     expect(screen.queryByText('Selection cleared. Please choose your intended selection.')).not.toBeInTheDocument()
     await user.upload(audioInput, file)
     expect(audioInput.files).toHaveLength(1)
-  })
-
-  it('clears a pending Bible selection without restoring its late response', async () => {
-    let resolveBooks!: (value: { ok: boolean; json: () => Promise<unknown> }) => void
-    const booksResponse = new Promise<{ ok: boolean; json: () => Promise<unknown> }>(
-      (resolve) => { resolveBooks = resolve },
-    )
-    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
-      const resource = new URL(String(input), 'http://localhost').searchParams.get('resource')
-      if (resource === 'books') return booksResponse
-      return Promise.resolve({
-        ok: true,
-        json: async () => ({
-          data: [{
-            id: 'nasb-id',
-            abbreviation: 'NASB',
-            abbreviationLocal: 'NASB',
-            name: 'New American Standard Bible',
-            nameLocal: 'New American Standard Bible',
-          }],
-        }),
-      })
-    }))
-    renderApp()
-    await user.click(screen.getByRole('button', { name: 'Add your first verse' }))
-    await chooseBibleTranslation(user, 'NASB')
-    expect(screen.getByRole('status')).toHaveTextContent('Loading books')
-    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Start over' }))
-    expect(screen.getByRole('heading', { name: 'Choose a Translation' })).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Add a verse' }).querySelector('form')).toHaveAttribute('aria-busy', 'false')
-    await act(async () => {
-      resolveBooks({ ok: true, json: async () => ({ data: [{ id: 'GEN', name: 'Genesis' }] }) })
-      await booksResponse
-    })
-    expect(screen.queryByRole('option', { name: 'Genesis' })).not.toBeInTheDocument()
   })
 
   it('previews the verse with the selected speech voice before saving', async () => {

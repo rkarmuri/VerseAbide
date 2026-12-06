@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   fetchBibleBooks, fetchBibleChapters, fetchBibleVerses,
-  type ApiBibleBook, type ApiBibleChapter, type ApiBibleVerse, type fetchAvailableBibles,
-} from './apiBible'
+  type LocalBible, type LocalTranslation,
+} from './localBible'
+import type { ApiBibleBook, ApiBibleChapter, ApiBibleVerse } from './apiBible'
 import { bookAbbreviation, bookTestament, type ReferenceTarget } from './referenceUtils'
 import { useReferenceDialog } from './useReferenceDialog'
 
-type AvailableBible = Awaited<ReturnType<typeof fetchAvailableBibles>>[number]
-type Translation = AvailableBible['code']
+type AvailableBible = LocalBible
+type Translation = LocalTranslation
 type Step = 'translation' | 'book' | 'chapter' | 'verse'
 type Props = {
   bibles: AvailableBible[]
@@ -21,7 +22,7 @@ type Props = {
   onSelect: (code: Translation, target: ReferenceTarget) => void
 }
 
-const translations: Translation[] = ['NASB', 'NKJV', 'NLT']
+const translations: Translation[] = ['WEB', 'ASV', 'KJV', 'BSB']
 const titles: Record<Step, string> = {
   translation: 'Choose translation',
   book: 'Choose book',

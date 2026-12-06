@@ -95,4 +95,27 @@ describe('ESV proxy', () => {
     expect(res.statusCode).toBe(200)
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Token deployment-key')
   })
+
+  it('proxies narrated audio and rejects invalid audio responses', async () => {
+    const fetch = vi.fn(async () => ({
+      ok: true,
+      headers: new Headers({ 'content-type': 'audio/mpeg' }),
+      arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+    }))
+    vi.stubGlobal('fetch', fetch)
+    const res = response()
+    await createEsvHandler(() => 'key')({ method: 'GET', url: '/api/esv?resource=audio&reference=3%20John%2015' }, res)
+    expect(res.statusCode).toBe(200)
+    expect(res.headers['Content-Type']).toBe('audio/mpeg')
+    expect(res.body).toEqual(Buffer.from([1, 2, 3]))
+    expect(fetch.mock.calls[0][0]).toContain('/passage/audio/')
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+    })))
+    const invalid = response()
+    await createEsvHandler(() => 'key')({ method: 'GET', url: '/api/esv?resource=audio&reference=John%203%3A16' }, invalid)
+    expect(invalid.statusCode).toBe(502)
+  })
 })

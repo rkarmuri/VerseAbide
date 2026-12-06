@@ -146,10 +146,23 @@ describe('practice and recall', () => {
     await user.selectOptions(screen.getByLabelText('Week'), '1')
     await user.click(screen.getByRole('checkbox', { name: /Deuteronomy 30:11/ }))
     await user.click(screen.getByRole('button', { name: 'Practice 1 verse' }))
+    expect(screen.getByText(/NASB 1995 Scripture text/)).toHaveTextContent('All rights reserved.')
+    expect(screen.getByRole('link', { name: 'The Lockman Foundation' })).toHaveAttribute('href', 'https://www.lockman.org/')
     await user.click(screen.getByRole('button', { name: /Listen to verse/ }))
     expect(view.onListenWeekly).toHaveBeenCalledWith(expect.objectContaining({ week: 1, year: 2026 }))
     await user.click(screen.getByRole('button', { name: 'Start recording' }))
     expect(await screen.findByText(/Microphone access was denied/)).toBeInTheDocument()
+  })
+
+  it('shows NET attribution and recording guidance for a manual verse', async () => {
+    const user = userEvent.setup()
+    render(<Practice treasures={[{ ...treasure, translation: 'NET', isManual: true }]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
+    await selectTreasure(user)
+    expect(screen.getByText(/NET Bible, copyright/)).toHaveTextContent('1996, 2019')
+    expect(screen.getByText(/include a spoken credit to Biblical Studies Press/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '(NET)' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reveal verse' }))
+    expect(screen.getByRole('link', { name: '(NET)' })).toHaveAttribute('href', 'https://netbible.com/')
   })
 
   it('searches treasures and keeps hidden selections when selecting and clearing matches', async () => {

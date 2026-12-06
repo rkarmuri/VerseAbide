@@ -238,7 +238,7 @@
 
 .home-explore-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-top: 28px;
   text-align: left;
@@ -319,7 +319,8 @@
   stroke-width: 2;
 }
 
-.home-explore-decoration-sound {
+.home-explore-decoration-sound,
+.home-explore-decoration-book {
   fill: none;
   stroke: #d0df98;
   stroke-linecap: round;
@@ -371,6 +372,38 @@
   color: var(--home-accent);
   font-size: 14px;
   font-weight: 700;
+}
+
+.home-reference-guide {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid var(--home-border);
+  border-radius: 12px;
+  background: var(--home-card);
+  text-align: left;
+}
+
+.home-reference-guide h3 {
+  font-size: 20px;
+}
+
+.home-reference-guide p {
+  color: var(--home-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.home-reference-guide a {
+  color: var(--home-accent);
+  font-weight: 600;
+}
+
+@media (min-width: 901px) and (max-width: 1199px) {
+  .home-explore-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .home-rhythm-grid {
@@ -618,7 +651,8 @@
 }
 
 :root[data-theme='light'] .home-explore-decoration .home-explore-stem,
-:root[data-theme='light'] .home-explore-decoration-sound {
+:root[data-theme='light'] .home-explore-decoration-sound,
+:root[data-theme='light'] .home-explore-decoration-book {
   fill: none;
   stroke: #355f3d;
 }

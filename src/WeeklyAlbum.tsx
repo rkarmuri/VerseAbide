@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
 import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
+import { weeklyAttribution } from './scriptureAttribution'
+import WeeklyAttribution from './WeeklyAttribution'
 import './WeeklyAlbum.css'
 
 type Props = {
@@ -156,6 +158,7 @@ function WeeklyAlbum({ year, verses, onBack, onPlay, onTogglePlayback, activeAlb
                     <div className="weekly-verse-content">
                       <h3>{verse.reference}</h3>
                       <p className="weekly-verse-excerpt">{verse.text}</p>
+                      {weeklyAttribution(verse.reference) && <small><WeeklyAttribution reference={verse.reference} /></small>}
                     </div>
                     <span className={`weekly-type weekly-type-${verse.type.toLowerCase()}`}>{verse.type}</span>
                   </li>

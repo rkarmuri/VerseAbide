@@ -10,6 +10,7 @@ export type PracticeTreasure = {
   rememberedCount: number
   lastRememberedAt?: string
   copyright?: string
+  isManual?: boolean
 }
 
 export type RecallEntry = {

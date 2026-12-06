@@ -16,18 +16,12 @@ import {
   saveVerseAudio,
 } from './audioStorage'
 import {
-  fetchAvailableBibles,
-  fetchBibleBooks,
-  fetchBibleChapters,
-  fetchBibleVerse,
-  fetchBibleVerses,
-  trackBibleView,
   type ApiBibleBook,
   type ApiBibleChapter,
   type ApiBibleVerse,
   type ApiBibleVerseText,
 } from './apiBible'
-import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } from './esv'
+import { esvBooks, esvChapters, esvVerses, fetchEsvAudio, fetchEsvVerse, validateEsvStorage } from './esv'
 import HomeDashboard from './HomeDashboard'
 import WeeklyVerses from './WeeklyVerses'
 import Practice from './Practice'
@@ -36,6 +30,9 @@ import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
 import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
 import PlayerQueue from './PlayerQueue'
 import { moveInOrder } from './playlistOrder'
+import { manualAttribution, manualTranslationTag, weeklyAttribution } from './scriptureAttribution'
+import { ManualAttribution, ManualTranslationTag } from './ManualAttribution'
+import WeeklyAttribution from './WeeklyAttribution'
 import ReferencePage from './ReferencePage'
 import { bookAbbreviation, bookTestament, parseReference, type ReferenceTarget } from './referenceUtils'
 import versewellIcon from './assets/VerseWell Favicon.png'
@@ -683,11 +680,11 @@ function App() {
       setAudioMessage('This reference could not be recognized. Open Reference and choose the passage manually.')
       return
     }
-    const supported = ['NASB', 'NKJV', 'NLT'].includes(scripture.translation.trim().toUpperCase())
+    const supported = ['WEB', 'ASV', 'KJV', 'BSB'].includes(scripture.translation.trim().toUpperCase())
     setReferenceRequest((current) => ({
       target,
       translation: supported ? scripture.translation : undefined,
-      notice: supported ? undefined : `${scripture.translation} is not available in Reference. Showing NASB instead.`,
+      notice: supported ? undefined : `${scripture.translation} is not available in Reference. Showing WEB instead.`,
       id: current.id + 1,
     }))
     closePlayerDialog()
@@ -932,6 +929,7 @@ function App() {
 
   useEffect(
     () => () => {
+      speechRequestRef.current += 1
       stopUploadedAudio()
     },
     [stopUploadedAudio],
@@ -1028,10 +1026,14 @@ function App() {
       return
     }
 
+    await playAudioBlob(blob, audioId, requestId, continuePlaylist, 'The uploaded recording could not be played. Try another audio file.')
+  }
+
+  async function playAudioBlob(blob: Blob, audioId: string, requestId: number, continuePlaylist: boolean, errorMessage: string) {
     try {
       const audioUrl = URL.createObjectURL(blob)
-      const audio = new Audio(audioUrl)
       uploadedAudioUrlRef.current = audioUrl
+      const audio = new Audio(audioUrl)
       uploadedAudioRef.current = audio
       audio.playbackRate = audioRateRef.current
       audio.volume = recordingVolumeRef.current
@@ -1056,20 +1058,37 @@ function App() {
         failUploadedAudio(
           requestId,
           continuePlaylist,
-          'The uploaded recording could not be played. Try another audio file.',
+          errorMessage,
         )
       }
-      await audio.play()
+      if (!continuePlaylist || !playerRef.current.isPaused) await audio.play()
     } catch {
       failUploadedAudio(
         requestId,
         continuePlaylist,
-        'The uploaded recording could not be played. Try another audio file.',
+        errorMessage,
       )
     }
   }
 
   function speakScripture(scripture: Scripture, continuePlaylist = false): boolean {
+    if (scripture.translation.trim().toUpperCase() === 'ESV' && !scripture.isManual && !scripture.audioId) {
+      window.dispatchEvent(new Event('practice-stop-audio'))
+      stopUploadedAudio()
+      window.speechSynthesis?.cancel()
+      activeSpeechRef.current = null
+      const requestId = ++speechRequestRef.current
+      setAudioMessage(null)
+      setIsSpeaking(true)
+      void fetchEsvAudio(scripture.reference).then((blob) => {
+        if (requestId === speechRequestRef.current) {
+          void playAudioBlob(blob, scripture.id, requestId, continuePlaylist, 'ESV audio could not be played. Please try again.')
+        }
+      }).catch((reason: unknown) => {
+        failUploadedAudio(requestId, continuePlaylist, reason instanceof Error ? reason.message : 'ESV audio could not be loaded.')
+      })
+      return true
+    }
     if (!('speechSynthesis' in window)) {
       setAudioMessage('Audio playback is not supported in this browser.')
       return false
@@ -1113,7 +1132,7 @@ function App() {
       }
     }
 
-    window.speechSynthesis.cancel()
+    window.speechSynthesis?.cancel()
     activeSpeechRef.current = { scripture, continuePlaylist }
     window.speechSynthesis.speak(utterance)
     setAudioMessage(null)
@@ -1150,7 +1169,7 @@ function App() {
 
   function startPlaylist(startScripture = selectedScripture) {
     if (!startScripture || filteredScriptures.length === 0) return
-    if (!('speechSynthesis' in window)) {
+    if (!('speechSynthesis' in window) && (startScripture.translation.trim().toUpperCase() !== 'ESV' || startScripture.isManual || startScripture.audioId)) {
       setAudioMessage('Audio playback is not supported in this browser.')
       return
     }
@@ -1193,7 +1212,7 @@ function App() {
       setAudioMessage('This verse is no longer available in My Treasures.')
       return
     }
-    if (!('speechSynthesis' in window)) {
+    if (!('speechSynthesis' in window) && (scripture.translation.trim().toUpperCase() !== 'ESV' || scripture.isManual || scripture.audioId)) {
       setAudioMessage('Audio playback is not supported in this browser.')
       return
     }
@@ -1261,14 +1280,14 @@ function App() {
         if (uploadedAudioRef.current) {
           void resumeUploadedAudio()
         } else {
-          window.speechSynthesis.resume()
+          window.speechSynthesis?.resume()
         }
         updatePlayer((state) => ({ ...state, isPaused: false }))
       } else {
         if (uploadedAudioRef.current) {
           uploadedAudioRef.current.pause()
         } else {
-          window.speechSynthesis.pause()
+          window.speechSynthesis?.pause()
         }
         updatePlayer((state) => ({ ...state, isPaused: true }))
       }
@@ -1325,7 +1344,9 @@ function App() {
       failUploadedAudio(
         speechRequestRef.current,
         playerRef.current.isPlaying,
-        'The uploaded recording could not be played. Try another audio file.',
+        playerScripture?.audioId
+          ? 'The uploaded recording could not be played. Try another audio file.'
+          : 'ESV audio could not be played. Please try again.',
       )
     }
   }
@@ -1827,7 +1848,7 @@ function App() {
     if (isSpeaking) {
       speechRequestRef.current += 1
       activeSpeechRef.current = null
-      window.speechSynthesis.cancel()
+      window.speechSynthesis?.cancel()
       stopUploadedAudio()
       setIsSpeaking(false)
       return
@@ -2539,13 +2560,14 @@ function App() {
               }}
             >
               {(folderListMode === 'reorder' ? folderListReorder.displayed : filteredScriptures).map((scripture, index) => {
+                const manualTag = scripture.isManual ? manualTranslationTag(scripture.translation) : undefined
                 const verseDetails = (
                   <>
                     <span className="list-item-topline">
                       <span className="list-reference" id={`library-reference-${index}`}>{scripture.reference}</span>
                       <span className="list-translation">{scripture.translation}</span>
                     </span>
-                    <span className="list-preview">{scripture.text}</span>
+                    <span className="list-preview">{scripture.text}{manualTag && manualTag !== 'NET' && ` (${manualTag})`}</span>
                     {scripture.tags.length > 0 && (
                       <span className="list-tags">
                         {scripture.tags.slice(0, 3).map((tag) => `#${tag}`).join('  ')}
@@ -2597,6 +2619,9 @@ function App() {
                       >
                         {verseDetails}
                       </button>
+                    )}
+                    {manualTag === 'NET' && (
+                      <span className="list-net-attribution"><ManualTranslationTag translation={scripture.translation} /></span>
                     )}
                     {folderListMode !== 'edit' && <VerseOptions
                       scripture={scripture}
@@ -2696,7 +2721,7 @@ function App() {
                   <p className="verse-text">
                     {isPracticing && !isRevealed
                       ? 'Take a breath. Say the verse from memory.'
-                      : selectedScripture.text}
+                      : <>{selectedScripture.text}{selectedScripture.isManual && <ManualTranslationTag translation={selectedScripture.translation} />}</>}
                   </p>
                   {isPracticing && !isRevealed && (
                     <span className="hidden-indicator">YOUR VERSE IS HIDDEN</span>
@@ -2709,6 +2734,9 @@ function App() {
                 )}
                 {isEsvTranslation(selectedScripture.translation) && (
                   <EsvAttribution className="verse-copyright" />
+                )}
+                {selectedScripture.isManual && manualAttribution(selectedScripture.translation) && (
+                  <p className="verse-copyright"><ManualAttribution translation={selectedScripture.translation} /></p>
                 )}
 
                 <div className="action-row">
@@ -2793,7 +2821,7 @@ function App() {
                 <div className="empty-mark" aria-hidden="true">V</div>
                 <p className="eyebrow">START YOUR COLLECTION</p>
                 <h2>A verse worth keeping.</h2>
-                <p>Choose NASB, NLT, NKJV, or ESV—or add your own verse—to begin listening and practicing.</p>
+                <p>Choose an ESV verse or add your own verse to begin listening and practicing.</p>
                 <button className="button button-primary" type="button" onClick={() => setIsAdding(true)}>
                   Add your first verse <span aria-hidden="true">→</span>
                 </button>
@@ -2977,7 +3005,7 @@ function App() {
                 <p className="expanded-verse-text">
                   {isPracticing && !isRevealed && selectedScripture?.id === playerScripture.id
                     ? 'Take a breath. Say the verse from memory.'
-                    : playerScripture.text}
+                    : <>{playerScripture.text}{!playingWeeklyScripture && playerScripture.isManual && <ManualTranslationTag translation={playerScripture.translation} />}</>}
                 </p>
                 <span className="expanded-translation">{playerScripture.translation}</span>
               </div>
@@ -2988,6 +3016,12 @@ function App() {
               )}
               {isEsvTranslation(playerScripture.translation) && (
                 <EsvAttribution className="expanded-copyright" />
+              )}
+              {playingWeeklyScripture && weeklyAttribution(`${playerScripture.reference}, ${playerScripture.translation}`) && (
+                <p className="expanded-copyright"><WeeklyAttribution reference={`${playerScripture.reference}, ${playerScripture.translation}`} /></p>
+              )}
+              {!playingWeeklyScripture && playerScripture.isManual && manualAttribution(playerScripture.translation) && (
+                <p className="expanded-copyright"><ManualAttribution translation={playerScripture.translation} /></p>
               )}
             </div>
             <div className="expanded-player-panel">
@@ -3246,10 +3280,6 @@ function AddScriptureForm({
   const [error, setError] = useState('')
   const [apiError, setApiError] = useState('')
   const [clearMessage, setClearMessage] = useState('')
-  const [availableBibles, setAvailableBibles] = useState<
-    Awaited<ReturnType<typeof fetchAvailableBibles>>
-  >([])
-  const [isLoadingBibles, setIsLoadingBibles] = useState(true)
   const [books, setBooks] = useState<ApiBibleBook[]>([])
   const [bookId, setBookId] = useState('')
   const [isLoadingBooks, setIsLoadingBooks] = useState(false)
@@ -3272,15 +3302,12 @@ function AddScriptureForm({
   const pendingVerseAdvanceRef = useRef<string | null>(null)
   const [isVoicePreviewing, setIsVoicePreviewing] = useState(false)
   const [isRecordingPreviewing, setIsRecordingPreviewing] = useState(false)
-  const selectedBible = translation === 'crossway-esv'
-    ? esvBible
-    : availableBibles.find(({ bible }) => bible.id === translation)
+  const selectedBible = translation === 'crossway-esv' ? esvBible : undefined
   const selectedBibleCode = selectedBible ? selectedBible.code : ''
-  const translationChoices = [...availableBibles, esvBible].filter(({ code, label }) => {
+  const translationChoices = [esvBible].filter(({ code, label }) => {
     const matchesQuery = `${code} ${label}`.toLowerCase().includes(translationQuery.trim().toLowerCase())
     const matchesFilter = translationFilter === 'All' || translationFilter === 'Popular' ||
-      (translationFilter === 'Literal' && ['NASB', 'NKJV', 'ESV'].includes(code)) ||
-      (translationFilter === 'Thought-for-Thought' && code === 'NLT')
+      (translationFilter === 'Literal' && code === 'ESV')
     return matchesQuery && matchesFilter
   })
   const selectedBook = books.find((book) => book.id === bookId)
@@ -3386,7 +3413,7 @@ function AddScriptureForm({
     setIsLoadingVerses(false)
     setIsLoadingVerseText(false)
     setError('')
-    if (availableBibles.length > 0) setApiError('')
+    setApiError('')
     if (selectedVoiceURI) onChooseVoice('')
     setClearMessage('Selection cleared. Please choose your intended selection.')
   }
@@ -3414,6 +3441,31 @@ function AddScriptureForm({
       return
     }
     if (!previewSpeech) return
+    if (entryMode === 'bible' && selectedBibleCode === 'ESV' && selectedVerse) {
+      stopPreview()
+      const requestId = previewRequestRef.current
+      setError('')
+      setIsVoicePreviewing(true)
+      void fetchEsvAudio(selectedVerse.reference).then(async (blob) => {
+        if (requestId !== previewRequestRef.current) return
+        const url = URL.createObjectURL(blob)
+        previewAudioUrlRef.current = url
+        const audio = new Audio(url)
+        previewAudioRef.current = audio
+        audio.onended = () => { if (requestId === previewRequestRef.current) stopPreview() }
+        audio.onerror = () => {
+          if (requestId !== previewRequestRef.current) return
+          stopPreview()
+          setError('ESV audio could not be played. Please try again.')
+        }
+        await audio.play()
+      }).catch((reason: unknown) => {
+        if (requestId !== previewRequestRef.current) return
+        stopPreview()
+        setError(reason instanceof Error ? reason.message : 'ESV audio could not be loaded.')
+      })
+      return
+    }
     if (!('speechSynthesis' in window)) {
       setError('Spoken preview is not supported in this browser.')
       return
@@ -3482,30 +3534,6 @@ function AddScriptureForm({
   }, [defaultFolderId, folderId, folders])
 
   useEffect(() => {
-    let active = true
-    setIsLoadingBibles(true)
-    fetchAvailableBibles()
-      .then((result) => {
-        if (active) setAvailableBibles(result)
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setApiError(
-            caught instanceof Error
-              ? caught.message
-              : 'Bible translations could not be loaded. Please try again.',
-          )
-        }
-      })
-      .finally(() => {
-        if (active) setIsLoadingBibles(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
     if (!translation || !selectedBible) return
     let active = true
     setBooks([])
@@ -3517,9 +3545,7 @@ function AddScriptureForm({
     setSelectedVerse(null)
     setIsLoadingBooks(true)
     setApiError('')
-    const request = selectedBible.code === 'ESV'
-      ? Promise.resolve(esvBooks())
-      : fetchBibleBooks(selectedBible.bible.id)
+    const request = Promise.resolve(esvBooks())
     request
       .then((result) => {
         if (active) setBooks(result)
@@ -3551,9 +3577,7 @@ function AddScriptureForm({
     setSelectedVerse(null)
     setIsLoadingChapters(true)
     setApiError('')
-    const request = selectedBible.code === 'ESV'
-      ? Promise.resolve(esvChapters(bookId))
-      : fetchBibleChapters(selectedBible.bible.id, bookId)
+    const request = Promise.resolve(esvChapters(bookId))
     request
       .then((result) => {
         if (active) setChapters(result)
@@ -3583,9 +3607,7 @@ function AddScriptureForm({
     setSelectedVerse(null)
     setIsLoadingVerses(true)
     setApiError('')
-    const request = selectedBible.code === 'ESV'
-      ? Promise.resolve(esvVerses(chapterId))
-      : fetchBibleVerses(selectedBible.bible.id, chapterId)
+    const request = Promise.resolve(esvVerses(chapterId))
     request
       .then((result) => {
         if (active) setVerses(result)
@@ -3614,19 +3636,16 @@ function AddScriptureForm({
     setIsLoadingVerseText(true)
     setApiError('')
     const esvVerse = verses.find((verse) => verse.id === verseId)
-    const request = selectedBible.code === 'ESV'
-      ? esvVerse
-        ? fetchEsvVerse(esvVerse)
-        : Promise.reject(new Error('Choose a valid ESV verse.'))
-      : fetchBibleVerse(selectedBible.bible.id, verseId)
+    const request = esvVerse
+      ? fetchEsvVerse(esvVerse)
+      : Promise.reject(new Error('Choose a valid ESV verse.'))
     request
-      .then(({ verse, fumsToken }) => {
+      .then(({ verse }) => {
         if (!active) return
         setSelectedVerse({
           ...verse,
           reference: formatNkjvBookNumber(verse.reference, selectedBible.code),
         })
-        trackBibleView(fumsToken)
         if (pendingVerseAdvanceRef.current === verseId) navigateBibleStep('review')
       })
       .catch((caught: unknown) => {
@@ -3714,18 +3733,18 @@ function AddScriptureForm({
       <div className="pre-add-audio-heading">
         <strong>Listen before adding</strong>
         <span className="field-hint">
-          Preview the verse with your selected voice or recording.
+          Preview the verse with ESV audio, your selected voice, or a recording.
         </span>
       </div>
       <div className="pre-add-audio-controls">
         <button
           className="button button-secondary button-small"
           type="button"
-          disabled={!previewSpeech || voiceSelectionDisabled}
+          disabled={!previewSpeech || (voiceSelectionDisabled && !(entryMode === 'bible' && selectedBibleCode === 'ESV'))}
           onClick={toggleVoicePreview}
         >
           <svg className="pre-add-audio-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14" /></svg>
-          {isVoicePreviewing ? 'Stop voice preview' : 'Listen with voice'}
+          {isVoicePreviewing ? 'Stop voice preview' : entryMode === 'bible' && selectedBibleCode === 'ESV' ? 'Listen to ESV audio' : 'Listen with voice'}
         </button>
         {audioFile && (
           <button
@@ -3737,6 +3756,9 @@ function AddScriptureForm({
           </button>
         )}
       </div>
+      {entryMode === 'manual' && manualTranslationTag(manualTranslation) === 'NET' && (
+        <p className="field-hint">For non-commercial ministry recordings, include a spoken credit to Biblical Studies Press, L.L.C.</p>
+      )}
     </div>
   )
 
@@ -3757,7 +3779,7 @@ function AddScriptureForm({
       className={`add-form${entryMode === 'bible' ? ' is-mobile-bible-picker' : ''}${entryMode === 'manual' && manualStep === 'entry' ? ' is-manual-entry' : ''}${entryMode === 'bible' && bibleStep === 'translation' ? ' is-translation-step' : ''}${entryMode === 'bible' && bibleStep === 'book' ? ' is-book-step' : ''}${entryMode === 'bible' && bibleStep === 'chapter' ? ' is-chapter-step' : ''}${entryMode === 'bible' && bibleStep === 'verse' ? ' is-verse-step' : ''}${entryMode === 'bible' && bibleStep === 'review' ? ' is-review-step' : ''}`}
       onSubmit={submit}
       onChangeCapture={() => setClearMessage('')}
-      aria-busy={isLoadingBibles || isLoadingBooks || isLoadingChapters || isLoadingVerses || isLoadingVerseText}
+      aria-busy={isLoadingBooks || isLoadingChapters || isLoadingVerses || isLoadingVerseText}
     >
       <div className="add-form-mobile-brand">
         {entryMode === 'manual' && manualStep === 'entry' && (
@@ -4003,9 +4025,7 @@ function AddScriptureForm({
               </div>
             </div>
           )}
-          {isLoadingBibles ? (
-            <p className="field-hint" role="status">Loading available translations…</p>
-          ) : bibleStep === 'chapter' ? (
+          {bibleStep === 'chapter' ? (
             <div className="chapter-picker">
               <div className="chapter-mobile-context">
                 <span>{selectedBible?.code}</span>
@@ -4119,37 +4139,12 @@ function AddScriptureForm({
               </div>
             </div>
           ) : null}
-          {!isLoadingBibles && availableBibles.length === 0 && !apiError && (
-            <p className="field-hint">No NASB, NLT, or NKJV translations are available for this API key.</p>
-          )}
           {selectedBibleCode === 'ESV' && (
             <p className="field-hint">ESV storage is limited to 500 verses and half of any book.</p>
           )}
           {apiError && (
             <>
               <p className="form-error" role="alert">{apiError}</p>
-              {!isLoadingBibles && !availableBibles.length && (
-                <button
-                  className="text-button"
-                  type="button"
-                  onClick={() => {
-                    setApiError('')
-                    setIsLoadingBibles(true)
-                    fetchAvailableBibles()
-                      .then(setAvailableBibles)
-                      .catch((caught: unknown) => {
-                        setApiError(
-                          caught instanceof Error
-                            ? caught.message
-                            : 'Bible translations could not be loaded. Please try again.',
-                        )
-                      })
-                      .finally(() => setIsLoadingBibles(false))
-                  }}
-                >
-                  Try again
-                </button>
-              )}
             </>
           )}
         </div>
@@ -4210,6 +4205,9 @@ function AddScriptureForm({
                 {isEsvTranslation(manualTranslation) && Boolean(text.trim()) && (
                   <EsvAttribution className="verse-copyright manual-esv-attribution" />
                 )}
+                {Boolean(text.trim()) && manualAttribution(manualTranslation) && (
+                  <p className="verse-copyright"><ManualAttribution translation={manualTranslation} /></p>
+                )}
               </div>
               <div className="chapter-actions">
                 <button className="button button-secondary button-small" type="button" onClick={returnToBible}><span aria-hidden="true">←</span> Back</button>
@@ -4224,8 +4222,9 @@ function AddScriptureForm({
                 <h4>Verse preview</h4>
                 <div className="selected-verse-preview">
                   <strong>{previewReference} — {manualTranslation.trim()}</strong>
-                  <p>{previewText}</p>
+                  <p>{previewText}<ManualTranslationTag translation={manualTranslation} /></p>
                   {isEsvTranslation(manualTranslation) && <EsvAttribution className="preview-copyright" />}
+                  {manualAttribution(manualTranslation) && <small><ManualAttribution translation={manualTranslation} /></small>}
                 </div>
               </div>
               <div className="chapter-actions">
@@ -4384,12 +4383,17 @@ function AddScriptureForm({
 }
 
 function copyableVerse(scripture: Scripture) {
-  const notice = scripture.copyright
-    ? ` ${scripture.copyright}`
-    : isEsvTranslation(scripture.translation)
-      ? ' ESV® Bible © 2001 Crossway. Used by permission. All rights reserved.'
-      : ''
-  return `“${scripture.text}” — ${scripture.reference} (${scripture.translation})${notice}`
+  const tag = scripture.isManual ? manualTranslationTag(scripture.translation) : undefined
+  const notices = [
+    scripture.copyright,
+    isEsvTranslation(scripture.translation) ? 'ESV® Bible © 2001 Crossway. Used by permission. All rights reserved.' : undefined,
+    scripture.isManual ? manualAttribution(scripture.translation) : undefined,
+  ].filter((notice): notice is string => Boolean(notice))
+  const notice = notices.length ? ` ${[...new Set(notices)].join(' ')}` : ''
+  const links = tag === 'NET' ? ' https://netbible.com/' : tag === 'AMP' ? ' https://www.lockman.org/' : ''
+  return tag
+    ? `“${scripture.text}” (${tag}) — ${scripture.reference}${notice}${links}`
+    : `“${scripture.text}” — ${scripture.reference} (${scripture.translation})${notice}`
 }
 
 function VerseOptions({ scripture, folders, label, describedBy, className = '', onEdit, onMove, onDelete, onNotice }: {

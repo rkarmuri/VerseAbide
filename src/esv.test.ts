@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { esvBooks, esvChapters, esvVerses, fetchEsvVerse, validateEsvStorage } from './esv'
+import { esvBooks, esvChapters, esvVerses, fetchEsvAudio, fetchEsvVerse, validateEsvStorage } from './esv'
 
 describe('ESV references and storage', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -65,5 +65,18 @@ describe('ESV references and storage', () => {
       json: async () => ({ message: '' }),
     })))
     await expect(fetchEsvVerse({ id: 'John.3.16', reference: 'John 3:16' })).rejects.toThrow('The ESV verse could not be loaded.')
+  })
+
+  it('surfaces audio errors and rejects invalid audio blobs', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      json: async () => ({ message: 'Audio unavailable.' }),
+    })))
+    await expect(fetchEsvAudio('John 3:16')).rejects.toThrow('Audio unavailable.')
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      blob: async () => new Blob(['not audio'], { type: 'text/plain' }),
+    })))
+    await expect(fetchEsvAudio('John 3:16')).rejects.toThrow('invalid audio')
   })
 })

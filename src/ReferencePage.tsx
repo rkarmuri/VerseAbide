@@ -1,17 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import {
   fetchAvailableBibles, fetchBibleChapter,
-  trackBibleView,
-  type ApiBibleChapterText,
-} from './apiBible'
+  type LocalBible, type LocalTranslation,
+} from './localBible'
+import { trackBibleView, type ApiBibleChapterText } from './apiBible'
 import PassagePicker from './PassagePicker'
 import { parseChapterContent, type ReferenceTarget } from './referenceUtils'
 import { useReferenceDialog } from './useReferenceDialog'
 import './ReferencePage.css'
 
-type Translation = 'NASB' | 'NKJV' | 'NLT'
-type AvailableBible = Awaited<ReturnType<typeof fetchAvailableBibles>>[number]
-type Bookmark = { code: Translation; chapterId: string; label: string }
+type Translation = LocalTranslation
+type AvailableBible = LocalBible
+type Bookmark = { code: string; chapterId: string; label: string }
 type FontFamily = 'classic' | 'georgia' | 'sans'
 type ThemeMode = 'system' | 'light' | 'dark'
 type Direction = 'previous' | 'next'
@@ -29,7 +29,7 @@ type Props = {
 const STORAGE_KEY = 'verseabide.reference.v1'
 const MAX_LOADED_CHAPTERS = 15
 const defaultSaved: Saved = { bookmarks: [], highlights: [], fontSize: 1, verticalScrolling: true, fontFamily: 'classic' }
-const codes: Translation[] = ['NASB', 'NKJV', 'NLT']
+const codes: Translation[] = ['WEB', 'ASV', 'KJV', 'BSB']
 const fontFamilies: FontFamily[] = ['classic', 'georgia', 'sans']
 
 function readSaved(): { saved: Saved; error: string } {
@@ -40,7 +40,7 @@ function readSaved(): { saved: Saved; error: string } {
     if (!value || typeof value !== 'object') throw new Error('Invalid data')
     const data = value as Partial<Saved>
     if (!Array.isArray(data.bookmarks) || !data.bookmarks.every((item) =>
-      item && codes.includes(item.code) && typeof item.chapterId === 'string' && typeof item.label === 'string',
+      item && typeof item.code === 'string' && typeof item.chapterId === 'string' && typeof item.label === 'string',
     ) || !Array.isArray(data.highlights) || !data.highlights.every((item) => typeof item === 'string') ||
       typeof data.fontSize !== 'number' || ![0, 1, 2].includes(data.fontSize) ||
       (data.verticalScrolling !== undefined && typeof data.verticalScrolling !== 'boolean') ||
@@ -63,7 +63,7 @@ function ReferencePage({ active = true, capturePositionRef, target, translation,
   const [storageError, setStorageError] = useState(initialSaved.error)
   const [bibles, setBibles] = useState<AvailableBible[]>([])
   const [code, setCode] = useState<Translation>(
-    codes.find((item) => item === translation?.trim().toUpperCase()) ?? 'NASB',
+    codes.find((item) => item === translation?.trim().toUpperCase()) ?? 'WEB',
   )
   const [chapterId, setChapterId] = useState(target?.chapterId ?? 'JHN.15')
   const [anchorId, setAnchorId] = useState(target?.chapterId ?? 'JHN.15')
@@ -646,7 +646,7 @@ function ReferencePage({ active = true, capturePositionRef, target, translation,
               }}>{part.text}</span>
             })}</p>)}
           </div>
-          <p className="reference-copyright">Scripture text provided by API.Bible. {current.copyright}</p>
+          <p className="reference-copyright">{code === 'BSB' ? 'Berean Standard Bible, public domain.' : `${code}, public domain.`}</p>
         </article>
         })}
         {saved.verticalScrolling && streamLoading.next && <p role="status">Loading next chapter...</p>}

@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent } from 'react'
 import { fetchAvailableBibles, fetchBibleVerse, trackBibleView } from './apiBible'
 import './HomeDashboard.css'
 
-type HomePath = '/verses' | '/my-verses' | '/practice'
+type HomePath = '/verses' | '/my-verses' | '/practice' | '/reference'
 
 type Props = {
   onNavigate: (event: MouseEvent<HTMLAnchorElement>, path: HomePath) => void
@@ -59,6 +59,14 @@ const explore = [
     action: 'Go to Practice',
     art: 'sound',
     icon: 'M4 13v-2a8 8 0 0 1 16 0v2M4 12h3v7H5a1 1 0 0 1-1-1zm16 0h-3v7h2a1 1 0 0 0 1-1z',
+  },
+  {
+    path: '/reference',
+    title: 'Reference',
+    description: 'Read the surrounding chapter and explore the context of a verse.',
+    action: 'Open Reference',
+    art: 'book',
+    icon: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13',
   },
 ] as const
 
@@ -175,6 +183,8 @@ function HomeDashboard({ onNavigate }: Props) {
                   </>
                 ) : item.art === 'stars' ? (
                   <path d="m105 12 8 25 25 8-25 8-8 25-8-25-25-8 25-8zm-52 51 5 15 15 5-15 5-5 15-5-15-15-5 15-5zm86 24 4 12 12 4-12 4-4 12-4-12-12-4 12-4z" />
+                ) : item.art === 'book' ? (
+                  <path d="M84 105c-12-12-26-16-48-15V31c22-1 36 3 48 15m0 59c12-12 26-16 48-15V31c-22-1-36 3-48 15m0 0v59M48 47c10 0 18 2 25 6m-25 7c10 0 18 2 25 6m22-13c7-4 15-6 25-6m-25 19c7-4 15-6 25-6" />
                 ) : (
                   <path d="M52 56v25m17-39v53m17-69v85m17-65v45m17-34v23m17-14v8" />
                 )}
@@ -191,6 +201,11 @@ function HomeDashboard({ onNavigate }: Props) {
               </div>
             </a>
           ))}
+        </div>
+        <div className="home-reference-guide">
+          <h3>Read verses in context</h3>
+          <p>In the audio player, choose <strong>Go to reference</strong> to open the surrounding chapter. If the verse’s translation is unavailable in Reference, it opens in WEB.</p>
+          <p>To reduce API calls, Reference uses free public-domain translations: WEB (default), ASV, KJV, and BSB. For NASB, NLT, NKJV, and other translations, explore <a href="https://www.bible.com/" target="_blank" rel="noopener noreferrer">YouVersion</a>, <a href="https://www.biblegateway.com/" target="_blank" rel="noopener noreferrer">Bible Gateway</a>, <a href="https://www.olivetree.com/" target="_blank" rel="noopener noreferrer">Olive Tree</a>, or <a href="https://biblehub.com/" target="_blank" rel="noopener noreferrer">Bible Hub</a>.</p>
         </div>
       </section>
 
