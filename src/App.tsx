@@ -47,6 +47,8 @@ const destinations = [
   { path: '/reference', label: 'Reference', icon: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13' },
 ] as const
 
+const versePlayCounts = [1, 2, 3, 4]
+
 type Destination = (typeof destinations)[number]['path'] | '/settings'
 
 type PlayerGesture = {
@@ -485,10 +487,6 @@ function parseTags(value: string): string[] {
   return [...tags.values()]
 }
 
-function formatRate(rate: number): string {
-  return `${Number.isInteger(rate) ? rate : rate.toFixed(2).replace(/0$/, '')}x`
-}
-
 function formatTime(seconds: number): string {
   const wholeSeconds = Math.floor(seconds)
   return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, '0')}`
@@ -561,7 +559,7 @@ function App() {
   const [isPracticing, setIsPracticing] = useState(false)
   const [isRevealed, setIsRevealed] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
-  const [audioRate, setAudioRate] = useState(1)
+  const [versePlayCount, setVersePlayCount] = useState(1)
   const [recordingVolume, setRecordingVolume] = useState(1)
   const [recordingProgress, setRecordingProgress] = useState<{
     audioId: string
@@ -591,6 +589,7 @@ function App() {
   const playerAnimationRef = useRef<Animation | null>(null)
   const playerClosingRef = useRef(false)
   const playerGestureRef = useRef<PlayerGesture | null>(null)
+  const playerCardTouchRef = useRef<{ x: number; y: number } | null>(null)
   const playerGestureCleanupRef = useRef<(() => void) | null>(null)
   const suppressPlayerClickUntilRef = useRef(0)
   const organizeButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -603,7 +602,8 @@ function App() {
   const activeSpeechRef = useRef<{ scripture: Scripture; continuePlaylist: boolean } | null>(null)
   const uploadedAudioRef = useRef<HTMLAudioElement | null>(null)
   const uploadedAudioUrlRef = useRef<string | null>(null)
-  const audioRateRef = useRef(audioRate)
+  const versePlayCountRef = useRef(versePlayCount)
+  const currentPlayRef = useRef(1)
   const recordingVolumeRef = useRef(recordingVolume)
   scripturesRef.current = scriptures
 
@@ -1001,6 +1001,7 @@ function App() {
   }
 
   async function playUploadedAudio(
+    scripture: Scripture,
     audioId: string,
     requestId: number,
     continuePlaylist: boolean,
@@ -1027,21 +1028,20 @@ function App() {
       return
     }
 
-    await playAudioBlob(blob, audioId, requestId, continuePlaylist, 'The uploaded recording could not be played. Try another audio file.')
+    await playAudioBlob(blob, scripture, requestId, continuePlaylist, 'The uploaded recording could not be played. Try another audio file.')
   }
 
-  async function playAudioBlob(blob: Blob, audioId: string, requestId: number, continuePlaylist: boolean, errorMessage: string) {
+  async function playAudioBlob(blob: Blob, scripture: Scripture, requestId: number, continuePlaylist: boolean, errorMessage: string) {
     try {
       const audioUrl = URL.createObjectURL(blob)
       uploadedAudioUrlRef.current = audioUrl
       const audio = new Audio(audioUrl)
       uploadedAudioRef.current = audio
-      audio.playbackRate = audioRateRef.current
       audio.volume = recordingVolumeRef.current
       const updateRecordingProgress = () => {
         if (uploadedAudioRef.current !== audio) return
         setRecordingProgress({
-          audioId,
+          audioId: scripture.audioId ?? scripture.id,
           currentTime: Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0,
           duration: Number.isFinite(audio.duration) && audio.duration >= 0 ? audio.duration : null,
         })
@@ -1053,7 +1053,7 @@ function App() {
         if (requestId !== speechRequestRef.current) return
         stopUploadedAudio()
         setIsSpeaking(false)
-        if (continuePlaylist) advancePlaylist(1, true)
+        finishScripture(scripture, continuePlaylist, scripture.audioId ? undefined : blob)
       }
       audio.onerror = () => {
         failUploadedAudio(
@@ -1072,7 +1072,17 @@ function App() {
     }
   }
 
-  function speakScripture(scripture: Scripture, continuePlaylist = false): boolean {
+  function finishScripture(scripture: Scripture, continuePlaylist: boolean, esvAudio?: Blob) {
+    if (currentPlayRef.current < versePlayCountRef.current) {
+      currentPlayRef.current += 1
+      speakScripture(scripture, continuePlaylist, true, esvAudio)
+    } else if (continuePlaylist) {
+      advancePlaylist(1, true)
+    }
+  }
+
+  function speakScripture(scripture: Scripture, continuePlaylist = false, repeating = false, esvAudio?: Blob): boolean {
+    if (!repeating) currentPlayRef.current = 1
     if (scripture.translation.trim().toUpperCase() === 'ESV' && !scripture.isManual && !scripture.audioId) {
       window.dispatchEvent(new Event('practice-stop-audio'))
       stopUploadedAudio()
@@ -1081,9 +1091,9 @@ function App() {
       const requestId = ++speechRequestRef.current
       setAudioMessage(null)
       setIsSpeaking(true)
-      void fetchEsvAudio(scripture.reference).then((blob) => {
+      void (esvAudio ? Promise.resolve(esvAudio) : fetchEsvAudio(scripture.reference)).then((blob) => {
         if (requestId === speechRequestRef.current) {
-          void playAudioBlob(blob, scripture.id, requestId, continuePlaylist, 'ESV audio could not be played. Please try again.')
+          void playAudioBlob(blob, scripture, requestId, continuePlaylist, 'ESV audio could not be played. Please try again.')
         }
       }).catch((reason: unknown) => {
         failUploadedAudio(requestId, continuePlaylist, reason instanceof Error ? reason.message : 'ESV audio could not be loaded.')
@@ -1103,7 +1113,6 @@ function App() {
         ? scripture.reference
         : `${scripture.reference}. ${scripture.text}`,
     )
-    utterance.rate = audioRateRef.current
     utterance.voice =
       availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
     if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
@@ -1111,11 +1120,11 @@ function App() {
       if (requestId !== speechRequestRef.current) return
       activeSpeechRef.current = null
       if (scripture.audioId) {
-        void playUploadedAudio(scripture.audioId, requestId, continuePlaylist)
+        void playUploadedAudio(scripture, scripture.audioId, requestId, continuePlaylist)
         return
       }
       setIsSpeaking(false)
-      if (continuePlaylist) advancePlaylist(1, true)
+      finishScripture(scripture, continuePlaylist)
     }
     utterance.onerror = (event) => {
       if (requestId !== speechRequestRef.current) return
@@ -1141,21 +1150,9 @@ function App() {
     return true
   }
 
-  function changeAudioRate(rate: number) {
-    audioRateRef.current = rate
-    setAudioRate(rate)
-    if (uploadedAudioRef.current) {
-      uploadedAudioRef.current.playbackRate = rate
-      return
-    }
-
-    const activeSpeech = activeSpeechRef.current
-    if (activeSpeech) {
-      const paused = activeSpeech.continuePlaylist && playerRef.current.isPaused
-      if (paused) window.speechSynthesis.resume()
-      speakScripture(activeSpeech.scripture, activeSpeech.continuePlaylist)
-      if (paused) window.speechSynthesis.pause()
-    }
+  function changeVersePlayCount(count: number) {
+    versePlayCountRef.current = count
+    setVersePlayCount(count)
   }
 
   function playlistSource() {
@@ -1401,6 +1398,11 @@ function App() {
     setIsPracticing(false)
     setIsRevealed(false)
     speakScripture(nextScripture, true)
+  }
+
+  function canAdvancePlaylist(current: PlaylistState, direction: -1 | 1) {
+    return current.scriptureIds.length > 0 &&
+      (current.isLoop || (direction === -1 ? current.index > 0 : current.index < current.scriptureIds.length - 1))
   }
 
   function toggleShuffle() {
@@ -2084,10 +2086,7 @@ function App() {
           className="player-control"
           type="button"
           aria-label="Previous verse"
-          disabled={
-            player.scriptureIds.length === 0 ||
-            (player.index === 0 && !player.isLoop)
-          }
+          disabled={!canAdvancePlaylist(player, -1)}
           onClick={() => advancePlaylist(-1)}
         >
           <span aria-hidden="true">|◀</span>
@@ -2115,10 +2114,7 @@ function App() {
           className="player-control"
           type="button"
           aria-label="Next verse"
-          disabled={
-            player.scriptureIds.length === 0 ||
-            (player.index === player.scriptureIds.length - 1 && !player.isLoop)
-          }
+          disabled={!canAdvancePlaylist(player, 1)}
           onClick={() => advancePlaylist(1)}
         >
           <span aria-hidden="true">▶|</span>
@@ -2276,7 +2272,7 @@ function App() {
             <div className="settings-experience">
               <div className="settings-row">
                 <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 13v-2a8 8 0 0 1 16 0v2M4 12h3v7H5a1 1 0 0 1-1-1zm16 0h-3v7h2a1 1 0 0 0 1-1z" /></svg></span>
-                <div><h3>Playback &amp; Audio</h3><p>Adjust voice and speed in the player.</p></div>
+                <div><h3>Playback &amp; Audio</h3><p>Adjust voice and verse repetitions in the player.</p></div>
                 {hasPlayer && <button className="settings-row-action" type="button" onClick={() => setIsPlayerOpen(true)}>Open player <span aria-hidden="true">›</span></button>}
               </div>
               <div className="settings-appearance">
@@ -2906,19 +2902,16 @@ function App() {
                   </label>
                 </>
               )}
-              <label className="desktop-player-speed">
-                <span className="visually-hidden">Playback speed</span>
-                <svg aria-hidden="true" viewBox="0 0 24 24">
-                  <path d="M3 17a9 9 0 1 1 18 0M5 17h14M12 5v2M5.5 9.5l1.5 1M18.5 9.5l-1.5 1M12 16l3-4" />
-                  <circle cx="12" cy="16" r="1" />
-                </svg>
+              <label className="desktop-player-count">
+                <span className="visually-hidden">Plays per verse</span>
+                <RepeatIcon />
                 <select
-                  value={audioRate}
-                  title="Changing speed restarts spoken verses"
-                  onChange={(event) => changeAudioRate(Number(event.target.value))}
+                  value={versePlayCount}
+                  title="Plays per verse"
+                  onChange={(event) => changeVersePlayCount(Number(event.target.value))}
                 >
-                  {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
-                    <option key={rate} value={rate}>{formatRate(rate)}</option>
+                  {versePlayCounts.map((count) => (
+                    <option key={count} value={count}>{count} {count === 1 ? 'play' : 'plays'}</option>
                   ))}
                 </select>
               </label>
@@ -2998,11 +2991,37 @@ function App() {
           </header>
           <div className="expanded-player-body">
             <div className="expanded-verse-column">
-              <div className="expanded-verse-card">
+              <div
+                className="expanded-verse-card"
+                onTouchStart={(event) => {
+                  if (event.touches.length !== 1 || (event.target instanceof Element && event.target.closest('a, button, input, select, textarea'))) {
+                    playerCardTouchRef.current = null
+                    return
+                  }
+                  const touch = event.touches[0]
+                  playerCardTouchRef.current = { x: touch.clientX, y: touch.clientY }
+                }}
+                onTouchMove={(event) => {
+                  if (event.touches.length !== 1) playerCardTouchRef.current = null
+                }}
+                onTouchEnd={(event) => {
+                  const start = playerCardTouchRef.current
+                  playerCardTouchRef.current = null
+                  if (!start || event.touches.length !== 0 || event.changedTouches.length !== 1) return
+                  const touch = event.changedTouches[0]
+                  const dx = touch.clientX - start.x
+                  const dy = touch.clientY - start.y
+                  if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy)) return
+                  const direction = dx < 0 ? 1 : -1
+                  if (canAdvancePlaylist(playerRef.current, direction)) advancePlaylist(direction)
+                }}
+                onTouchCancel={() => { playerCardTouchRef.current = null }}
+              >
                 <p className="expanded-card-reference">{playerScripture.reference}</p>
                 <div className="expanded-card-ornament" aria-hidden="true">
                   <span /><FolderIcon name="cross" /><span />
                 </div>
+                {player.scriptureIds.length > 1 && <p className="expanded-swipe-hint">Swipe the card to change verses</p>}
                 <p className="expanded-verse-text">
                   {isPracticing && !isRevealed && selectedScripture?.id === playerScripture.id
                     ? 'Take a breath. Say the verse from memory.'
@@ -3054,29 +3073,26 @@ function App() {
                     showCompactHelp
                   />
                 </div>
-                <div className="expanded-speed">
-                  <label className="expanded-speed-select">
-                    <span className="visually-hidden">Playback speed</span>
-                    <svg aria-hidden="true" viewBox="0 0 24 24">
-                      <path d="M4.6 17a9 9 0 1 1 14.8 0M12 14l3.5-4.5M9 17h6" />
-                      <circle cx="12" cy="14" r="1" />
-                    </svg>
+                <div className="expanded-count">
+                  <label className="expanded-count-select">
+                    <span className="visually-hidden">Plays per verse</span>
+                    <RepeatIcon />
                     <select
-                      value={audioRate}
-                      aria-describedby="audio-speed-hint"
-                      onChange={(event) => changeAudioRate(Number(event.target.value))}
+                      value={versePlayCount}
+                      aria-describedby="verse-play-count-hint"
+                      onChange={(event) => changeVersePlayCount(Number(event.target.value))}
                     >
-                      {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
-                        <option key={rate} value={rate}>{formatRate(rate)}</option>
+                      {versePlayCounts.map((count) => (
+                        <option key={count} value={count}>{count} {count === 1 ? 'play' : 'plays'}</option>
                       ))}
                     </select>
-                    <svg className="expanded-speed-chevron" aria-hidden="true" viewBox="0 0 24 24">
+                    <svg className="expanded-count-chevron" aria-hidden="true" viewBox="0 0 24 24">
                       <path d="m7 10 5 5 5-5" />
                     </svg>
                   </label>
                 </div>
               </div>
-              <p className="expanded-speed-hint" id="audio-speed-hint">Changing speed restarts spoken verses</p>
+              <p className="expanded-count-hint" id="verse-play-count-hint">Plays each verse before moving on</p>
               {renderPlayerControls(true)}
               <p className="expanded-status" role="status" aria-live="polite">
                 {player.isPlaying

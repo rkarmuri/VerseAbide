@@ -1908,6 +1908,14 @@ body:has(.expanded-player[open]) {
   background: #f4f0e5;
   color: #1b2c21;
   text-align: center;
+  touch-action: pan-y pinch-zoom;
+}
+
+.expanded-swipe-hint {
+  margin: 8px 0 0;
+  color: #d3dbcd;
+  font-size: 10px;
+  text-align: center;
 }
 
 .expanded-card-reference {
@@ -1979,7 +1987,9 @@ body:has(.expanded-player[open]) {
   display: block;
 }
 
-.esv-attribution a {
+.esv-attribution a,
+.scripture-attribution-link,
+.scripture-attribution-link:visited {
   color: inherit;
   text-decoration: underline;
 }
@@ -2039,12 +2049,12 @@ body:has(.expanded-player[open]) {
   stroke-width: 1.8;
 }
 
-.expanded-speed {
+.expanded-count {
   flex: 0 0 auto;
   text-align: center;
 }
 
-.expanded-speed-select {
+.expanded-count-select {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -2056,7 +2066,7 @@ body:has(.expanded-player[open]) {
   color: #f5f3ea;
 }
 
-.expanded-speed-select svg {
+.expanded-count-select svg {
   width: 16px;
   height: 16px;
   fill: none;
@@ -2067,12 +2077,12 @@ body:has(.expanded-player[open]) {
   pointer-events: none;
 }
 
-.expanded-speed-select .expanded-speed-chevron {
+.expanded-count-select .expanded-count-chevron {
   width: 14px;
   height: 14px;
 }
 
-.expanded-speed-select select {
+.expanded-count-select select {
   appearance: none;
   padding: 5px 0;
   border: 0;
@@ -2084,12 +2094,12 @@ body:has(.expanded-player[open]) {
   cursor: pointer;
 }
 
-.expanded-speed-select option {
+.expanded-count-select option {
   background: #24392a;
   color: #f5f3ea;
 }
 
-.expanded-speed-hint {
+.expanded-count-hint {
   margin: 4px 0 0;
   color: #d6ddd1;
   font-size: 10px;
@@ -3538,7 +3548,7 @@ body:has(.expanded-player[open]) {
   }
 
   .desktop-player-mode svg,
-  .desktop-player-speed svg,
+  .desktop-player-count svg,
   .desktop-player-voice > svg,
   .desktop-player-volume svg {
     width: 18px;
@@ -3577,14 +3587,14 @@ body:has(.expanded-player[open]) {
     accent-color: var(--green);
   }
 
-  .desktop-player-speed {
+  .desktop-player-count {
     display: flex;
     align-items: center;
     gap: 5px;
     color: var(--ink);
   }
 
-  .desktop-player-speed select {
+  .desktop-player-count select {
     appearance: none;
     min-height: 34px;
     padding: 0 25px 0 8px;

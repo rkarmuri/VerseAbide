@@ -345,6 +345,7 @@ describe('VerseAbide application', () => {
     seedLibrary([makeScripture({ reference: 'John 3:16', isManual: false })])
     renderApp()
     const player = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.selectOptions(within(player).getByLabelText('Plays per verse'), '2')
     await user.click(within(player).getByRole('button', { name: 'Play verses' }))
     await waitFor(() => expect(audio.instances[0]?.play).toHaveBeenCalled())
     expect(fetch.mock.calls[0][0]).toContain('resource=audio')
@@ -355,6 +356,11 @@ describe('VerseAbide application', () => {
     expect(audio.instances[0].play).toHaveBeenCalledTimes(2)
     act(() => audio.instances[0].onended?.())
     expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
+    await waitFor(() => expect(audio.instances[1]?.play).toHaveBeenCalledOnce())
+    expect(fetch).toHaveBeenCalledTimes(1)
+    act(() => audio.instances[1].onended?.())
+    expect(within(player).getByText('Ready')).toBeInTheDocument()
+    expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-2')
   })
 
   it('renders the home dashboard and uses system appearance by default', async () => {
@@ -1254,7 +1260,7 @@ describe('VerseAbide application', () => {
     expect(within(player).getByText('First 1:1', { selector: '.playlist-title' })).toBeInTheDocument()
     expect(within(player).getByRole('button', { name: 'Play verses' })).toBeInTheDocument()
     expect(within(player).queryByText('First verse in the collection.')).not.toBeInTheDocument()
-    expect(within(player).getByRole('combobox', { name: 'Playback speed' })).toBeInTheDocument()
+    expect(within(player).getByRole('combobox', { name: 'Plays per verse' })).toBeInTheDocument()
     expect(within(player).getByRole('combobox', { name: 'Player voice' })).toBeInTheDocument()
     expect(within(player).queryByRole('button', { name: 'Open expanded player' })).not.toBeInTheDocument()
     expect(within(player).queryByRole('slider', { name: 'Recording volume' })).not.toBeInTheDocument()
@@ -1275,7 +1281,7 @@ describe('VerseAbide application', () => {
     const expanded = await openPlayer(user)
     expect(within(expanded).getByText('Practice · Prayer')).toBeInTheDocument()
     expect(within(expanded).getByText('Second verse in the collection.')).toBeInTheDocument()
-    expect(within(expanded).getByLabelText(/Playback speed/)).toBeInTheDocument()
+    expect(within(expanded).getByLabelText('Plays per verse')).toBeInTheDocument()
     expect(within(expanded).getByLabelText(/Voice/)).toBeInTheDocument()
     expect(within(expanded).getByRole('button', { name: 'Shuffle verses' })).toBeInTheDocument()
     expect(within(expanded).getByRole('button', { name: 'Repeat playlist' })).toBeInTheDocument()
@@ -1380,27 +1386,26 @@ describe('VerseAbide application', () => {
     renderApp()
     expect(screen.queryByText('Playback settings')).not.toBeInTheDocument()
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
-    await user.selectOptions(within(dock).getByLabelText('Playback speed'), '0.75')
+    await user.selectOptions(within(dock).getByLabelText('Plays per verse'), '3')
     const player = await openPlayer(user)
     expect(within(player).getByText('Practice · No folder')).toBeInTheDocument()
     expect(within(player).getByRole('heading', { name: 'Up Next (0)' })).toBeVisible()
     expect(within(player).getByText('No upcoming verses.')).toBeVisible()
-    expect(within(player).getByLabelText(/Playback speed/)).toHaveValue('0.75')
+    expect(within(player).getByLabelText('Plays per verse')).toHaveValue('3')
     await user.selectOptions(screen.getByLabelText(/Voice/), 'voice-us')
-    await user.selectOptions(screen.getByLabelText(/Playback speed/), '1.5')
+    await user.selectOptions(screen.getByLabelText('Plays per verse'), '2')
     await user.click(screen.getByRole('button', { name: 'Shuffle verses' }))
     await user.click(screen.getByRole('button', { name: 'Repeat playlist' }))
     await user.click(within(player).getByRole('button', { name: 'Play verses' }))
     expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('voice-us')
-    expect(lastUtterance(speech.synthesis).rate).toBe(1.5)
     await user.click(within(player).getByRole('button', { name: 'Pause playlist' }))
     expect(within(player).getByRole('button', { name: 'Resume playlist' })).toBeInTheDocument()
     await user.click(within(player).getByRole('button', { name: 'Resume playlist' }))
     await user.click(within(player).getByRole('button', { name: 'Close player' }))
     expect(within(dock).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
-    expect(within(dock).getByLabelText('Playback speed')).toHaveValue('1.5')
+    expect(within(dock).getByLabelText('Plays per verse')).toHaveValue('2')
     const reopened = await openPlayer(user)
-    expect(within(reopened).getByLabelText(/Playback speed/)).toHaveValue('1.5')
+    expect(within(reopened).getByLabelText('Plays per verse')).toHaveValue('2')
     expect(within(reopened).getByRole('button', { name: 'Shuffle verses' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(reopened).getByRole('button', { name: 'Repeat playlist' })).toHaveAttribute('aria-pressed', 'true')
   })
@@ -2120,9 +2125,6 @@ describe('VerseAbide application', () => {
     if (!storedRecording) throw new Error('The audio recording was not saved.')
     expect(await readBlobText(storedRecording)).toBe('recorded verse')
 
-    const expandedPlayer = await openPlayer(user)
-    await user.selectOptions(screen.getByLabelText(/Playback speed/), '1.5')
-    await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     const audio = setupAudioPlayback()
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     const referenceUtterance = lastUtterance(speech.synthesis)
@@ -2132,10 +2134,8 @@ describe('VerseAbide application', () => {
 
     act(() => {
       referenceUtterance.onend?.()
-      fireEvent.change(screen.getByLabelText('Playback speed'), { target: { value: '2' } })
     })
     await waitFor(() => expect(audio.instances).toHaveLength(1))
-    expect(audio.instances[0].playbackRate).toBe(2)
     expect(audio.instances[0].play).toHaveBeenCalledOnce()
     act(() => {
       audio.instances[0].duration = 34
@@ -2148,8 +2148,6 @@ describe('VerseAbide application', () => {
     expect(volume).toBeEnabled()
     fireEvent.change(volume, { target: { value: '0.5' } })
     expect(audio.instances[0].volume).toBe(0.5)
-    await user.selectOptions(screen.getByLabelText('Playback speed'), '0.75')
-    expect(audio.instances[0].playbackRate).toBe(0.75)
     expect(audio.instances[0].currentTime).toBe(12.5)
     expect(audio.instances[0].play).toHaveBeenCalledOnce()
 
@@ -2158,6 +2156,7 @@ describe('VerseAbide application', () => {
     expect(audio.instances[0].pause).toHaveBeenCalled()
     expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:versewell-1')
 
+    await user.selectOptions(screen.getByLabelText('Plays per verse'), '2')
     await user.click(screen.getByRole('button', { name: 'Play verses' }))
     act(() => lastUtterance(speech.synthesis).onend?.())
     await waitFor(() => expect(audio.instances).toHaveLength(2))
@@ -2167,9 +2166,15 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Resume playlist' }))
     expect(audio.instances[1].play).toHaveBeenCalledTimes(2)
 
+    const callsBeforeRepeat = speech.synthesis.speak.mock.calls.length
     act(() => audio.instances[1].onended?.())
+    expect(speech.synthesis.speak).toHaveBeenCalledTimes(callsBeforeRepeat + 1)
+    expect(lastUtterance(speech.synthesis).text).toBe('Romans 12:12')
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    await waitFor(() => expect(audio.instances[2]?.play).toHaveBeenCalledOnce())
+    act(() => audio.instances[2].onended?.())
     await waitFor(() => expect(screen.getByText('Ready')).toBeInTheDocument())
-    expect(audio.url.revokeObjectURL).toHaveBeenLastCalledWith('blob:versewell-2')
+    expect(audio.url.revokeObjectURL).toHaveBeenLastCalledWith('blob:versewell-3')
   })
 
   it('rejects non-audio and oversized files without attaching them', async () => {
@@ -3107,64 +3112,110 @@ describe('VerseAbide application', () => {
     expect(within(player).getByRole('option', { name: 'English India (en_IN)' })).toBeInTheDocument()
   })
 
-  it('adjusts speech speed and handles non-cancel speech errors', async () => {
+  it('handles non-cancel speech errors', async () => {
     seedLibrary([makeScripture()])
     renderApp()
-    const expandedPlayer = await openPlayer(user)
-    const speed = screen.getByLabelText(/Playback speed/)
-    await user.selectOptions(speed, '1.5')
-    expect(speed).toHaveValue('1.5')
-
-    await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     const utterance = lastUtterance(speech.synthesis)
-    expect(utterance.rate).toBe(1.5)
     act(() => utterance.onerror?.({ error: 'network' }))
     expect(screen.getByText('The verse could not be played. Try again.')).toBeInTheDocument()
   })
 
-  it('immediately restarts speech at the chosen speed without changing the voice', async () => {
+  it('plays each verse the selected number of times before advancing and looping', async () => {
     seedLibrary([
       makeScripture({ id: 'one', reference: 'First 1:1' }),
       makeScripture({ id: 'two', reference: 'Second 2:2' }),
     ])
     renderApp()
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    expect(within(dock).getByLabelText('Plays per verse')).toHaveValue('1')
+    expect(within(within(dock).getByLabelText('Plays per verse')).getAllByRole('option')).toHaveLength(4)
+    await user.selectOptions(within(dock).getByLabelText('Plays per verse'), '4')
+    await user.click(within(dock).getByRole('button', { name: 'Repeat playlist' }))
     await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
-    const original = lastUtterance(speech.synthesis)
-    await user.selectOptions(within(dock).getByLabelText('Playback speed'), '1.5')
-    const restarted = lastUtterance(speech.synthesis)
-    expect(restarted).not.toBe(original)
-    expect(restarted.text).toBe(original.text)
-    expect(restarted.rate).toBe(1.5)
-    expect(restarted.voice).toBeNull()
-    act(() => original.onend?.())
-    expect(screen.getByText('Verse 1 of 2')).toBeInTheDocument()
-    act(() => restarted.onend?.())
+    for (const reference of ['First 1:1', 'Second 2:2', 'First 1:1']) {
+      for (let play = 0; play < 4; play += 1) {
+        expect(lastUtterance(speech.synthesis).text).toContain(reference)
+        act(() => lastUtterance(speech.synthesis).onend?.())
+      }
+    }
     expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
-    expect(lastUtterance(speech.synthesis).rate).toBe(1.5)
-
-    await user.click(within(dock).getByRole('button', { name: 'Pause playlist' }))
-    await user.selectOptions(within(dock).getByLabelText('Playback speed'), '0.75')
-    expect(lastUtterance(speech.synthesis).rate).toBe(0.75)
-    expect(within(dock).getByRole('button', { name: 'Resume playlist' })).toBeInTheDocument()
-    expect(speech.synthesis.pause).toHaveBeenCalledTimes(2)
-    await user.click(within(dock).getByRole('button', { name: 'Resume playlist' }))
-    expect(speech.synthesis.resume).toHaveBeenCalledTimes(2)
   })
 
-  it('updates the speed during a standalone listen and does not restart after stopping', async () => {
+  it('repeats a standalone listen and stops without restarting it', async () => {
     seedLibrary([makeScripture()])
     renderApp()
+    await user.selectOptions(screen.getByLabelText('Plays per verse'), '3')
     await user.click(screen.getByRole('button', { name: 'Listen' }))
-    const first = lastUtterance(speech.synthesis)
-    await user.selectOptions(screen.getByLabelText('Playback speed'), '2')
-    expect(lastUtterance(speech.synthesis)).not.toBe(first)
-    expect(lastUtterance(speech.synthesis).rate).toBe(2)
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    const second = lastUtterance(speech.synthesis)
+    expect(speech.synthesis.speak).toHaveBeenCalledTimes(2)
     await user.click(screen.getByRole('button', { name: 'Stop listening' }))
-    const calls = speech.synthesis.speak.mock.calls.length
-    await user.selectOptions(screen.getByLabelText('Playback speed'), '1')
-    expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls)
+    act(() => second.onend?.())
+    expect(speech.synthesis.speak).toHaveBeenCalledTimes(2)
+  })
+
+  it('resets the play count when skipping and applies changes during playback', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+    ])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.selectOptions(within(dock).getByLabelText('Plays per verse'), '3')
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    await user.click(within(dock).getByRole('button', { name: 'Next verse' }))
+    expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
+    await user.selectOptions(within(dock).getByLabelText('Plays per verse'), '2')
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(within(dock).getByText('Ready')).toBeInTheDocument()
+  })
+
+  it('swipes the player card through the current queue without disrupting vertical gestures', async () => {
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1', translation: 'NET' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2' }),
+    ])
+    renderApp()
+    const player = await openPlayer(user)
+    const card = player.querySelector<HTMLElement>('.expanded-verse-card')
+    if (!card) throw new Error('The player card is missing.')
+    const swipe = (startX: number, startY: number, endX: number, endY: number) => {
+      fireEvent.touchStart(card, { touches: [{ clientX: startX, clientY: startY }] })
+      fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: endX, clientY: endY }] })
+    }
+
+    swipe(200, 100, 100, 100)
+    expect(speech.synthesis.speak).not.toHaveBeenCalled()
+    await user.click(within(player).getByRole('button', { name: 'Play verses' }))
+    const first = lastUtterance(speech.synthesis)
+    swipe(100, 100, 200, 100)
+    swipe(200, 100, 180, 100)
+    swipe(200, 100, 140, 180)
+    fireEvent.touchStart(card, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchCancel(card)
+    fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
+    fireEvent.touchStart(card, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchMove(card, { touches: [{ clientX: 200, clientY: 100 }, { clientX: 220, clientY: 100 }] })
+    fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
+    const link = within(card).getByRole('link', { name: '(NET)' })
+    fireEvent.touchStart(link, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchEnd(link, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
+    expect(lastUtterance(speech.synthesis)).toBe(first)
+
+    swipe(200, 100, 100, 100)
+    expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
+    const second = lastUtterance(speech.synthesis)
+    swipe(200, 100, 100, 100)
+    expect(lastUtterance(speech.synthesis)).toBe(second)
+    swipe(100, 100, 200, 100)
+    expect(lastUtterance(speech.synthesis).text).toContain('First 1:1')
+    await user.click(within(player).getByRole('button', { name: 'Repeat playlist' }))
+    swipe(100, 100, 200, 100)
+    expect(lastUtterance(speech.synthesis).text).toContain('Second 2:2')
   })
 
   it.each(['canceled', 'interrupted'])(

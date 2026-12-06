@@ -6,7 +6,7 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 
 - Add verses manually or browse and save ESV verses.
 - Organize and search your collection with folders and tags.
-- Listen to ESV narration, a device voice, or an uploaded recording; adjust playback speed and play folders as playlists with shuffle and repeat.
+- Listen to ESV narration, a device voice, or an uploaded recording; repeat each verse and play folders as playlists with shuffle and repeat.
 - Practice recalling verses, record your attempts, and track your progress.
 - Explore and listen to the church's weekly scripture memory schedule.
 - Read and highlight bundled WEB, ASV, KJV, and BSB chapters in Reference, customize the reading experience, and open the currently playing passage.
