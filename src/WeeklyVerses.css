@@ -122,6 +122,9 @@
 .weekly-card-play:disabled { opacity: .6; cursor: not-allowed; }
 .weekly-card blockquote { font-size: clamp(16px, 2vw, 19px); line-height: 1.55; max-width: 100ch; }
 .weekly-attribution { color: var(--wk-muted); font-size: 11px; line-height: 1.4; }
+.weekly-card-attribution { color: var(--wk-muted); font-size: 11px; line-height: 1.4; }
+.weekly-card-attribution small { display: block; font-size: inherit; }
+.weekly-card-attribution button { display: none; }
 .weekly-status, .weekly-empty { color: var(--wk-muted); }
 .weekly-status button { color: var(--wk-accent); background: none; border: 0; font: inherit; text-decoration: underline; cursor: pointer; }
 .weekly-empty { padding: 28px 0; }
@@ -235,6 +238,18 @@
 
 @media (max-width: 760px) {
   .weekly-page { padding: 16px 14px; }
+  .weekly-card-attribution button {
+    display: inline-block;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .weekly-card-attribution small:not(.is-expanded) { display: none; }
   .weekly-intro { gap: 10px; padding: 16px; }
   .weekly-intro-heading { justify-content: flex-start; }
   .weekly-intro-body { padding-top: 12px; }

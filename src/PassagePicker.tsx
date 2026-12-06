@@ -35,6 +35,8 @@ function PassagePicker({ bibles, translationsLoading, translationsError, current
   const [bible, setBible] = useState<AvailableBible | null>(null)
   const [book, setBook] = useState<ApiBibleBook | null>(null)
   const [chapter, setChapter] = useState<ApiBibleChapter | null>(null)
+  const [bookView, setBookView] = useState<'grid' | 'list'>('grid')
+  const [collapsedTestaments, setCollapsedTestaments] = useState<Set<string>>(() => new Set())
   const [books, setBooks] = useState<ApiBibleBook[]>([])
   const [chapters, setChapters] = useState<ApiBibleChapter[]>([])
   const [verses, setVerses] = useState<ApiBibleVerse[]>([])
@@ -117,6 +119,18 @@ function PassagePicker({ bibles, translationsLoading, translationsError, current
       {step === 'translation' && translationsError && <p role="alert">{translationsError} <button type="button" onClick={onRetryTranslations}>Try again</button></p>}
       {step !== 'translation' && loading && <p role="status">Loading {step === 'book' ? 'books' : step === 'chapter' ? 'chapters' : 'verses'}...</p>}
       {step !== 'translation' && error && <p role="alert">{error} <button type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button></p>}
+      {step === 'book' && (
+        <div className="book-view-toggle reference-picker-view" role="group" aria-label="Book view">
+          <button type="button" aria-pressed={bookView === 'grid'} onClick={() => setBookView('grid')}>
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h5v5h-5z" /></svg>
+            Grid
+          </button>
+          <button type="button" aria-pressed={bookView === 'list'} onClick={() => setBookView('list')}>
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 5h2m3 0h9M3 10h2m3 0h9M3 15h2m3 0h9" /></svg>
+            List
+          </button>
+        </div>
+      )}
       <div className={`reference-picker-options${step === 'chapter' || step === 'verse' ? ' is-numbered' : ''}${step === 'translation' ? ' is-translations' : ''}`}>
         {step === 'translation' && !translationsLoading && !translationsError && translations.map((code) => {
           const item = bibles.find((entry) => entry.code === code)
@@ -124,11 +138,27 @@ function PassagePicker({ bibles, translationsLoading, translationsError, current
         })}
         {step === 'book' && !loading && !error && (['Old Testament', 'New Testament', 'Other books'] as const).map((testament) => {
           const items = books.filter((item) => bookTestament(item.id) === testament)
+          const expanded = bookView === 'grid' || !collapsedTestaments.has(testament)
           return items.length > 0 && <section className="reference-picker-book-group" key={testament}>
-            <h3>{testament}</h3>
-            <div className="reference-picker-book-grid">
-              {items.map((item) => <button type="button" key={item.id} aria-label={item.name} title={item.name} aria-pressed={bible?.code === currentCode && currentChapterId.startsWith(`${item.id}.`)} onClick={() => { setBook(item); setStep('chapter') }}>{bookAbbreviation(item.id) ?? item.name}</button>)}
-            </div>
+            <h3>{bookView === 'list' ? (
+              <button type="button" className="reference-picker-book-toggle" aria-expanded={expanded} onClick={() => {
+                setCollapsedTestaments((current) => {
+                  const next = new Set(current)
+                  if (next.has(testament)) next.delete(testament)
+                  else next.add(testament)
+                  return next
+                })
+              }}>
+                {testament}
+                <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 7 5 5 5-5" /></svg>
+              </button>
+            ) : testament}</h3>
+            {expanded && <div className={`reference-picker-book-grid is-${bookView}`}>
+              {items.map((item) => <button type="button" key={item.id} aria-label={item.name} title={item.name} aria-pressed={bible?.code === currentCode && currentChapterId.startsWith(`${item.id}.`)} onClick={() => { setBook(item); setStep('chapter') }}>
+                {bookView === 'grid' ? bookAbbreviation(item.id) ?? item.name : item.name}
+                {bookView === 'list' && <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m7 5 5 5-5 5" /></svg>}
+              </button>)}
+            </div>}
           </section>
         })}
         {step === 'chapter' && !loading && !error && chapters.map((item) => <button type="button" key={item.id} aria-pressed={bible?.code === currentCode && item.id === currentChapterId} onClick={() => { setChapter(item); setStep('verse') }}>{item.number}</button>)}

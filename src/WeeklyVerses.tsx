@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import weeklySchedule from './weeklySchedule.json'
 import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
 import WeeklyAlbum from './WeeklyAlbum'
-import { weeklyAttribution } from './scriptureAttribution'
-import WeeklyAttribution from './WeeklyAttribution'
+import { WeeklyCardAttribution } from './WeeklyAttribution'
 import './WeeklyVerses.css'
 
 const albumYears = Array.from(new Set(weeklySchedule.map((verse) => verse.year))).sort((a, b) => b - a)
@@ -136,7 +135,7 @@ function WeeklyVerses({ onPlay, onTogglePlayback, activeAlbumYear, isPaused, pla
             <p className="weekly-date">Week {current.week} · {formatScheduleDate(current.date)}</p>
             <h2>{current.reference}</h2>
             <p className="weekly-card-excerpt">{current.text}</p>
-            {weeklyAttribution(current.reference) && <small><WeeklyAttribution reference={current.reference} /></small>}
+            <WeeklyCardAttribution reference={current.reference} />
             <button
               type="button"
               className="weekly-card-play"

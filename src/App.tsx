@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -239,7 +240,6 @@ const VOICE_KEY = 'scripture-memory.voice.v1'
 const THEME_KEY = 'versewell.theme.v1'
 const MAX_AUDIO_FILE_SIZE = 25 * 1024 * 1024
 const esvBible = {
-  bible: { id: 'crossway-esv', abbreviation: 'ESV', abbreviationLocal: 'ESV', name: 'English Standard Version', nameLocal: 'English Standard Version' },
   code: 'ESV',
   label: 'English Standard Version',
 }
@@ -838,6 +838,7 @@ function App() {
     } else {
       dialog.setAttribute('open', '')
     }
+    dialog.querySelector<HTMLElement>('#bible-book')?.focus()
   }, [isAdding])
 
   useEffect(() => {
@@ -3264,10 +3265,7 @@ function AddScriptureForm({
   const [entryMode, setEntryMode] = useState<'bible' | 'manual'>('bible')
   const [manualStep, setManualStep] = useState<'entry' | 'review'>('entry')
   const [reference, setReference] = useState('')
-  const [translation, setTranslation] = useState('')
-  const [bibleStep, setBibleStep] = useState<'translation' | 'book' | 'chapter' | 'verse' | 'review'>('translation')
-  const [translationQuery, setTranslationQuery] = useState('')
-  const [translationFilter, setTranslationFilter] = useState<'All' | 'Popular' | 'Literal' | 'Thought-for-Thought' | 'Paraphrase'>('All')
+  const [bibleStep, setBibleStep] = useState<'book' | 'chapter' | 'verse' | 'review'>('book')
   const [bookQuery, setBookQuery] = useState('')
   const [testamentFilter, setTestamentFilter] = useState<'All' | 'Old Testament' | 'New Testament'>('All')
   const [bookView, setBookView] = useState<'grid' | 'list'>('grid')
@@ -3280,9 +3278,8 @@ function AddScriptureForm({
   const [error, setError] = useState('')
   const [apiError, setApiError] = useState('')
   const [clearMessage, setClearMessage] = useState('')
-  const [books, setBooks] = useState<ApiBibleBook[]>([])
+  const books = useMemo(esvBooks, [])
   const [bookId, setBookId] = useState('')
-  const [isLoadingBooks, setIsLoadingBooks] = useState(false)
   const [chapters, setChapters] = useState<ApiBibleChapter[]>([])
   const [chapterId, setChapterId] = useState('')
   const [isLoadingChapters, setIsLoadingChapters] = useState(false)
@@ -3291,7 +3288,6 @@ function AddScriptureForm({
   const [selectedVerse, setSelectedVerse] = useState<ApiBibleVerseText | null>(null)
   const [isLoadingVerses, setIsLoadingVerses] = useState(false)
   const [isLoadingVerseText, setIsLoadingVerseText] = useState(false)
-  const [booksRequestVersion, setBooksRequestVersion] = useState(0)
   const [chaptersRequestVersion, setChaptersRequestVersion] = useState(0)
   const [versesRequestVersion, setVersesRequestVersion] = useState(0)
   const [verseRequestVersion, setVerseRequestVersion] = useState(0)
@@ -3302,14 +3298,8 @@ function AddScriptureForm({
   const pendingVerseAdvanceRef = useRef<string | null>(null)
   const [isVoicePreviewing, setIsVoicePreviewing] = useState(false)
   const [isRecordingPreviewing, setIsRecordingPreviewing] = useState(false)
-  const selectedBible = translation === 'crossway-esv' ? esvBible : undefined
-  const selectedBibleCode = selectedBible ? selectedBible.code : ''
-  const translationChoices = [esvBible].filter(({ code, label }) => {
-    const matchesQuery = `${code} ${label}`.toLowerCase().includes(translationQuery.trim().toLowerCase())
-    const matchesFilter = translationFilter === 'All' || translationFilter === 'Popular' ||
-      (translationFilter === 'Literal' && code === 'ESV')
-    return matchesQuery && matchesFilter
-  })
+  const selectedBible = esvBible
+  const selectedBibleCode = selectedBible.code
   const selectedBook = books.find((book) => book.id === bookId)
   const selectedChapter = chapters.find((chapter) => chapter.id === chapterId)
   const numberedChapters = chapters.filter((chapter) => /^\d+$/.test(chapter.number))
@@ -3378,8 +3368,7 @@ function AddScriptureForm({
   const navigateBibleStep = useCallback((step: typeof bibleStep) => {
     pendingVerseAdvanceRef.current = null
     setBibleStep(step)
-    const target = step === 'translation' ? 'translation-search' : `bible-${step}`
-    requestAnimationFrame(() => document.getElementById(target)?.focus())
+    requestAnimationFrame(() => document.getElementById(`bible-${step}`)?.focus())
   }, [])
 
   function clearSelection() {
@@ -3388,10 +3377,7 @@ function AddScriptureForm({
     setEntryMode('bible')
     setManualStep('entry')
     setReference('')
-    setTranslation('')
-    navigateBibleStep('translation')
-    setTranslationQuery('')
-    setTranslationFilter('All')
+    navigateBibleStep('book')
     setBookQuery('')
     setTestamentFilter('All')
     setCollapsedBookGroups(new Set())
@@ -3401,14 +3387,12 @@ function AddScriptureForm({
     setTagInput('')
     setAudioFile(null)
     if (audioInputRef.current) audioInputRef.current.value = ''
-    setBooks([])
     setBookId('')
     setChapters([])
     setChapterId('')
     setVerses([])
     setVerseId('')
     setSelectedVerse(null)
-    setIsLoadingBooks(false)
     setIsLoadingChapters(false)
     setIsLoadingVerses(false)
     setIsLoadingVerseText(false)
@@ -3534,41 +3518,7 @@ function AddScriptureForm({
   }, [defaultFolderId, folderId, folders])
 
   useEffect(() => {
-    if (!translation || !selectedBible) return
-    let active = true
-    setBooks([])
-    setBookId('')
-    setChapters([])
-    setChapterId('')
-    setVerses([])
-    setVerseId('')
-    setSelectedVerse(null)
-    setIsLoadingBooks(true)
-    setApiError('')
-    const request = Promise.resolve(esvBooks())
-    request
-      .then((result) => {
-        if (active) setBooks(result)
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setApiError(
-            caught instanceof Error
-              ? caught.message
-              : 'Books could not be loaded. Please try again.',
-          )
-        }
-      })
-      .finally(() => {
-        if (active) setIsLoadingBooks(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [booksRequestVersion, selectedBible, translation])
-
-  useEffect(() => {
-    if (!selectedBible || !bookId) return
+    if (!bookId) return
     let active = true
     setChapters([])
     setChapterId('')
@@ -3600,7 +3550,7 @@ function AddScriptureForm({
   }, [bookId, chaptersRequestVersion, selectedBible])
 
   useEffect(() => {
-    if (!selectedBible || !chapterId) return
+    if (!chapterId) return
     let active = true
     setVerses([])
     setVerseId('')
@@ -3630,7 +3580,7 @@ function AddScriptureForm({
   }, [chapterId, selectedBible, versesRequestVersion])
 
   useEffect(() => {
-    if (!selectedBible || !verseId) return
+    if (!verseId) return
     let active = true
     setSelectedVerse(null)
     setIsLoadingVerseText(true)
@@ -3776,10 +3726,10 @@ function AddScriptureForm({
 
   return (
     <form
-      className={`add-form${entryMode === 'bible' ? ' is-mobile-bible-picker' : ''}${entryMode === 'manual' && manualStep === 'entry' ? ' is-manual-entry' : ''}${entryMode === 'bible' && bibleStep === 'translation' ? ' is-translation-step' : ''}${entryMode === 'bible' && bibleStep === 'book' ? ' is-book-step' : ''}${entryMode === 'bible' && bibleStep === 'chapter' ? ' is-chapter-step' : ''}${entryMode === 'bible' && bibleStep === 'verse' ? ' is-verse-step' : ''}${entryMode === 'bible' && bibleStep === 'review' ? ' is-review-step' : ''}`}
+      className={`add-form${entryMode === 'bible' ? ' is-mobile-bible-picker' : ''}${entryMode === 'manual' && manualStep === 'entry' ? ' is-manual-entry' : ''}${entryMode === 'bible' && bibleStep === 'book' ? ' is-book-step' : ''}${entryMode === 'bible' && bibleStep === 'chapter' ? ' is-chapter-step' : ''}${entryMode === 'bible' && bibleStep === 'verse' ? ' is-verse-step' : ''}${entryMode === 'bible' && bibleStep === 'review' ? ' is-review-step' : ''}`}
       onSubmit={submit}
       onChangeCapture={() => setClearMessage('')}
-      aria-busy={isLoadingBooks || isLoadingChapters || isLoadingVerses || isLoadingVerseText}
+      aria-busy={isLoadingChapters || isLoadingVerses || isLoadingVerseText}
     >
       <div className="add-form-mobile-brand">
         {entryMode === 'manual' && manualStep === 'entry' && (
@@ -3788,12 +3738,14 @@ function AddScriptureForm({
           </button>
         )}
         {entryMode === 'bible' && (bibleStep === 'book' || bibleStep === 'chapter' || bibleStep === 'verse' || bibleStep === 'review') && (
-          <button className="picker-mobile-back" type="button" aria-label={bibleStep === 'book' ? 'Go back to translations' : bibleStep === 'chapter' ? 'Go back to books' : bibleStep === 'verse' ? 'Go back to chapters' : 'Go back to verses'} onClick={() => {
-            if (bibleStep === 'review') {
+          <button className="picker-mobile-back" type="button" aria-label={bibleStep === 'book' ? 'Close add verse dialog' : bibleStep === 'chapter' ? 'Go back to books' : bibleStep === 'verse' ? 'Go back to chapters' : 'Go back to verses'} onClick={() => {
+            if (bibleStep === 'book') {
+              onCancel()
+            } else if (bibleStep === 'review') {
               returnToVerses()
             } else {
               stopPreview()
-              navigateBibleStep(bibleStep === 'book' ? 'translation' : bibleStep === 'chapter' ? 'book' : 'chapter')
+              navigateBibleStep(bibleStep === 'chapter' ? 'book' : 'chapter')
             }
           }}>
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10H4m6-6-6 6 6 6" /></svg>
@@ -3829,7 +3781,7 @@ function AddScriptureForm({
           </svg>
           <span className="source-option-copy">
             <strong><span className="source-option-prefix">Choose </span>from Bible</strong>
-            <span>Pick a translation, book, chapter, and verse.</span>
+            <span>Pick an ESV book, chapter, and verse.</span>
           </span>
           <span className="source-option-check" aria-hidden="true">✓</span>
         </button>
@@ -3850,7 +3802,7 @@ function AddScriptureForm({
           </svg>
           <span className="source-option-copy">
             <strong>Enter manually</strong>
-            <span>Use a translation not available in the list.</span>
+            <span>Enter a verse in any translation.</span>
           </span>
           <span className="source-option-check" aria-hidden="true">✓</span>
         </button>
@@ -3858,82 +3810,27 @@ function AddScriptureForm({
       {entryMode === 'bible' ? (
         <div className="bible-selector">
           <nav className="bible-steps" aria-label="Verse selection steps">
-            {(['translation', 'book', 'chapter', 'verse'] as const).map((step, index) => {
+            {(['book', 'chapter', 'verse'] as const).map((step, index) => {
               return (
                 <button
                   type="button"
                   key={step}
                   className={step === bibleStep || (step === 'verse' && bibleStep === 'review') ? 'is-active' : ''}
-                  aria-label={`${index + 1}. ${step[0].toUpperCase() + step.slice(1)}`}
                   aria-current={step === bibleStep || (step === 'verse' && bibleStep === 'review') ? 'step' : undefined}
-                  disabled={index > 0 && (!translation || (index > 1 && !bookId) || (index > 2 && !chapterId))}
+                  disabled={(index > 0 && !bookId) || (index > 1 && !chapterId)}
                   onClick={() => {
                     stopPreview()
                     navigateBibleStep(step)
                   }}
                 >
-                  <span className="bible-step-number">{index + 1}<span className="bible-step-period">.</span></span> {step[0].toUpperCase() + step.slice(1)}
+                  {step[0].toUpperCase() + step.slice(1)}
                 </button>
               )
             })}
           </nav>
-          {bibleStep === 'translation' && (
-            <div className="translation-picker">
-              <h3>Choose a Translation</h3>
-              <p>Select the Bible translation you want to use for this verse.</p>
-              <label className="translation-search">
-                <span className="visually-hidden">Search translations</span>
-                <svg className="translation-search-icon" aria-hidden="true" viewBox="0 0 24 24">
-                  <circle cx="10.5" cy="10.5" r="6.5" />
-                  <path d="m15.5 15.5 5 5" />
-                </svg>
-                <input
-                  id="translation-search"
-                  type="search"
-                  placeholder="Search translations..."
-                  value={translationQuery}
-                  onChange={(event) => setTranslationQuery(event.target.value)}
-                />
-              </label>
-              <div className="translation-filters" role="group" aria-label="Translation categories">
-                {(['All', 'Popular', 'Literal', 'Thought-for-Thought', 'Paraphrase'] as const).map((filter) => (
-                  <button type="button" key={filter} aria-pressed={translationFilter === filter} onClick={() => setTranslationFilter(filter)}>{filter}</button>
-                ))}
-              </div>
-              <div className="translation-cards">
-                {translationChoices.map(({ bible, code, label }) => (
-                  <button
-                    className={`translation-card${translation === bible.id ? ' is-selected' : ''}`}
-                    type="button"
-                    key={bible.id}
-                    aria-pressed={translation === bible.id}
-                    onClick={() => {
-                      stopPreview()
-                      if (translation === bible.id && apiError) setBooksRequestVersion((version) => version + 1)
-                      setTranslation(bible.id)
-                      navigateBibleStep('book')
-                    }}
-                  >
-                    <strong>{code}</strong>
-                    <span>{label}</span>
-                    <span className="translation-check" aria-hidden="true">{translation === bible.id ? '✓' : ''}</span>
-                  </button>
-                ))}
-              </div>
-              {translationChoices.length === 0 && <p className="field-hint">No available translations match this selection.</p>}
-            </div>
-          )}
           {bibleStep === 'book' && (
             <div className="book-picker">
-              <div className="book-translation">
-                <p><span>Translation</span><strong>{selectedBible?.code} — {selectedBible?.label}</strong></p>
-                <button className="text-button" type="button" aria-label="Back to translations" onClick={() => {
-                  stopPreview()
-                  navigateBibleStep('translation')
-                }}>
-                  <span aria-hidden="true">←</span> Back to translations
-                </button>
-              </div>
+              <p className="field-hint">Currently, ESV is the only translation available here with Bible audio, subject to usage restrictions. For other translations, choose Enter manually.</p>
               <div className="book-picker-title">
                 <h3 id="bible-book" tabIndex={-1}>Select a Book</h3>
                 <div className="book-view-toggle" role="group" aria-label="Book view">
@@ -3972,57 +3869,45 @@ function AddScriptureForm({
                   ))}
                 </div>
               </div>
-              {isLoadingBooks ? (
-                <p className="field-hint" role="status">Loading books…</p>
-              ) : (
-                <>
-                  <div className="book-groups">
-                    {bookGroups.map((group) => (
-                      <section key={group.testament} aria-label={group.testament}>
-                        <h4>
-                          <button type="button" className="book-group-toggle" aria-expanded={!collapsedBookGroups.has(group.testament)} onClick={() => {
-                            setCollapsedBookGroups((current) => {
-                              const next = new Set(current)
-                              if (next.has(group.testament)) next.delete(group.testament)
-                              else next.add(group.testament)
-                              return next
-                            })
-                          }}>
-                            <span>{group.testament} ({group.count})</span>
-                            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 7 5 5 5-5" /></svg>
-                          </button>
-                        </h4>
-                        {!collapsedBookGroups.has(group.testament) && <div className={`book-cards is-${bookView}`} role="region" aria-label={`${group.testament} books`} tabIndex={0} key={`${testamentFilter}-${bookQuery}`}>
-                          {group.books.map((book) => (
-                            <button
-                              type="button"
-                              key={book.id}
-                              aria-label={bookLabel(book, selectedBibleCode)}
-                              aria-pressed={bookId === book.id}
-                              onClick={() => {
-                                stopPreview()
-                                if (bookId === book.id && apiError) setChaptersRequestVersion((version) => version + 1)
-                                setBookId(book.id)
-                                navigateBibleStep('chapter')
-                              }}
-                            >
-                              {bookView === 'grid' ? shortBookLabel(book, selectedBibleCode) : bookLabel(book, selectedBibleCode)}
-                            </button>
-                          ))}
-                        </div>}
-                      </section>
-                    ))}
-                    {bookGroups.length === 0 && !apiError && <p className="field-hint">No books match this selection.</p>}
-                  </div>
-                  {bookGroups.some((group) => !collapsedBookGroups.has(group.testament) && group.books.length > 6) && <p className="field-hint book-scroll-hint">Scroll within each section for more books.</p>}
-                </>
-              )}
-              <div className="chapter-actions book-mobile-actions">
-                <button className="button button-secondary button-small" type="button" onClick={() => {
-                  stopPreview()
-                  navigateBibleStep('translation')
-                }}><span aria-hidden="true">←</span> Back</button>
+              <div className="book-groups">
+                {bookGroups.map((group) => (
+                  <section key={group.testament} aria-label={group.testament}>
+                    <h4>
+                      <button type="button" className="book-group-toggle" aria-expanded={!collapsedBookGroups.has(group.testament)} onClick={() => {
+                        setCollapsedBookGroups((current) => {
+                          const next = new Set(current)
+                          if (next.has(group.testament)) next.delete(group.testament)
+                          else next.add(group.testament)
+                          return next
+                        })
+                      }}>
+                        <span>{group.testament} ({group.count})</span>
+                        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 7 5 5 5-5" /></svg>
+                      </button>
+                    </h4>
+                    {!collapsedBookGroups.has(group.testament) && <div className={`book-cards is-${bookView}`} role="region" aria-label={`${group.testament} books`} tabIndex={0} key={`${testamentFilter}-${bookQuery}`}>
+                      {group.books.map((book) => (
+                        <button
+                          type="button"
+                          key={book.id}
+                          aria-label={bookLabel(book, selectedBibleCode)}
+                          aria-pressed={bookId === book.id}
+                          onClick={() => {
+                            stopPreview()
+                            if (bookId === book.id && apiError) setChaptersRequestVersion((version) => version + 1)
+                            setBookId(book.id)
+                            navigateBibleStep('chapter')
+                          }}
+                        >
+                          {bookView === 'grid' ? shortBookLabel(book, selectedBibleCode) : bookLabel(book, selectedBibleCode)}
+                        </button>
+                      ))}
+                    </div>}
+                  </section>
+                ))}
+                {bookGroups.length === 0 && !apiError && <p className="field-hint">No books match this selection.</p>}
               </div>
+              {bookGroups.some((group) => !collapsedBookGroups.has(group.testament) && group.books.length > 6) && <p className="field-hint book-scroll-hint">Scroll within each section for more books.</p>}
             </div>
           )}
           {bibleStep === 'chapter' ? (

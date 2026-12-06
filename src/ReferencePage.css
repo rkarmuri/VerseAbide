@@ -176,6 +176,55 @@
   gap: 8px;
 }
 
+.reference-picker-view {
+  align-self: flex-end;
+  margin-bottom: 4px;
+}
+
+.reference-picker-view button {
+  min-height: 44px;
+}
+
+.reference-picker-book-grid.is-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.reference-picker-book-grid.is-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 12px;
+  text-align: left;
+}
+
+.reference-picker-book-grid.is-list button svg,
+.reference-picker-book-toggle svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.reference-picker-options .reference-picker-book-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.reference-picker-book-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
 .reference-picker-book-group h3 {
   margin: 12px 0 8px;
   padding-bottom: 8px;
