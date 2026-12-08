@@ -38,13 +38,13 @@ Add your API.Bible key as `API_BIBLE_KEY` and your Crossway ESV API token as `ES
 npm run dev
 ```
 
-The API.Bible key is used for Home verses; the ESV key is used to fetch ESV verses and narration. Manual entry and bundled Reference translations do not require a key. Keep keys server-side: do not commit `.env.local` or put keys in `VITE_` variables. For Vercel deployments, configure both variables in the project settings. The `/api/bible` and `/api/esv` endpoints proxy provider requests. Vercel Web Analytics can be enabled in the project dashboard.
+The Home verses are bundled and do not require an API.Bible key; the ESV key is used to fetch ESV verses and narration. Manual entry and bundled Reference translations do not require a key. Keep keys server-side: do not commit `.env.local` or put keys in `VITE_` variables. For Vercel deployments, configure both variables in the project settings. The `/api/bible` and `/api/esv` endpoints proxy provider requests. Vercel Web Analytics can be enabled in the project dashboard.
 
 Vercel rewrites the application routes to the SPA for direct links and refreshes. Other hosting providers need equivalent rewrites for `/verses`, `/my-verses`, `/practice`, `/reference`, and `/settings`, without rewriting the API endpoints.
 
 ## Translation terms
 
-API.Bible translations and the [ESV API](https://api.esv.org/) have licensing and attribution requirements; check the terms for your intended use. Reference translations are shipped with the app and loaded on demand, but this does not provide offline support. WEB, ASV, and KJV are sourced from eBible.org; BSB is sourced from [Berean Bible](https://berean.bible/terms.htm). The app displays provider copyright notices and includes API.Bible usage reporting for Home. ESV storage is limited to 500 verses and half of any book, and existing ESV references must be recognizable before another can be saved.
+API.Bible translations and the [ESV API](https://api.esv.org/) have licensing and attribution requirements; check the terms for your intended use. Reference translations are shipped with the app and loaded on demand, but this does not provide offline support. WEB, ASV, and KJV are sourced from eBible.org; BSB is sourced from [Berean Bible](https://berean.bible/terms.htm). The app displays applicable copyright notices, including the NASB notice for the bundled Home verses. ESV storage is limited to 500 verses and half of any book, and existing ESV references must be recognizable before another can be saved.
 
 Manual entries use edition-specific notices when their translation abbreviations match the supported translations. The app does not enforce the other publishers' quotation limits; users must ensure their text and recordings comply with applicable permissions. For non-commercial NET ministry recordings, include a spoken credit to Biblical Studies Press, L.L.C.
 

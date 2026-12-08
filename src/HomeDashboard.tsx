@@ -1,5 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react'
-import { fetchAvailableBibles, fetchBibleVerse, trackBibleView } from './apiBible'
+import { type MouseEvent } from 'react'
 import './HomeDashboard.css'
 
 type HomePath = '/verses' | '/my-verses' | '/practice' | '/reference'
@@ -12,6 +11,7 @@ const foundations = [
   {
     id: 'COL.3.16',
     reference: 'Colossians 3:16',
+    text: 'Let the word of Christ richly dwell within you, with all wisdom teaching and admonishing one another with psalms and hymns and spiritual songs, singing with thankfulness in your hearts to God.',
     theme: 'Let the word dwell richly',
     description: 'Let Christ’s word shape your wisdom, worship, and life together.',
     art: 'olive',
@@ -20,6 +20,7 @@ const foundations = [
   {
     id: 'JHN.15.7',
     reference: 'John 15:7',
+    text: 'If you abide in Me, and My words abide in you, ask whatever you wish, and it will be done for you.',
     theme: 'Abide in His words',
     description: 'Return to His words and let them remain with you.',
     art: 'vine',
@@ -28,6 +29,7 @@ const foundations = [
   {
     id: 'PSA.119.11',
     reference: 'Psalm 119:11',
+    text: 'Your word I have treasured in my heart,\nThat I may not sin against You.',
     theme: 'Keep His word in your heart',
     description: 'Keep Scripture close as you seek to live faithfully.',
     art: 'book',
@@ -77,47 +79,7 @@ const rhythms = [
   { title: 'Live It', description: 'Carry God’s Word into your thoughts and actions.', icon: 'M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z' },
 ] as const
 
-type VerseResult =
-  | { status: 'loaded'; text: string; copyright?: string; fumsToken: string | null }
-  | { status: 'error'; message: string }
-
 function HomeDashboard({ onNavigate }: Props) {
-  const [results, setResults] = useState<VerseResult[] | null>(null)
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    let active = true
-    const bibleId = fetchAvailableBibles().then((bibles) => {
-      const nasb = bibles.find(({ code }) => code === 'NASB')
-      if (!nasb) throw new Error('NASB is not available for this API.Bible key.')
-      return nasb.bible.id
-    })
-    void Promise.all(foundations.map(async ({ id }): Promise<VerseResult> => {
-      try {
-        const { verse, fumsToken } = await fetchBibleVerse(await bibleId, id)
-        if (typeof verse.content !== 'string' || !verse.content.trim()) {
-          throw new Error('The verse response was empty.')
-        }
-        return { status: 'loaded', text: verse.content, copyright: verse.copyright, fumsToken }
-      } catch (error) {
-        return {
-          status: 'error',
-          message: error instanceof SyntaxError
-            ? 'The API.Bible service returned an invalid response.'
-            : error instanceof Error ? error.message : 'The verse could not be loaded.',
-        }
-      }
-    })).then((next) => {
-      if (active) setResults(next)
-    })
-    return () => { active = false }
-  }, [attempt])
-
-  function retryVerses() {
-    setResults(null)
-    setAttempt((current) => current + 1)
-  }
-
   return (
     <div className="home-dashboard">
       <section className="home-hero" aria-labelledby="home-hero-title">
@@ -134,38 +96,24 @@ function HomeDashboard({ onNavigate }: Props) {
         <h2 id="home-foundations-title">Three truths for a life with God’s Word</h2>
         <p className="home-section-intro">Keep Scripture present, let it shape you, and live it out each day.</p>
         <div className="home-foundation-list">
-          {foundations.map((foundation, index) => {
-            const result = results?.[index]
-            return (
-              <article className="home-foundation" key={foundation.id}>
-                <div className={`home-foundation-art home-foundation-art-${foundation.art}`} aria-hidden="true">
-                  <svg viewBox="0 0 64 64"><path d={foundation.path} /></svg>
-                </div>
-                <div className="home-foundation-copy">
-                  <p className="home-kicker">{foundation.theme}</p>
-                  <h3>{foundation.reference}</h3>
-                  <p>{foundation.description}</p>
-                  {result?.status === 'loaded' && (
-                    <details onToggle={(event) => {
-                      if (event.currentTarget.open) trackBibleView(result.fumsToken)
-                    }}>
-                      <summary aria-label={`Read ${foundation.reference} (NASB)`}>Read verse (NASB)</summary>
-                      <blockquote>{result.text}</blockquote>
-                      <p className="home-attribution">Scripture text provided by API.Bible. {result.copyright}</p>
-                    </details>
-                  )}
-                  {result?.status === 'error' && <p className="home-verse-error">{result.message}</p>}
-                </div>
-              </article>
-            )
-          })}
+          {foundations.map((foundation) => (
+            <article className="home-foundation" key={foundation.id}>
+              <div className={`home-foundation-art home-foundation-art-${foundation.art}`} aria-hidden="true">
+                <svg viewBox="0 0 64 64"><path d={foundation.path} /></svg>
+              </div>
+              <div className="home-foundation-copy">
+                <p className="home-kicker">{foundation.theme}</p>
+                <h3>{foundation.reference}</h3>
+                <p>{foundation.description}</p>
+                <details>
+                  <summary aria-label={`Read ${foundation.reference} (NASB)`}>Read verse (NASB)</summary>
+                  <blockquote>{foundation.text}</blockquote>
+                  <p className="home-attribution">Scripture quotations taken from the (NASB®) New American Standard Bible®, Copyright © 1960, 1971, 1977, 1995 by The Lockman Foundation. Used by permission. All rights reserved. <a href="https://www.lockman.org" target="_blank" rel="noopener noreferrer">www.lockman.org</a></p>
+                </details>
+              </div>
+            </article>
+          ))}
         </div>
-        {!results && <p className="home-verse-status" role="status">Loading NASB verses…</p>}
-        {results?.some((result) => result.status === 'error') && (
-          <div className="home-verse-status" role="status">
-            Some NASB verses could not be loaded. <button type="button" onClick={retryVerses}>Try again</button>
-          </div>
-        )}
       </section>
 
       <section className="home-section home-explore" aria-labelledby="home-explore-title">

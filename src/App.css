@@ -1672,37 +1672,9 @@ button.verse-list-item:hover {
   font-size: calc(11px * var(--font-scale, 1));
 }
 
-.playlist-edit-form {
-  display: grid;
-  gap: 10px;
-  padding: 4px 12px 14px;
-}
-
-.playlist-edit-form label {
+.verse-edit-form label {
   display: grid;
   gap: 5px;
-  color: var(--ink);
-  font-size: calc(11px * var(--font-scale, 1));
-  font-weight: 650;
-}
-
-.playlist-edit-form input,
-.playlist-edit-form textarea {
-  width: 100%;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--surface-border);
-  border-radius: 6px;
-  background: var(--surface-alt);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 400;
-}
-
-.playlist-edit-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .playlist-notice {
@@ -5034,7 +5006,14 @@ body:has(.expanded-player[open]) {
       color: var(--muted);
       font-size: calc(11px * var(--font-scale, 1));
     }
-    .library-header .add-button, .library-header .new-folder-button { border-radius: 10px; }
+    .library-header .add-button, .library-header .new-folder-button {
+      min-height: 46px;
+      padding: 8px;
+      border-radius: 10px;
+      font-size: calc(13px * var(--font-scale, 1));
+      white-space: normal;
+      text-align: center;
+    }
     .library-mobile-switch {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -5090,8 +5069,8 @@ body:has(.expanded-player[open]) {
       top: 50%;
       left: 10px;
       display: grid;
-      width: 38px;
-      height: 38px;
+      width: 44px;
+      height: 44px;
       place-items: center;
       transform: translateY(-50%);
       border: 1px solid var(--surface-border);
@@ -5101,8 +5080,7 @@ body:has(.expanded-player[open]) {
       cursor: pointer;
     }
     .verse-list-options { position: absolute; top: 50%; right: 5px; display: block; transform: translateY(-50%); }
-    .verse-list-entry.is-editing .verse-list-play,
-    .verse-list-entry.is-editing .verse-list-options { top: 26px; }
+    .verse-list-options .playlist-track-menu-button { width: 44px; height: 44px; }
 }
 
 @media (min-width: 1024px), (min-width: 900px) and (orientation: landscape) {
@@ -5251,8 +5229,6 @@ body:has(.expanded-player[open]) {
     display: block;
     transform: translateY(-50%);
   }
-  .verse-list-entry.is-editing .verse-list-play,
-  .verse-list-entry.is-editing .verse-list-options { top: 25px; }
   .library-content .verse-list.is-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
   .verse-list.is-grid .verse-list-entry {
     min-width: 0;
@@ -5267,8 +5243,6 @@ body:has(.expanded-player[open]) {
   .verse-list.is-grid .list-preview { display: -webkit-box; margin-top: 9px; -webkit-line-clamp: 3; }
   .verse-list.is-grid .verse-list-play { top: 12px; left: 12px; transform: none; }
   .verse-list.is-grid .verse-list-options { top: auto; bottom: 10px; transform: none; }
-  .verse-list.is-grid .verse-list-entry.is-editing { grid-column: 1 / -1; }
-  .verse-list.is-grid .verse-list-entry.is-editing .verse-list-options { top: 108px; bottom: auto; }
 }
 
 .folder-list-tools { flex-wrap: wrap; justify-content: space-between; gap: 8px; }
@@ -5331,8 +5305,14 @@ body:has(.expanded-player[open]) {
 }
 
 @media (max-width: 760px) {
+  .folder-playback-tools, .folder-edit-tools { width: 100%; }
+  .folder-playback-tools .folder-action-primary, .folder-edit-tools .folder-action-button { flex: 1 1 auto; }
   .folder-playback-tools .album-mode-button { min-width: 44px; min-height: 44px; }
   .folder-action-button, .folder-selection-tools .text-button { min-height: 44px; }
+  .folder-actions-button { width: 44px; height: 44px; top: 0; right: 0; }
+  .folder-action-menu { top: 44px; min-width: 140px; }
+  .folder-action-menu button, .playlist-track-menu button { min-height: 44px; }
+  .folder-details-form input, .folder-details-form textarea { font-size: max(16px, 1em); }
   .library-content .folder-select-item { padding-left: 58px; cursor: pointer; }
   .folder-list-handle { top: 26px; left: 7px; width: 44px; height: 44px; }
   .folder-select-checkbox { top: 26px; left: 20px; }

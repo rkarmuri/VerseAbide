@@ -484,33 +484,30 @@ describe('VerseAbide application', () => {
     }
   })
 
-  it('loads NASB foundation text with attribution and tracks each displayed verse', async () => {
-    const fetch = vi.fn(async (input: string) => {
-      const params = new URLSearchParams(input.split('?')[1])
-      const verseId = params.get('verseId')
-      return {
-        ok: true,
-        json: async () => params.get('resource') === 'bibles'
-          ? { data: [{ id: 'nasb-id', abbreviation: 'NASB', name: 'New American Standard Bible' }] }
-          : { data: { id: verseId, content: `Fixture text for ${verseId}`, copyright: 'NASB copyright notice.' }, meta: { fumsToken: `token-${verseId}` } },
-      }
-    })
+  it('shows the supplied NASB foundation verses and attribution without API requests', async () => {
+    const fetch = vi.fn().mockRejectedValue(new Error('Offline'))
     const fums = vi.fn()
     vi.stubGlobal('fetch', fetch)
     vi.stubGlobal('fums', fums)
     renderApp('/')
-    const summaries = await screen.findAllByText('Read verse (NASB)')
-    expect(summaries).toHaveLength(3)
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining([
-      '/api/bible?resource=verse&bibleId=nasb-id&verseId=COL.3.16',
-      '/api/bible?resource=verse&bibleId=nasb-id&verseId=JHN.15.7',
-      '/api/bible?resource=verse&bibleId=nasb-id&verseId=PSA.119.11',
-    ]))
+    const verses = [
+      ['Colossians 3:16', 'Let the word of Christ richly dwell within you, with all wisdom teaching and admonishing one another with psalms and hymns and spiritual songs, singing with thankfulness in your hearts to God.'],
+      ['John 15:7', 'If you abide in Me, and My words abide in you, ask whatever you wish, and it will be done for you.'],
+      ['Psalm 119:11', 'Your word I have treasured in my heart, That I may not sin against You.'],
+    ]
+    for (const [reference, text] of verses) {
+      const article = screen.getByRole('heading', { name: reference }).closest('article')
+      if (!article) throw new Error('Foundation card is missing.')
+      const card = within(article)
+      await user.click(card.getByText('Read verse (NASB)'))
+      expect(card.getByText(text)).toBeVisible()
+      expect(card.getByText(/Scripture quotations taken from the \(NASB®\)/)).toHaveTextContent(
+        'Copyright © 1960, 1971, 1977, 1995 by The Lockman Foundation. Used by permission. All rights reserved. www.lockman.org',
+      )
+      expect(card.getByRole('link', { name: 'www.lockman.org' })).toHaveAttribute('href', 'https://www.lockman.org')
+    }
+    expect(fetch).not.toHaveBeenCalled()
     expect(fums).not.toHaveBeenCalled()
-    await user.click(summaries[1])
-    expect(screen.getByText('Fixture text for JHN.15.7')).toBeVisible()
-    expect(screen.getAllByText('Scripture text provided by API.Bible. NASB copyright notice.')[1]).toBeVisible()
-    await waitFor(() => expect(fums).toHaveBeenCalledWith('trackView', 'token-JHN.15.7'))
   })
 
   it('opens real weekly albums and filters their references by level', async () => {
@@ -744,37 +741,6 @@ describe('VerseAbide application', () => {
     })
     expect(screen.getByRole('button', { name: 'Play all' })).toBeVisible()
     expect(within(screen.getByRole('region', { name: 'Verse playlist player' })).getByText('Ready to play')).toBeVisible()
-  })
-
-  it('shows provider failures and retries loading foundation verses', async () => {
-    let failed = true
-    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
-      const resource = new URLSearchParams(input.split('?')[1]).get('resource')
-      return {
-        ok: resource === 'bibles' || !failed,
-        json: async () => resource === 'bibles'
-          ? { data: [{ id: 'nasb-id', abbreviation: 'NASB', name: 'New American Standard Bible' }] }
-          : failed
-            ? { message: 'NASB is unavailable.' }
-            : { data: { id: '1', reference: 'Test 1:1', content: 'Fixture verse text.' } },
-      }
-    }))
-    renderApp('/')
-    expect(await screen.findAllByText('NASB is unavailable.')).toHaveLength(3)
-    failed = false
-    await user.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findAllByText('Read verse (NASB)')).toHaveLength(3)
-    expect(screen.queryByText('NASB is unavailable.')).not.toBeInTheDocument()
-  })
-
-  it('reports when NASB is unavailable for the API.Bible key', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ data: [{ id: 'nlt-id', abbreviation: 'NLT', name: 'New Living Translation' }] }),
-    })))
-    renderApp('/')
-    expect(await screen.findAllByText('NASB is not available for this API.Bible key.')).toHaveLength(3)
-    expect(screen.queryByText('Read verse (NASB)')).not.toBeInTheDocument()
   })
 
   it.each([
@@ -4371,6 +4337,18 @@ describe('VerseAbide application', () => {
       expect(screen.queryByText('Not persisted')).not.toBeInTheDocument()
     })
 
+    it('opens the folder rename modal from the selected folder and restores focus', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const opener = screen.getByRole('button', { name: 'Rename folder' })
+      await user.click(opener)
+      const dialog = screen.getByRole('dialog', { name: 'Edit folder' })
+      expect(within(dialog).getByLabelText('Folder name')).toHaveValue('Humility')
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      expect(opener).toHaveFocus()
+    })
+
     it('lists verses and plays a verse from its list control', async () => {
       seedPlaylist()
       renderApp()
@@ -4403,13 +4381,44 @@ describe('VerseAbide application', () => {
       await user.click(screen.getByRole('button', { name: 'Humility 3' }))
       await user.click(optionsFor('Beta 2:2'))
       await user.click(screen.getByRole('button', { name: 'Edit verse' }))
-      const text = screen.getByLabelText('Verse text')
+      const dialog = within(screen.getByRole('dialog', { name: 'Edit verse' }))
+      expect(dialog.getByLabelText('Reference')).toHaveFocus()
+      const text = dialog.getByLabelText('Verse text')
       await user.clear(text)
       await user.type(text, 'Edited text.')
-      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }))
 
+      expect(screen.queryByRole('dialog', { name: 'Edit verse' })).not.toBeInTheDocument()
+      expect(optionsFor('Beta 2:2')).toHaveFocus()
       expect(screen.getByText('Edited text.', { selector: '.list-preview' })).toBeInTheDocument()
       expect(readStoredScriptures().find((verse) => verse.id === 'b')?.text).toBe('Edited text.')
+    })
+
+    it('cancels verse edits and keeps the modal open if saving fails', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const opener = optionsFor('Beta 2:2')
+      await user.click(opener)
+      await user.click(screen.getByRole('button', { name: 'Edit verse' }))
+      let dialog = screen.getByRole('dialog', { name: 'Edit verse' })
+      await user.clear(within(dialog).getByLabelText('Verse text'))
+      await user.type(within(dialog).getByLabelText('Verse text'), 'Not saved.')
+      fireEvent(dialog, new Event('cancel', { cancelable: true }))
+      expect(opener).toHaveFocus()
+      expect(readStoredScriptures().find((verse) => verse.id === 'b')?.text).toBe('Beta text.')
+
+      await user.click(opener)
+      await user.click(screen.getByRole('button', { name: 'Edit verse' }))
+      dialog = screen.getByRole('dialog', { name: 'Edit verse' })
+      await user.clear(within(dialog).getByLabelText('Verse text'))
+      await user.type(within(dialog).getByLabelText('Verse text'), 'Still not saved.')
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage disabled') })
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+      expect(within(dialog).getByRole('alert')).toHaveTextContent('Could not save your library.')
+      expect(screen.getByText('Beta text.', { selector: '.list-preview' })).toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      expect(opener).toHaveFocus()
     })
 
     it('reorders verses with the keyboard, keeps All verses unchanged, and plays in the custom order', async () => {

@@ -189,24 +189,7 @@
   font-family: var(--serif);
   font-size: 16px;
   line-height: 1.55;
-}
-
-.home-verse-status,
-.home-dashboard .home-verse-error {
-  margin-top: 8px;
-  color: #f1d6b7;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.home-verse-status button {
-  padding: 4px;
-  border: 0;
-  background: none;
-  color: var(--home-accent);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  white-space: pre-line;
 }
 
 .home-attribution,
@@ -610,11 +593,6 @@
 
 :root[data-theme='light'] .home-foundation-art-book {
   background: linear-gradient(140deg, #78a090, #426d5a);
-}
-
-:root[data-theme='light'] .home-verse-status,
-:root[data-theme='light'] .home-dashboard .home-verse-error {
-  color: #863d2d;
 }
 
 :root[data-theme='light'] .home-explore > .home-kicker::before,

@@ -599,6 +599,7 @@ function App() {
   const confirmationOpenerRef = useRef<HTMLElement | null>(null)
   const folderButtonRef = useRef<HTMLButtonElement | null>(null)
   const folderEditOpenerRef = useRef<HTMLElement | null>(null)
+  const verseEditOpenerRef = useRef<HTMLElement | null>(null)
   const speechRequestRef = useRef(0)
   const activeSpeechRef = useRef<{ scripture: Scripture; continuePlaylist: boolean } | null>(null)
   const uploadedAudioRef = useRef<HTMLAudioElement | null>(null)
@@ -757,6 +758,7 @@ function App() {
   const selectedScripture =
     filteredScriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0]
+  const editingScripture = scriptures.find((scripture) => scripture.id === libraryEditingId)
   const playingWeeklyScripture = weeklyQueueRef.current.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],
   )
@@ -942,13 +944,14 @@ function App() {
     [stopUploadedAudio],
   )
 
-  function saveScriptures(nextScriptures: Scripture[]): boolean {
-    setScriptures(nextScriptures)
+  function saveScriptures(nextScriptures: Scripture[], applyOnFailure = true): boolean {
     try {
       window.localStorage.setItem(SCRIPTURES_KEY, JSON.stringify(nextScriptures))
+      setScriptures(nextScriptures)
       setStorageMessage(null)
       return true
     } catch {
+      if (applyOnFailure) setScriptures(nextScriptures)
       setStorageMessage(
         'Could not save your library. Check your browser storage settings.',
       )
@@ -1869,7 +1872,7 @@ function App() {
       }
     }
     stopPlaylist(true)
-    saveScriptures(
+    const saved = saveScriptures(
       scriptures.map((scripture) =>
         scripture.id === target.id
           ? {
@@ -1880,8 +1883,9 @@ function App() {
             }
           : scripture,
       ),
+      false,
     )
-    return null
+    return saved ? null : 'Could not save your library. Check your browser storage settings.'
   }
 
   function startPractice() {
@@ -2592,6 +2596,10 @@ function App() {
                       <button type="button" className="album-mode-button" aria-label="Repeat this playlist" aria-pressed={player.isLoop} onClick={() => updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))}><RepeatIcon /></button>
                     </div>
                     <div className="folder-edit-tools">
+                      <button type="button" className="folder-action-button" onClick={() => {
+                        const folder = folderById.get(activeFolderId)
+                        if (folder) editFolder(folder)
+                      }}>Rename folder</button>
                       <button type="button" className="folder-action-button" disabled={isDeletingSelected} aria-pressed={folderListMode === 'edit'} onClick={() => {
                         setFolderListMode(folderListMode === 'edit' ? null : 'edit')
                         setSelectedFolderVerseIds(new Set())
@@ -2647,7 +2655,7 @@ function App() {
                   </>
                 )
                 return (
-                  <div className={`verse-list-entry${libraryEditingId === scripture.id ? ' is-editing' : ''}${folderListReorder.dragId === scripture.id ? ' is-drag-source' : ''}`} data-track-id={scripture.id} key={scripture.id}>
+                  <div className={`verse-list-entry${folderListReorder.dragId === scripture.id ? ' is-drag-source' : ''}`} data-track-id={scripture.id} key={scripture.id}>
                     {folderListMode === 'reorder' ? (
                       <button className="playlist-track-handle folder-list-handle" type="button" data-handle-id={scripture.id}
                         aria-label={`Reorder ${scripture.reference}`} title="Drag to reorder, or use the up and down arrow keys"
@@ -2700,19 +2708,14 @@ function App() {
                       label="Verse options"
                       describedBy={`library-reference-${index}`}
                       className="verse-list-options"
-                      onEdit={() => setLibraryEditingId(scripture.id)}
+                      onEdit={() => {
+                        verseEditOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+                        setLibraryEditingId(scripture.id)
+                      }}
                       onMove={(folderId) => folderId === null ? requestVerseConfirmation('remove-folder', scripture) : moveScriptureToFolder(scripture, folderId)}
                       onDelete={() => requestVerseConfirmation('delete', scripture)}
                       onNotice={setLibraryNotice}
                     />}
-                    {folderListMode !== 'edit' && libraryEditingId === scripture.id && (
-                      <VerseEditForm
-                        scripture={scripture}
-                        onSave={(reference, translation, text) => updateManualScripture(scripture, reference, translation, text)}
-                        onClose={() => setLibraryEditingId(null)}
-                        onNotice={setLibraryNotice}
-                      />
-                    )}
                   </div>
                 )
               })}
@@ -3228,6 +3231,18 @@ function App() {
             setOrganizingScripture(null)
             organizeButtonRef.current?.focus()
           }}
+        />
+      )}
+      {editingScripture && (
+        <VerseEditForm
+          scripture={editingScripture}
+          onSave={(reference, translation, text) => updateManualScripture(editingScripture, reference, translation, text)}
+          onClose={() => {
+            setLibraryEditingId(null)
+            verseEditOpenerRef.current?.focus()
+            verseEditOpenerRef.current = null
+          }}
+          onNotice={setLibraryNotice}
         />
       )}
       {editingFolder && (
@@ -4490,7 +4505,7 @@ function VerseOptions({ scripture, folders, label, describedBy, className = '', 
       </button>
       {open && position && createPortal(
         <div ref={menuRef} className="playlist-track-menu" style={position}>
-          {scripture.isManual && <button type="button" onClick={() => { setOpen(false); onEdit() }}>Edit verse</button>}
+          {scripture.isManual && <button type="button" onClick={() => { setOpen(false); buttonRef.current?.focus(); onEdit() }}>Edit verse</button>}
           <button type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>Move to another folder</button>
           {moving && (
             <div className="playlist-track-move-list" aria-label="Choose a folder">
@@ -4517,23 +4532,48 @@ function VerseEditForm({ scripture, onSave, onClose, onNotice }: {
 }) {
   const [values, setValues] = useState({ reference: scripture.reference, translation: scripture.translation, text: scripture.text })
   const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLDialogElement | null>(null)
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    dialog.querySelector<HTMLInputElement>('input')?.focus()
+  }, [])
+  function close() {
+    const dialog = dialogRef.current
+    if (dialog?.open) {
+      if (typeof dialog.close === 'function') dialog.close()
+      else dialog.removeAttribute('open')
+    }
+    onClose()
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const result = onSave(values.reference, values.translation, values.text)
     if (result) setError(result)
-    else { onClose(); onNotice(`Updated ${values.reference.trim()}.`) }
+    else { close(); onNotice(`Updated ${values.reference.trim()}.`) }
   }
   return (
-    <form className="playlist-edit-form" onSubmit={submit}>
-      <label>Reference<input autoFocus value={values.reference} onChange={(event) => setValues({ ...values, reference: event.target.value })} required /></label>
-      <label>Translation<input value={values.translation} onChange={(event) => setValues({ ...values, translation: event.target.value })} required /></label>
-      <label>Verse text<textarea rows={4} value={values.text} onChange={(event) => setValues({ ...values, text: event.target.value })} required /></label>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="playlist-edit-actions">
-        <button className="button button-secondary button-small" type="button" onClick={onClose}>Cancel</button>
-        <button className="button button-primary button-small" type="submit">Save changes</button>
-      </div>
-    </form>
+    <dialog
+      ref={dialogRef}
+      className="folder-dialog folder-details-dialog"
+      aria-labelledby="edit-verse-title"
+      onCancel={(event) => { event.preventDefault(); close() }}
+      onClick={(event) => { if (event.target === event.currentTarget) close() }}
+    >
+      <form className="folder-details-form verse-edit-form" onSubmit={submit}>
+        <h2 id="edit-verse-title">Edit verse</h2>
+        <label>Reference<input value={values.reference} onChange={(event) => setValues({ ...values, reference: event.target.value })} required /></label>
+        <label>Translation<input value={values.translation} onChange={(event) => setValues({ ...values, translation: event.target.value })} required /></label>
+        <label>Verse text<textarea rows={4} value={values.text} onChange={(event) => setValues({ ...values, text: event.target.value })} required /></label>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <div className="folder-details-actions">
+          <button className="button button-secondary" type="button" onClick={close}>Cancel</button>
+          <button className="button button-primary" type="submit">Save changes</button>
+        </div>
+      </form>
+    </dialog>
   )
 }
 
