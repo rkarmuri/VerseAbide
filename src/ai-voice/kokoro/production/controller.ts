@@ -164,8 +164,13 @@ export class ExperimentalController {
   }
 }
 
-export function splitPassage(text: string): Segment[] {
-  const sentences = text.match(/[^.!?\n]+[.!?]*|[.!?]+/g) ?? []
+export function splitPassage(text: string, spokenReference?: string): Segment[] {
+  const sentences: string[] = text.match(/[^.!?\n]+[.!?]*|[.!?]+/g) ?? []
+  if (spokenReference?.trim()) {
+    const reference = `${spokenReference.trim()}.`
+    if (sentences.length) sentences[0] = `${reference} ${sentences[0]}`
+    else sentences.push(reference)
+  }
   const chunks: string[] = []
   for (const sentence of sentences) {
     let chunk = ''
@@ -241,8 +246,8 @@ export class PlaybackController {
     }
   }
 
-  start(text: string, voice: Voice): void {
-    const segments = splitPassage(text)
+  start(text: string, voice: Voice, spokenReference?: string): void {
+    const segments = splitPassage(text, spokenReference)
     this.stop()
     this.segments = segments
     this.voice = voice

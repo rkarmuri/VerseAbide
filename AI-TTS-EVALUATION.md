@@ -25,7 +25,7 @@ phonemizer, runtime and application assets may also be needed.
 | Safari | User confirmed audible prototype and Phase A service playback | User reported the prototype works well in Safari | Model-specific browser execution untested | Maintainer claims Safari 26+ with WebGPU; not independently tested; older Safari lacks this path | ONNX Runtime Web supports WASM in Safari; this wrapper/voice combination untested |
 | Offline | Model/voice cache-only generation tested with remote worker requests blocked; app shell still served locally; Safari network isolation unverified | Cached model and generation tested with external requests blocked in Electron, local server still required; Safari offline untested | Possible with a self-hosted/cached complete frontend, not demonstrated | Maintainer claims cached operation; full restart with all assets offline untested | Wrapper documents OPFS model cache and configurable local WASM; full offline startup untested |
 | Voice quality | User previously reported Safari prototype sounded much better than the system voice; not a controlled comparison of the three passages | Three passages generated; user said Safari worked well, but did not provide passage-by-passage quality ratings | Not listened to | Not listened to | Not listened to |
-| Recommendation | **Selected and integrated** as an optional local voice; bundle hosted in Blob, deployed rewrite not yet verified | **NO-GO** | **Research only**; potential POC after frontend/security review | **Research only**; conditional POC after license/security review | **Research only**; lower-priority POC only after rights and wrapper review |
+| Recommendation | **Selected and integrated** as an optional local voice; bundle and rewrite tested on a deployed preview | **NO-GO** | **Research only**; potential POC after frontend/security review | **Research only**; conditional POC after license/security review | **Research only**; lower-priority POC only after rights and wrapper review |
 
 Model file sizes above are the published Hugging Face object sizes or measured
 cached assets, not measurements of end-to-end network transfer for the new
@@ -57,8 +57,8 @@ not been measured.
   The advisories are not proof of an exploitable browser path.
 - Kokoro is integrated as an optional, explicitly downloaded local voice with
   device speech fallback. A production bundle version is configured and the
-  bundle is hosted in Blob. Deployed-preview and physical-device
-  integration checks, signing-key custody and release-risk decisions remain
+  bundle is hosted in Blob and tested on a deployed preview and an iPhone.
+  Broader device checks, signing-key custody and release-risk decisions remain
   outstanding; this evaluation is not legal clearance.
 - The prototype generated Heart and Michael in Chromium; the user confirmed
   audible Safari playback and cache reuse in the Phase A harness. Full

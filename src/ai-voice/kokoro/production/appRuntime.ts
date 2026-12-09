@@ -119,7 +119,7 @@ export class KokoroAppRuntime {
     await this.initialization
   }
 
-  play(text: string, voice: Voice, callbacks: KokoroPlaybackCallbacks): void {
+  play(text: string, voice: Voice, callbacks: KokoroPlaybackCallbacks, spokenReference?: string): void {
     if (!this.prepared) {
       callbacks.onError(new Error('Prepare the downloaded Kokoro voice in Settings before playback.'))
       return
@@ -128,7 +128,7 @@ export class KokoroAppRuntime {
     this.playback.stop()
     this.callbacks = callbacks
     try {
-      this.playback.start(text, voice)
+      this.playback.start(text, voice, spokenReference)
     } catch (error) {
       this.callbacks = null
       callbacks.onError(errorMessage(error))

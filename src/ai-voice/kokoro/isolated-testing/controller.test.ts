@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { webcrypto } from 'node:crypto'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { ExperimentalController } from '../production/controller'
+import { ExperimentalController, splitPassage } from '../production/controller'
 import type { Reply, Request } from '../production/protocol'
 import { TEST_PUBLIC_KEY_SPKI } from './trust'
 
@@ -26,6 +26,18 @@ beforeEach(() => {
   workers = []
   vi.stubGlobal('crypto', webcrypto)
   vi.stubGlobal('Worker', FakeWorker)
+})
+
+it('synthesizes the reference together with the start of the verse within the segment limit', () => {
+  const text = `${'word '.repeat(50).trim()}. Another sentence.`
+  const segments = splitPassage(text, 'John 3 verse 16')
+
+  expect(segments[0].text).toMatch(/^John 3 verse 16\. word /)
+  expect(segments.every(segment => segment.text.length <= 150)).toBe(true)
+  expect(segments.map(segment => segment.text).join(' ')).toBe(`John 3 verse 16. ${text}`)
+  expect(splitPassage('Example verse.', 'John 3 verse 16')).toEqual([
+    { segmentId: 'segment-0', sequence: 0, text: 'John 3 verse 16. Example verse.' },
+  ])
 })
 
 it('keeps the initialized inference worker while a fresh download worker activates a replacement', async () => {

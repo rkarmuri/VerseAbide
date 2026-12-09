@@ -1256,7 +1256,7 @@ function App() {
       setIsSpeaking(true)
       kokoroActiveRef.current = true
       activeSpeechRef.current = { scripture, continuePlaylist }
-      runtime.play(speechText, kokoroVoice, {
+      runtime.play(scripture.audioId || hasEsvNarration ? speechText : scripture.text, kokoroVoice, {
         onEnded: () => {
           if (requestId !== speechRequestRef.current) return
           kokoroActiveRef.current = false
@@ -1269,7 +1269,7 @@ function App() {
           const notice = `Kokoro could not play this verse (${error.message}).${typeof window.speechSynthesis === 'undefined' ? '' : ' Using your device voice instead.'}`
           speakScripture(scripture, continuePlaylist, repeating, esvAudio, false, notice)
         },
-      })
+      }, scripture.audioId || hasEsvNarration ? undefined : spokenReference)
       return true
     }
 

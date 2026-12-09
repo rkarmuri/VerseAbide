@@ -1,8 +1,8 @@
 # Kokoro application integration security
 
-The optional Kokoro runtime is integrated into Settings. The production build selects `kokoro-20261209-v1` via `VITE_KOKORO_BUNDLE_VERSION`; its matching signed bundle is hosted in Vercel Blob, with an app-origin rewrite configured for deployment. The rewrite and integrated flow have not been verified on a deployed preview. Users must explicitly download and prepare it. Native device speech remains the default and fallback.
+The optional Kokoro runtime is integrated into Settings. The production build selects `kokoro-20261209-v1` via `VITE_KOKORO_BUNDLE_VERSION`; its matching signed bundle is hosted in Vercel Blob, with an app-origin rewrite verified in a deployed preview. Preview testing required temporarily disabling Vercel Authentication because Kokoro requests omit credentials. Users must explicitly download and prepare the bundle. Native device speech remains the default and fallback.
 
-The `release-key.json` pins a candidate public verification key. Its matching private key is stored locally outside the repository with restrictive file and directory permissions, but has not been backed up or moved into approved release custody. It was used to sign local verification bundles and the release bundle now hosted in Blob. The separate public key and fixtures in `trust.ts` and the signed test manifests are test-only, and their disposable private key was discarded.
+The `release-key.json` pins a candidate public verification key. Its matching private key is stored outside the repository. Secure independent backup, recovery, custody, rotation and revocation plans remain open before release. The key was used to sign local verification bundles and the release bundle now hosted in Blob. The separate public key and fixtures in `trust.ts` and the signed test manifests are test-only, and their disposable private key was discarded.
 
 ## Trust boundary
 

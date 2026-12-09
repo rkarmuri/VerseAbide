@@ -13,7 +13,7 @@ delivery contract, not the location of the source code.
 
 Kokoro is selected for the app. The production build selects the signed
 `kokoro-20261209-v1` bundle, hosted in Vercel Blob; the app-origin rewrite
-still needs deployed-preview verification. Users explicitly download and
+was verified in a deployed preview. Users explicitly download and
 prepare it, then choose Heart or Michael; device speech remains the default
 and fallback.
 
@@ -21,8 +21,8 @@ and fallback.
 
 - [Stage 2B validation](./kokoro/isolated-testing/STAGE2B-VALIDATION.md): desktop and physical
   iPhone observations, performance limitations, local checks and device-harness
-  instructions. Android, deployed preview and integrated physical-device checks
-  remain incomplete.
+  instructions. The integrated preview was tested on iPhone; Android and
+  broader device and long-session checks remain incomplete.
 - [Stage 2 validation](./kokoro/isolated-testing/STAGE2-VALIDATION.md),
   [Stage 1 report](./kokoro/isolated-testing/STAGE1-REPORT.md), and
   [Stage 1 gap closure](./kokoro/isolated-testing/STAGE1-GAP-CLOSURE.md): earlier evidence.

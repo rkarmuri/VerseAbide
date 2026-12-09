@@ -60,6 +60,14 @@ it('applies playback speed and rejects unsupported rates', () => {
   expect(() => player.setPlaybackRate(Number.NaN)).toThrow('Playback rate must be between 0.5 and 2.')
 })
 
+it.each(['af_heart', 'am_michael'] as const)('sends the reference and verse together to %s', (voice) => {
+  player.start('Example verse.', voice, 'John 3 verse 16')
+  expect(engine.requests[0]).toMatchObject({
+    voice,
+    segment: { text: 'John 3 verse 16. Example verse.' },
+  })
+})
+
 it('plays the first segment before completion and applies backpressure while paused', async () => {
   player.start(passage, 'af_heart')
   expect(audio.play).toHaveBeenCalledOnce()

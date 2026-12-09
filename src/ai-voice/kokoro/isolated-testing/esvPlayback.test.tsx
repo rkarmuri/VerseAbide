@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../../../App'
+import weeklySchedule from '../../../weeklySchedule.json'
 import type { KokoroPlaybackCallbacks } from '../production/appRuntime'
 import type { PlaybackStatus } from '../production/controller'
 
@@ -114,6 +115,43 @@ it.each(['kokoro', 'fallback'])('plays the ESV reference with %s before fetching
   await waitFor(() => expect(playAudio).toHaveBeenCalledOnce())
   expect(fetchAudio).toHaveBeenCalledOnce()
   expect(fetchAudio).toHaveBeenCalledWith(expect.stringContaining('reference=John+3%3A16'))
+})
+
+it.each(['af_heart', 'am_michael'])('combines the reference and text for a manual verse with %s', async (voice) => {
+  window.localStorage.setItem('scripture-memory.scriptures.v1', JSON.stringify([{
+    id: 'verse-1',
+    reference: 'John 3:16',
+    translation: 'NASB',
+    text: 'Example verse.',
+    folderId: null,
+    tags: [],
+    audioId: null,
+    isManual: true,
+    practiceCount: 0,
+    rememberedCount: 0,
+    lastPracticedAt: null,
+  }]))
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await user.selectOptions(screen.getByLabelText('Kokoro voice'), voice)
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await user.click(screen.getByRole('button', { name: 'Listen' }))
+  expect(kokoro.play).toHaveBeenCalledWith('Example verse.', voice, expect.any(Object), 'John 3 verse 16')
+})
+
+it('combines the reference and text for a weekly verse', async () => {
+  const verse = weeklySchedule.find(item => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
+  if (!verse) throw new Error('Expected the first 2026 adult verse.')
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await user.click(screen.getByRole('link', { name: 'Weekly Verses' }))
+  await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+  await user.click(screen.getByRole('button', { name: `Play ${verse.reference}, week 1, Adults & Youth` }))
+  expect(kokoro.play).toHaveBeenCalledWith(verse.text, 'af_heart', expect.any(Object), 'Deuteronomy 30 verse 11')
 })
 
 it('stops Kokoro when the user stops the spoken reference', async () => {
