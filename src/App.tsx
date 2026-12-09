@@ -869,29 +869,26 @@ function App() {
   const selectedScripture =
     filteredScriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0]
+  const prewarmPathname = pathname === '/settings' ? window.history.state?.settingsReturnTo : pathname
+  const prewarmScripture = prewarmPathname === '/my-verses' && selectedScripture && !selectedScripture.audioId &&
+    (selectedScripture.isManual || selectedScripture.translation.trim().toUpperCase() !== 'ESV')
+    ? selectedScripture : null
+  const prewarmWeekly = prewarmPathname === '/verses' ? weeklyPrewarm : null
+  const prewarmText = prewarmScripture?.text ?? prewarmWeekly?.text
+  const prewarmReference = prewarmScripture?.reference ??
+    (prewarmWeekly ? parseWeeklyReference(prewarmWeekly.reference).reference : undefined)
   useEffect(() => {
     const runtime = kokoroRuntimeRef.current
     if (!runtime || !kokoroModelPrepared || speechEngine !== 'kokoro' ||
-        !pageVisible || player.isPlaying || isSpeaking) return
-
-    let text: string | undefined
-    let reference: string | undefined
-    if (pathname === '/my-verses' && selectedScripture && !selectedScripture.audioId &&
-        (selectedScripture.isManual || selectedScripture.translation.trim().toUpperCase() !== 'ESV')) {
-      text = selectedScripture.text
-      reference = selectedScripture.reference
-    } else if (pathname === '/verses' && weeklyPrewarm) {
-      text = weeklyPrewarm.text
-      reference = parseWeeklyReference(weeklyPrewarm.reference).reference
-    }
-    if (text === undefined || reference === undefined) return
+        !pageVisible || player.isPlaying || isSpeaking ||
+        prewarmText === undefined || prewarmReference === undefined) return
     try {
-      runtime.prewarm(text, kokoroVoice, formatSpokenReference(reference))
+      runtime.prewarm(prewarmText, kokoroVoice, formatSpokenReference(prewarmReference))
     } catch (error) {
       setAudioMessage(`Kokoro could not prepare this verse: ${error instanceof Error ? error.message : String(error)}`)
     }
     return () => runtime.cancelPrewarm()
-  }, [pathname, selectedScripture, weeklyPrewarm, kokoroModelPrepared, kokoroVoice, speechEngine, pageVisible, player.isPlaying, isSpeaking])
+  }, [prewarmText, prewarmReference, kokoroModelPrepared, kokoroVoice, speechEngine, pageVisible, player.isPlaying, isSpeaking])
   const editingScripture = scriptures.find((scripture) => scripture.id === libraryEditingId)
   const playingWeeklyScripture = weeklyQueueRef.current.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],

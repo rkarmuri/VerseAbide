@@ -25,6 +25,8 @@ or a verse the user focuses or points to. Up to three generated starts are kept
 in memory for the session, not stored as recordings. Preparation uses device
 processing and battery; a verse played before its selected voice is ready can
 still have an initial wait.
+When Settings is opened from My Treasures or Weekly Verses, preparation of the
+selected verse can continue there, including after changing the voice.
 
 During Kokoro playlist playback, the player also prepares the next verse when
 the current verse no longer needs the inference worker. Short verses, rapid

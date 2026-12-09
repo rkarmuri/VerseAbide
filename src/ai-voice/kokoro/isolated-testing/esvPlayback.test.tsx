@@ -200,6 +200,37 @@ it('prepares the selected manual and weekly verses only after the model is ready
   expect(kokoro.cancelPrewarm).toHaveBeenCalled()
 })
 
+it('keeps preparing the selected verse in settings after changing voices', async () => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  window.localStorage.setItem('scripture-memory.scriptures.v1', JSON.stringify([{
+    id: 'one', reference: 'John 3:16', text: 'Example verse.', translation: 'NASB',
+    isManual: true, folderId: null, tags: [], audioId: null,
+    practiceCount: 0, rememberedCount: 0, lastPracticedAt: null,
+  }]))
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John 3 verse 16'))
+  kokoro.prewarm.mockClear()
+  kokoro.cancelPrewarm.mockClear()
+  await user.click(screen.getByRole('link', { name: 'Settings' }))
+  expect(kokoro.cancelPrewarm).not.toHaveBeenCalled()
+  expect(kokoro.prewarm).not.toHaveBeenCalled()
+  await user.selectOptions(screen.getByLabelText('Kokoro voice'), 'am_michael')
+  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'am_michael', 'John 3 verse 16'))
+  kokoro.prewarm.mockClear()
+  kokoro.cancelPrewarm.mockClear()
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  expect(kokoro.cancelPrewarm).not.toHaveBeenCalled()
+  expect(kokoro.prewarm).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Play verses' }))
+  expect(kokoro.play).toHaveBeenCalledWith('Example verse.', 'am_michael', expect.any(Object), 'John 3 verse 16')
+})
+
 it.each(['manual skip', 'automatic advance'])('prepares the next playlist verse for %s', async (advance) => {
   kokoro.activeVersion.mockResolvedValue('test-version')
   window.localStorage.setItem('scripture-memory.scriptures.v1', JSON.stringify([
