@@ -221,7 +221,7 @@ it.each(['manual skip', 'automatic advance'])('prepares the next playlist verse 
   if (advance === 'manual skip') {
     await user.click(screen.getByRole('button', { name: 'Next verse' }))
   } else {
-    const callbacks = kokoro.play.mock.calls.at(-1)?.[2] as KokoroPlaybackCallbacks
+    const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
     act(() => callbacks.onEnded())
   }
   expect(kokoro.stop).not.toHaveBeenCalled()
