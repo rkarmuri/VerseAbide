@@ -65,6 +65,15 @@ export function parseReference(reference: string): ReferenceTarget | null {
   }
 }
 
+export function formatSpokenReference(reference: string): string {
+  if (!parseReference(reference)) return reference
+  return reference
+    .replace(/\s*[-–—]\s*/g, ' through ')
+    .replace(/(\d+)\s*:\s*(\d+)([a-z]?)/gi, (_match, chapter: string, verse: string, part: string) =>
+      `${chapter} verse ${verse}${part ? ` ${part}` : ''}`,
+    )
+}
+
 export type ReadingBlock = {
   heading: boolean
   parts: Array<{ verse: string | null; text: string; number?: string }>

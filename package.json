@@ -8,34 +8,39 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "kokoro:bundle": "node scripts/package-kokoro-bundle.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
     "bible-passage-reference-parser": "^4.0.0",
+    "misaki-js": "0.2.0",
+    "onnxruntime-web": "1.31.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.9.0",
+    "@huggingface/transformers": "3.5.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
-    "@vitest/coverage-v8": "^3.2.7",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^9.9.0",
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
     "eslint-plugin-react-refresh": "^0.4.9",
     "fake-indexeddb": "^6.2.8",
     "globals": "^15.9.0",
     "jsdom": "^26.1.0",
+    "kokoro-js": "1.2.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.0.1",
     "vite": "^6.4.6",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"

@@ -14,6 +14,16 @@ coverage
 *.local
 *.tsbuildinfo
 
+# Local environment configuration
+.env
+.env.*
+!.env.example
+!.env.production
+.vercel/
+
+# Signed bundles are hosted separately in Vercel Blob
+/public/experimental/kokoro-tts/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

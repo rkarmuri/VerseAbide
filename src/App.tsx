@@ -35,8 +35,13 @@ import { manualAttribution, manualTranslationTag, weeklyAttribution } from './sc
 import { ManualAttribution, ManualTranslationTag } from './ManualAttribution'
 import WeeklyAttribution from './WeeklyAttribution'
 import ReferencePage from './ReferencePage'
-import { bookAbbreviation, bookTestament, parseReference, type ReferenceTarget } from './referenceUtils'
-import versewellIcon from './assets/VerseWell Favicon.png'
+import { bookAbbreviation, bookTestament, formatSpokenReference, parseReference, type ReferenceTarget } from './referenceUtils'
+import type { KokoroAppRuntime } from './ai-voice/kokoro/production/appRuntime'
+import type { PlaybackStatus, Voice as KokoroVoice } from './ai-voice/kokoro/production/controller'
+import type { DownloadProgress } from './ai-voice/kokoro/production/protocol'
+import { kokoroReleaseConfigured } from './ai-voice/kokoro/production/releaseConfig'
+import { readRenamedPreference } from './legacyStorage'
+import verseAbideIcon from './assets/VerseAbide Favicon.png'
 import './App.css'
 
 const destinations = [
@@ -239,8 +244,13 @@ type ThemeMode = 'system' | 'light' | 'dark'
 const SCRIPTURES_KEY = 'scripture-memory.scriptures.v1'
 const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
-const THEME_KEY = 'versewell.theme.v1'
+const SPEECH_ENGINE_KEY = 'verseabide.speech-engine.v1'
+const KOKORO_VOICE_KEY = 'verseabide.kokoro-voice.v1'
+const PLAYBACK_SPEED_KEY = 'verseabide.playback-speed.v1'
+const THEME_KEY = 'verseabide.theme.v1'
 const MAX_AUDIO_FILE_SIZE = 25 * 1024 * 1024
+type SpeechEngine = 'native' | 'kokoro'
+type PlaybackSpeed = 0.75 | 1 | 1.25 | 1.5
 const esvBible = {
   code: 'ESV',
   label: 'English Standard Version',
@@ -387,9 +397,35 @@ function readVoicePreference(): { voiceURI: string; error: string | null } {
   }
 }
 
+function readSpeechEnginePreference(): SpeechEngine {
+  try {
+    return readRenamedPreference(SPEECH_ENGINE_KEY, 'speech-engine.v1') === 'kokoro' ? 'kokoro' : 'native'
+  } catch {
+    return 'native'
+  }
+}
+
+function readKokoroVoicePreference(): KokoroVoice {
+  try {
+    const saved = readRenamedPreference(KOKORO_VOICE_KEY, 'kokoro-voice.v1')
+    return saved === 'am_michael' ? 'am_michael' : 'af_heart'
+  } catch {
+    return 'af_heart'
+  }
+}
+
+function readPlaybackSpeedPreference(): PlaybackSpeed {
+  try {
+    const saved = Number(readRenamedPreference(PLAYBACK_SPEED_KEY, 'playback-speed.v1'))
+    return saved === 0.75 || saved === 1.25 || saved === 1.5 ? saved : 1
+  } catch {
+    return 1
+  }
+}
+
 function readThemePreference(): { mode: ThemeMode; error: string | null } {
   try {
-    const saved = window.localStorage.getItem(THEME_KEY)
+    const saved = readRenamedPreference(THEME_KEY, 'theme.v1')
     return {
       mode: saved === 'light' || saved === 'dark' ? saved : 'system',
       error: null,
@@ -568,6 +604,18 @@ function App() {
   } | null>(null)
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
   const [selectedVoiceURI, setSelectedVoiceURI] = useState(initialData.voiceURI)
+  const [speechEngine, setSpeechEngine] = useState<SpeechEngine>(readSpeechEnginePreference)
+  const [kokoroVoice, setKokoroVoice] = useState<KokoroVoice>(readKokoroVoicePreference)
+  const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(readPlaybackSpeedPreference)
+  const [kokoroAction, setKokoroAction] = useState<'idle' | 'downloading' | 'preparing' | 'removing'>('idle')
+  const [kokoroStatusMessage, setKokoroStatusMessage] = useState('')
+  const [kokoroDownloadProgress, setKokoroDownloadProgress] = useState<DownloadProgress | null>(null)
+  const [activeKokoroVersion, setActiveKokoroVersion] = useState<string | null>(null)
+  const [kokoroRuntimeReady, setKokoroRuntimeReady] = useState(false)
+  const [kokoroPlaybackStatus, setKokoroPlaybackStatus] = useState<PlaybackStatus>({
+    mode: 'idle', sequence: 0, total: 0, ready: 0, inFlight: false,
+    buffering: false, ttfaMs: null,
+  })
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialData.themeMode)
   const [audioMessage, setAudioMessage] = useState<string | null>(null)
   const [player, setPlayer] = useState<PlaylistState>({
@@ -602,6 +650,8 @@ function App() {
   const verseEditOpenerRef = useRef<HTMLElement | null>(null)
   const speechRequestRef = useRef(0)
   const activeSpeechRef = useRef<{ scripture: Scripture; continuePlaylist: boolean } | null>(null)
+  const kokoroRuntimeRef = useRef<KokoroAppRuntime | null>(null)
+  const kokoroActiveRef = useRef(false)
   const uploadedAudioRef = useRef<HTMLAudioElement | null>(null)
   const uploadedAudioUrlRef = useRef<string | null>(null)
   const versePlayCountRef = useRef(versePlayCount)
@@ -642,6 +692,50 @@ function App() {
     const timer = window.setInterval(clean, 60 * 60 * 1000)
     return () => { active = false; window.clearInterval(timer) }
   }, [])
+
+  useEffect(() => {
+    if (!kokoroReleaseConfigured() || pathname !== '/settings' || kokoroRuntimeRef.current) return
+    let active = true
+    void import('./ai-voice/kokoro/production/appRuntime').then(({ KokoroAppRuntime: Runtime }) => {
+      if (!active || kokoroRuntimeRef.current) return
+      const runtime = new Runtime((status) => {
+        setKokoroPlaybackStatus(status)
+        if (status.mode === 'playing') setIsSpeaking(true)
+        if (status.mode === 'idle' || status.mode === 'ended' || status.mode === 'error') setIsSpeaking(false)
+        if (status.message) setAudioMessage(status.message)
+        if (status.mode === 'paused' && status.message && !playerRef.current.isPaused) {
+          updatePlayer((current) => ({ ...current, isPaused: true }))
+        }
+      })
+      runtime.setPlaybackRate(playbackSpeed)
+      kokoroRuntimeRef.current = runtime
+      setKokoroRuntimeReady(true)
+    }).catch((error: unknown) => {
+      if (active) setKokoroStatusMessage(`Kokoro could not be loaded: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    return () => { active = false }
+  }, [pathname, playbackSpeed])
+
+  useEffect(() => {
+    kokoroRuntimeRef.current?.setPlaybackRate(playbackSpeed)
+    if (uploadedAudioRef.current) uploadedAudioRef.current.playbackRate = playbackSpeed
+  }, [playbackSpeed])
+
+  useEffect(() => () => {
+    kokoroRuntimeRef.current?.dispose()
+    kokoroRuntimeRef.current = null
+  }, [])
+
+  useEffect(() => {
+    if (pathname !== '/settings' || !kokoroRuntimeReady) return
+    let active = true
+    void kokoroRuntimeRef.current?.activeVersion().then((version) => {
+      if (active) setActiveKokoroVersion(version)
+    }).catch((error: unknown) => {
+      if (active) setKokoroStatusMessage(error instanceof Error ? error.message : String(error))
+    })
+    return () => { active = false }
+  }, [pathname, kokoroRuntimeReady])
 
   useEffect(() => () => playerGestureCleanupRef.current?.(), [])
 
@@ -978,6 +1072,8 @@ function App() {
     if (clearQueue) preparedQueueRef.current = false
     speechRequestRef.current += 1
     activeSpeechRef.current = null
+    if (kokoroActiveRef.current) kokoroRuntimeRef.current?.stop()
+    kokoroActiveRef.current = false
     window.speechSynthesis?.cancel()
     stopUploadedAudio()
     setIsSpeaking(false)
@@ -1047,6 +1143,7 @@ function App() {
       const audio = new Audio(audioUrl)
       uploadedAudioRef.current = audio
       audio.volume = recordingVolumeRef.current
+      audio.playbackRate = playbackSpeed
       const updateRecordingProgress = () => {
         if (uploadedAudioRef.current !== audio) return
         setRecordingProgress({
@@ -1090,26 +1187,41 @@ function App() {
     }
   }
 
-  function speakScripture(scripture: Scripture, continuePlaylist = false, repeating = false, esvAudio?: Blob): boolean {
+  function playEsvNarration(scripture: Scripture, requestId: number, continuePlaylist: boolean, esvAudio?: Blob) {
+    setIsSpeaking(true)
+    void (esvAudio ? Promise.resolve(esvAudio) : fetchEsvAudio(scripture.reference)).then((blob) => {
+      if (requestId === speechRequestRef.current) {
+        void playAudioBlob(blob, scripture, requestId, continuePlaylist, 'ESV audio could not be played. Please try again.')
+      }
+    }).catch((reason: unknown) => {
+      failUploadedAudio(requestId, continuePlaylist, reason instanceof Error ? reason.message : 'ESV audio could not be loaded.')
+    })
+  }
+
+  function speakScripture(
+    scripture: Scripture,
+    continuePlaylist = false,
+    repeating = false,
+    esvAudio?: Blob,
+    allowKokoro = true,
+    nativeFallbackNotice?: string,
+  ): boolean {
     if (!repeating) currentPlayRef.current = 1
-    if (scripture.translation.trim().toUpperCase() === 'ESV' && !scripture.isManual && !scripture.audioId) {
+    if (kokoroActiveRef.current) kokoroRuntimeRef.current?.stop()
+    kokoroActiveRef.current = false
+    const hasEsvNarration = scripture.translation.trim().toUpperCase() === 'ESV' && !scripture.isManual && !scripture.audioId
+    const canUseKokoro = allowKokoro && speechEngine === 'kokoro' && kokoroRuntimeRef.current !== null
+    if (typeof window.speechSynthesis === 'undefined' && hasEsvNarration && !canUseKokoro) {
       window.dispatchEvent(new Event('practice-stop-audio'))
       stopUploadedAudio()
-      window.speechSynthesis?.cancel()
       activeSpeechRef.current = null
       const requestId = ++speechRequestRef.current
-      setAudioMessage(null)
+      setAudioMessage(`${nativeFallbackNotice ? `${nativeFallbackNotice} ` : ''}Device speech is unavailable. Playing ESV audio without the reference.`)
       setIsSpeaking(true)
-      void (esvAudio ? Promise.resolve(esvAudio) : fetchEsvAudio(scripture.reference)).then((blob) => {
-        if (requestId === speechRequestRef.current) {
-          void playAudioBlob(blob, scripture, requestId, continuePlaylist, 'ESV audio could not be played. Please try again.')
-        }
-      }).catch((reason: unknown) => {
-        failUploadedAudio(requestId, continuePlaylist, reason instanceof Error ? reason.message : 'ESV audio could not be loaded.')
-      })
+      playEsvNarration(scripture, requestId, continuePlaylist, esvAudio)
       return true
     }
-    if (!('speechSynthesis' in window)) {
+    if (typeof window.speechSynthesis === 'undefined' && !canUseKokoro) {
       setAudioMessage('Audio playback is not supported in this browser.')
       return false
     }
@@ -1117,24 +1229,58 @@ function App() {
     window.dispatchEvent(new Event('practice-stop-audio'))
     stopUploadedAudio()
     const requestId = ++speechRequestRef.current
-    const utterance = new SpeechSynthesisUtterance(
-      scripture.audioId
-        ? scripture.reference
-        : `${scripture.reference}. ${scripture.text}`,
-    )
-    utterance.voice =
-      availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
-    if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
-    utterance.onend = () => {
+    const spokenReference = formatSpokenReference(scripture.reference)
+    const speechText = scripture.audioId || hasEsvNarration
+      ? spokenReference
+      : `${spokenReference}. ${scripture.text}`
+    function finishSpokenPart() {
       if (requestId !== speechRequestRef.current) return
       activeSpeechRef.current = null
       if (scripture.audioId) {
         void playUploadedAudio(scripture, scripture.audioId, requestId, continuePlaylist)
-        return
+      } else if (hasEsvNarration) {
+        playEsvNarration(scripture, requestId, continuePlaylist, esvAudio)
+      } else {
+        setIsSpeaking(false)
+        finishScripture(scripture, continuePlaylist)
       }
-      setIsSpeaking(false)
-      finishScripture(scripture, continuePlaylist)
     }
+
+    if (allowKokoro && speechEngine === 'kokoro') {
+      const runtime = kokoroRuntimeRef.current
+      if (!runtime) {
+        setAudioMessage('Kokoro is not ready. Using your device voice instead.')
+        return speakScripture(scripture, continuePlaylist, repeating, esvAudio, false, 'Kokoro is not ready. Using your device voice instead.')
+      }
+      setAudioMessage(null)
+      setIsSpeaking(true)
+      kokoroActiveRef.current = true
+      activeSpeechRef.current = { scripture, continuePlaylist }
+      runtime.play(speechText, kokoroVoice, {
+        onEnded: () => {
+          if (requestId !== speechRequestRef.current) return
+          kokoroActiveRef.current = false
+          finishSpokenPart()
+        },
+        onError: (error) => {
+          if (requestId !== speechRequestRef.current) return
+          kokoroActiveRef.current = false
+          activeSpeechRef.current = null
+          const notice = `Kokoro could not play this verse (${error.message}).${typeof window.speechSynthesis === 'undefined' ? '' : ' Using your device voice instead.'}`
+          speakScripture(scripture, continuePlaylist, repeating, esvAudio, false, notice)
+        },
+      })
+      return true
+    }
+
+    const utterance = new SpeechSynthesisUtterance(
+      speechText,
+    )
+    utterance.rate = playbackSpeed
+    utterance.voice =
+      availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
+    if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
+    utterance.onend = finishSpokenPart
     utterance.onerror = (event) => {
       if (requestId !== speechRequestRef.current) return
       activeSpeechRef.current = null
@@ -1154,7 +1300,7 @@ function App() {
     window.speechSynthesis?.cancel()
     activeSpeechRef.current = { scripture, continuePlaylist }
     window.speechSynthesis.speak(utterance)
-    setAudioMessage(null)
+    setAudioMessage(nativeFallbackNotice ?? null)
     setIsSpeaking(true)
     return true
   }
@@ -1286,6 +1432,8 @@ function App() {
       if (current.isPaused) {
         if (uploadedAudioRef.current) {
           void resumeUploadedAudio()
+        } else if (kokoroActiveRef.current) {
+          kokoroRuntimeRef.current?.resume()
         } else {
           window.speechSynthesis?.resume()
         }
@@ -1293,6 +1441,8 @@ function App() {
       } else {
         if (uploadedAudioRef.current) {
           uploadedAudioRef.current.pause()
+        } else if (kokoroActiveRef.current) {
+          kokoroRuntimeRef.current?.pause()
         } else {
           window.speechSynthesis?.pause()
         }
@@ -1929,6 +2079,8 @@ function App() {
     if (isSpeaking) {
       speechRequestRef.current += 1
       activeSpeechRef.current = null
+      if (kokoroActiveRef.current) kokoroRuntimeRef.current?.stop()
+      kokoroActiveRef.current = false
       window.speechSynthesis?.cancel()
       stopUploadedAudio()
       setIsSpeaking(false)
@@ -2084,6 +2236,114 @@ function App() {
     }
   }
 
+  function chooseSpeechEngine(engine: SpeechEngine) {
+    if (engine === 'kokoro' && !kokoroReleaseConfigured()) {
+      setKokoroStatusMessage('Kokoro is not configured for this release. Device speech remains available.')
+      return
+    }
+    stopPlaylist()
+    setSpeechEngine(engine)
+    try {
+      window.localStorage.setItem(SPEECH_ENGINE_KEY, engine)
+      setStorageMessage(null)
+      setKokoroStatusMessage('')
+    } catch {
+      setStorageMessage('Could not save your preferred voice engine. Check your browser storage settings.')
+    }
+  }
+
+  function chooseKokoroVoice(voice: KokoroVoice) {
+    stopPlaylist()
+    setKokoroVoice(voice)
+    try {
+      window.localStorage.setItem(KOKORO_VOICE_KEY, voice)
+      setStorageMessage(null)
+    } catch {
+      setStorageMessage('Could not save your preferred AI voice. Check your browser storage settings.')
+    }
+  }
+
+  function choosePlaybackSpeed(speed: PlaybackSpeed) {
+    setPlaybackSpeed(speed)
+    try {
+      window.localStorage.setItem(PLAYBACK_SPEED_KEY, String(speed))
+      setStorageMessage(null)
+    } catch {
+      setStorageMessage('Could not save your playback speed. Check your browser storage settings.')
+    }
+  }
+
+  async function downloadKokoroModel() {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !kokoroReleaseConfigured()) {
+      setKokoroStatusMessage('Kokoro model delivery is not configured for this release.')
+      return
+    }
+    stopPlaylist()
+    setKokoroAction('downloading')
+    setKokoroDownloadProgress(null)
+    setKokoroStatusMessage('Downloading and verifying the Kokoro voice bundle on this device. This is about 121 MiB.')
+    try {
+      const version = await runtime.download(setKokoroDownloadProgress)
+      setActiveKokoroVersion(version)
+      setKokoroStatusMessage(`Kokoro bundle ${version} is verified and stored on this device.`)
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error(String(error))
+      setKokoroDownloadProgress(null)
+      setKokoroStatusMessage(failure.name === 'AbortError'
+        ? 'Kokoro download cancelled.'
+        : `Kokoro download failed: ${failure.message}`)
+    } finally {
+      setKokoroAction('idle')
+    }
+  }
+
+  async function prepareKokoroModel() {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !activeKokoroVersion) {
+      setKokoroStatusMessage('Download or repair the Kokoro bundle on this device first.')
+      return
+    }
+    stopPlaylist()
+    setKokoroAction('preparing')
+    setKokoroStatusMessage('Preparing the local voice engine. Keep VerseAbide open.')
+    try {
+      await runtime.prepare()
+      setKokoroStatusMessage(`Kokoro is ready for local playback using ${globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? 'two' : 'one'} thread(s).`)
+    } catch (error) {
+      setKokoroStatusMessage(`Kokoro could not be prepared: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setKokoroAction('idle')
+    }
+  }
+
+  function cancelKokoroDownload() {
+    kokoroRuntimeRef.current?.cancelDownload()
+    setKokoroStatusMessage('Cancelling Kokoro download…')
+  }
+
+  async function removeKokoroModel() {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !activeKokoroVersion ||
+        !window.confirm('Remove the downloaded Kokoro model and voice data from this device? You can download it again later.')) return
+    stopPlaylist()
+    setKokoroAction('removing')
+    setKokoroStatusMessage('Removing Kokoro voice data from this device.')
+    try {
+      await runtime.removeModel()
+      setActiveKokoroVersion(null)
+      setKokoroPlaybackStatus({
+        mode: 'idle', sequence: 0, total: 0, ready: 0,
+        inFlight: false, buffering: false, ttfaMs: null,
+      })
+      setKokoroStatusMessage('Kokoro model and voice data were removed from this device.')
+    } catch (error) {
+      setKokoroStatusMessage(`Kokoro data could not be fully removed: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setKokoroAction('idle')
+    }
+  }
+
   function chooseTheme(mode: ThemeMode) {
     setThemeMode(mode)
     try {
@@ -2219,7 +2479,7 @@ function App() {
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseAbide home" onClick={(event) => followDestination(event, '/')}>
           <span className="brand-logo-frame">
-            <img className="brand-logo" src={versewellIcon} alt="VerseAbide logo" />
+            <img className="brand-logo" src={verseAbideIcon} alt="VerseAbide logo" />
           </span>
           <span className="brand-name">VerseAbide</span>
         </a>
@@ -2364,6 +2624,116 @@ function App() {
               <div className="settings-row">
                 <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 4 6 4 9s-1 6-4 9c-3-3-4-6-4-9s1-6 4-9z" /></svg></span>
                 <div><h3>App Language</h3><p>English</p></div>
+              </div>
+            </div>
+            <h2 className="settings-section-title">Listening voices</h2>
+            <div className="settings-card kokoro-settings-card">
+              <div className="kokoro-settings-controls">
+                <label>
+                  Voice engine
+                  <select
+                    value={speechEngine}
+                    onChange={(event) => chooseSpeechEngine(event.target.value === 'kokoro' ? 'kokoro' : 'native')}
+                  >
+                    <option value="native">Device voice (default)</option>
+                    <option value="kokoro" disabled={!kokoroReleaseConfigured()}>Kokoro AI voice (local)</option>
+                  </select>
+                </label>
+                <label>
+                  Kokoro voice
+                  <select
+                    value={kokoroVoice}
+                    onChange={(event) => {
+                      if (event.target.value === 'af_heart' || event.target.value === 'am_michael') {
+                        chooseKokoroVoice(event.target.value)
+                      }
+                    }}
+                  >
+                    <option value="af_heart">Heart (American female)</option>
+                    <option value="am_michael">Michael (American male)</option>
+                  </select>
+                </label>
+                <label>
+                  Playback speed
+                  <select
+                    value={playbackSpeed}
+                    onChange={(event) => {
+                      const speed = Number(event.target.value)
+                      if (speed === 0.75 || speed === 1 || speed === 1.25 || speed === 1.5) {
+                        choosePlaybackSpeed(speed)
+                      }
+                    }}
+                  >
+                    <option value="0.75">0.75×</option>
+                    <option value="1">1× (normal)</option>
+                    <option value="1.25">1.25×</option>
+                    <option value="1.5">1.5×</option>
+                  </select>
+                </label>
+                <p>Kokoro is optional. Download and prepare it here before local playback. The device voice remains the default and is used automatically if Kokoro is unavailable.</p>
+                <div className="kokoro-settings-actions">
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    onClick={() => void downloadKokoroModel()}
+                    disabled={!kokoroReleaseConfigured() || !kokoroRuntimeReady || kokoroAction !== 'idle'}
+                  >
+                    {activeKokoroVersion ? 'Download or repair model (~121 MiB)' : 'Download model (~121 MiB)'}
+                  </button>
+                  {kokoroAction === 'downloading' && (
+                    <button className="button button-secondary" type="button" onClick={cancelKokoroDownload}>
+                      Cancel download
+                    </button>
+                  )}
+                  {activeKokoroVersion && (
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      onClick={() => void removeKokoroModel()}
+                      disabled={!kokoroRuntimeReady || kokoroAction !== 'idle'}
+                    >
+                      {kokoroAction === 'removing' ? 'Removing local voice…' : 'Remove downloaded model'}
+                    </button>
+                  )}
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    onClick={() => void prepareKokoroModel()}
+                    disabled={!activeKokoroVersion || !kokoroRuntimeReady || kokoroAction !== 'idle'}
+                  >
+                    {kokoroAction === 'preparing' ? 'Preparing local voice…' : 'Prepare local voice'}
+                  </button>
+                </div>
+                {kokoroAction === 'downloading' && kokoroDownloadProgress && (
+                  <div className="kokoro-download-progress">
+                    <progress
+                      aria-label="Kokoro model download progress"
+                      max={kokoroDownloadProgress.totalBytes}
+                      value={kokoroDownloadProgress.completedBytes}
+                    />
+                    <p>
+                      {Math.floor(kokoroDownloadProgress.completedBytes / kokoroDownloadProgress.totalBytes * 100)}%
+                      {' · '}
+                      {(kokoroDownloadProgress.completedBytes / (1024 * 1024)).toFixed(1)}
+                      {' / '}
+                      {(kokoroDownloadProgress.totalBytes / (1024 * 1024)).toFixed(1)}
+                      {' MiB'}
+                    </p>
+                  </div>
+                )}
+                <p className="kokoro-settings-status" role="status" aria-live="polite">
+                  {!kokoroReleaseConfigured()
+                    ? 'Kokoro is not enabled for this build; device speech is available.'
+                    : kokoroStatusMessage || (activeKokoroVersion
+                      ? `Bundle ${activeKokoroVersion} is stored on this device. Prepare it after opening VerseAbide.`
+                      : 'No Kokoro bundle is installed on this device.')}
+                </p>
+                {kokoroPlaybackStatus.mode === 'playing' && (
+                  <p className="kokoro-settings-status">
+                    Local AI playback · segment {kokoroPlaybackStatus.sequence + 1} of {kokoroPlaybackStatus.total}
+                    {kokoroPlaybackStatus.buffering ? ' · buffering' : ''}
+                  </p>
+                )}
               </div>
             </div>
             <div>
@@ -3459,7 +3829,7 @@ function AddScriptureForm({
   const previewText =
     entryMode === 'manual' ? text.trim() : selectedVerse?.content ?? ''
   const previewSpeech =
-    previewReference && previewText ? `${previewReference}. ${previewText}` : ''
+    previewReference && previewText ? `${formatSpokenReference(previewReference)}. ${previewText}` : ''
   const selectedVerseContent = selectedVerse && (
     <div className="selected-verse-preview">
       <strong>{selectedVerse.reference} — {selectedBible?.code}</strong>
@@ -3888,7 +4258,7 @@ function AddScriptureForm({
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10H4m6-6-6 6 6 6" /></svg>
           </button>
         )}
-        <img src={versewellIcon} alt="" />
+        <img src={verseAbideIcon} alt="" />
         <span aria-hidden="true">VerseAbide</span>
       </div>
       <div className="add-form-heading">

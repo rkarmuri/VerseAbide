@@ -4949,6 +4949,15 @@ body:has(.expanded-player[open]) {
   cursor: pointer;
 }
 .settings-row-action span { margin-left: 4px; font-size: 20px; vertical-align: middle; }
+.kokoro-settings-controls { display: grid; gap: 12px; padding: 14px; }
+.kokoro-settings-controls > label { display: grid; gap: 6px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.kokoro-settings-controls select { min-height: 40px; padding: 8px 10px; border: 1px solid var(--surface-border); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; }
+.kokoro-settings-controls > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.kokoro-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.kokoro-download-progress { display: grid; gap: 4px; }
+.kokoro-download-progress progress { width: 100%; accent-color: var(--green); }
+.kokoro-download-progress p { margin: 0; color: var(--muted); font-size: 12px; }
+.kokoro-settings-status { overflow-wrap: anywhere; }
 
 .library-sidebar { display: contents; }
 .library-sidebar-title, .verse-list-play, .verse-list-options, .library-view-toggle,

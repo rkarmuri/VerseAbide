@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Experimental Kokoro Stage 2B</title>
+  </head>
+  <body>
+    <h1>Experimental Kokoro Stage 2B</h1>
+    <p>Test-only assets. Downloads occur only when requested. Use a secure local origin.</p>
+    <label>Test bundle <select id="bundle"><option value="initial">Initial</option><option value="update">Update</option></select></label>
+    <button id="activate">Download or repair bundle</button>
+    <button id="cancel">Cancel download</button>
+    <button id="prepare">Prepare worker for offline initialization</button>
+    <label>ONNX threads <select id="threads"><option value="1">1 (baseline)</option><option value="2">2 (experimental)</option></select></label>
+    <button id="initialize">Initialize</button>
+    <p id="init-time">Initialization: not run</p>
+    <p id="isolation"></p>
+    <label>Passage (default: Psalm 91, KJV, 16 verses)
+      <textarea id="text" rows="12" cols="60">He that dwelleth in the secret place of the most High shall abide under the shadow of the Almighty.
+I will say of the LORD, He is my refuge and my fortress: my God; in him will I trust.
+Surely he shall deliver thee from the snare of the fowler, and from the noisome pestilence.
+He shall cover thee with his feathers, and under his wings shalt thou trust: his truth shall be thy shield and buckler.
+Thou shalt not be afraid for the terror by night; nor for the arrow that flieth by day;
+Nor for the pestilence that walketh in darkness; nor for the destruction that wasteth at noonday.
+A thousand shall fall at thy side, and ten thousand at thy right hand; but it shall not come nigh thee.
+Only with thine eyes shalt thou behold and see the reward of the wicked.
+Because thou hast made the LORD, which is my refuge, even the most High, thy habitation;
+There shall no evil befall thee, neither shall any plague come nigh thy dwelling.
+For he shall give his angels charge over thee, to keep thee in all thy ways.
+They shall bear thee up in their hands, lest thou dash thy foot against a stone.
+Thou shalt tread upon the lion and adder: the young lion and the dragon shalt thou trample under feet.
+Because he hath set his love upon me, therefore will I deliver him: I will set him on high, because he hath known my name.
+He shall call upon me, and I will answer him: I will be with him in trouble; I will deliver him, and honour him.
+With long life will I satisfy him, and shew him my salvation.</textarea>
+    </label>
+    <label>Voice <select id="voice"><option value="af_heart">Heart</option><option value="am_michael">Michael</option></select></label>
+    <button id="play">Play passage</button>
+    <button id="pause">Pause</button>
+    <button id="resume">Resume</button>
+    <button id="stop">Stop</button>
+    <button id="previous">Previous segment</button>
+    <button id="next">Next segment</button>
+    <label>Segment <input id="segment" type="number" min="1" value="1"></label>
+    <button id="jump">Jump</button>
+    <button id="native">Hand off to native speech</button>
+    <p id="status" role="status">Ready</p>
+    <p id="metrics">No playback yet.</p>
+    <p id="visibility">Page visible</p>
+    <label>Device, OS/browser versions and observations <textarea id="notes" rows="4" cols="60"></textarea></label>
+    <label>Playback event log (copy to your test report) <textarea id="log" rows="8" cols="60" readonly></textarea></label>
+    <audio id="audio"></audio>
+    <script type="module" src="./harness.ts"></script>
+  </body>
+</html>

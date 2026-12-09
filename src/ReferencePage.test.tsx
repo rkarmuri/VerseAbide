@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ReferencePage from './ReferencePage'
-import { parseChapterContent, parseReference } from './referenceUtils'
+import { formatSpokenReference, parseChapterContent, parseReference } from './referenceUtils'
 import * as localBible from './localBible'
 
 const KEY = 'verseabide.reference.v1'
@@ -595,6 +595,17 @@ describe('Reference reader', () => {
 })
 
 describe('Reference parsing', () => {
+  it.each([
+    ['Psalm 23:1', 'Psalm 23 verse 1'],
+    ['John 3:16-18', 'John 3 verse 16 through 18'],
+    ['John 3:16–4:2', 'John 3 verse 16 through 4 verse 2'],
+    ['Romans 8:9b', 'Romans 8 verse 9 b'],
+    ['I Corinthians 13 : 12 (b)', 'I Corinthians 13 verse 12 (b)'],
+    ['A personal note at 10:30', 'A personal note at 10:30'],
+  ])('formats %s for speech without changing the displayed reference', (reference, expected) => {
+    expect(formatSpokenReference(reference)).toBe(expected)
+  })
+
   it('maps supported references and rejects unrecognized or partial input', () => {
     expect(parseReference('John 15:2-3')).toEqual({ chapterId: 'JHN.15', firstVerse: 2, lastVerse: 3, spansChapters: false })
     expect(parseReference('I Corinthians 13 : 12 (b)')).toEqual({ chapterId: '1CO.13', firstVerse: 12, lastVerse: 12, spansChapters: false })

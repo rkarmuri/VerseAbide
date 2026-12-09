@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       {
-        name: 'versewell-bible-api',
+        name: 'verseabide-bible-api',
         configureServer(server) {
           server.middlewares.use((request, response, next) => {
             const requestUrl = Reflect.get(request, 'url')

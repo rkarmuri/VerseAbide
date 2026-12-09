@@ -1,0 +1,163 @@
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import App from '../../../App'
+import type { KokoroPlaybackCallbacks } from '../production/appRuntime'
+import type { PlaybackStatus } from '../production/controller'
+
+let onStatus: ((status: PlaybackStatus) => void) | undefined
+
+const kokoro = vi.hoisted(() => ({
+  play: vi.fn(),
+  stop: vi.fn(),
+  dispose: vi.fn(),
+  setPlaybackRate: vi.fn(),
+}))
+
+vi.mock('../production/releaseConfig', () => ({ kokoroReleaseConfigured: () => true }))
+vi.mock('../production/appRuntime', () => ({
+  KokoroAppRuntime: class {
+    constructor(callback: (status: PlaybackStatus) => void) {
+      onStatus = callback
+    }
+    play = kokoro.play
+    stop = kokoro.stop
+    dispose = kokoro.dispose
+    setPlaybackRate = kokoro.setPlaybackRate
+    activeVersion = async () => null
+  },
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  onStatus = undefined
+  window.history.replaceState(null, '', '/settings')
+  window.localStorage.clear()
+  window.localStorage.setItem('scripture-memory.scriptures.v1', JSON.stringify([{
+    id: 'verse-1',
+    reference: 'John 3:16',
+    translation: 'ESV',
+    text: 'Example verse.',
+    folderId: null,
+    tags: [],
+    audioId: null,
+    isManual: false,
+    practiceCount: 0,
+    rememberedCount: 0,
+    lastPracticedAt: null,
+  }]))
+  vi.stubGlobal('speechSynthesis', {
+    getVoices: () => [],
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    cancel: vi.fn(),
+    speak: vi.fn(),
+  })
+  vi.stubGlobal('SpeechSynthesisUtterance', class {
+    voice = null
+    lang = ''
+    rate = 1
+    onend: (() => void) | null = null
+    constructor(public text: string) {}
+  })
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+  vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:esv'), revokeObjectURL: vi.fn() })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  window.localStorage.clear()
+})
+
+it.each(['kokoro', 'fallback'])('plays the ESV reference with %s before fetching narration', async (engine) => {
+  const playAudio = vi.fn(async () => undefined)
+  vi.stubGlobal('Audio', class {
+    playbackRate = 1
+    volume = 1
+    play = playAudio
+    pause = vi.fn()
+  })
+  const fetchAudio = vi.fn(async () => ({
+    ok: true,
+    blob: async () => new Blob(['narration'], { type: 'audio/mpeg' }),
+  }))
+  vi.stubGlobal('fetch', fetchAudio)
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await user.click(screen.getByRole('button', { name: 'Listen' }))
+
+  expect(kokoro.play).toHaveBeenCalledOnce()
+  expect(kokoro.play.mock.calls[0][0]).toBe('John 3 verse 16')
+  expect(fetchAudio).not.toHaveBeenCalled()
+  const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
+  if (engine === 'fallback') {
+    act(() => callbacks.onError(new Error('Unavailable')))
+    expect(fetchAudio).not.toHaveBeenCalled()
+    const utterance = vi.mocked(window.speechSynthesis.speak).mock.calls[0][0]
+    expect(utterance.text).toBe('John 3 verse 16')
+    act(() => utterance.onend?.(new Event('end') as SpeechSynthesisEvent))
+  } else {
+    act(() => {
+      onStatus?.({ mode: 'ended', sequence: 0, total: 1, ready: 0, inFlight: false, buffering: false, ttfaMs: null })
+      callbacks.onEnded()
+    })
+    expect(screen.getByRole('button', { name: 'Stop listening' })).toBeInTheDocument()
+  }
+  await waitFor(() => expect(playAudio).toHaveBeenCalledOnce())
+  expect(fetchAudio).toHaveBeenCalledOnce()
+  expect(fetchAudio).toHaveBeenCalledWith(expect.stringContaining('reference=John+3%3A16'))
+})
+
+it('stops Kokoro when the user stops the spoken reference', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await user.click(screen.getByRole('button', { name: 'Listen' }))
+  const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
+  await user.click(screen.getByRole('button', { name: 'Stop listening' }))
+  expect(kokoro.stop).toHaveBeenCalledOnce()
+  const fetchAudio = vi.fn()
+  vi.stubGlobal('fetch', fetchAudio)
+  act(() => callbacks.onEnded())
+  expect(fetchAudio).not.toHaveBeenCalled()
+})
+
+it.each(['success', 'failure'])('handles Kokoro %s when device speech is unavailable', async (outcome) => {
+  const playAudio = vi.fn(async () => undefined)
+  vi.stubGlobal('Audio', class {
+    playbackRate = 1
+    volume = 1
+    play = playAudio
+    pause = vi.fn()
+  })
+  vi.stubGlobal('fetch', vi.fn(async () => ({
+    ok: true,
+    blob: async () => new Blob(['narration'], { type: 'audio/mpeg' }),
+  })))
+  Reflect.deleteProperty(window, 'speechSynthesis')
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await user.click(screen.getByRole('button', { name: 'Listen' }))
+  expect(kokoro.play.mock.calls[0][0]).toBe('John 3 verse 16')
+  const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
+  if (outcome === 'success') {
+    act(() => callbacks.onEnded())
+  } else {
+    act(() => callbacks.onError(new Error('Unavailable')))
+    expect(screen.getByText('Kokoro could not play this verse (Unavailable). Device speech is unavailable. Playing ESV audio without the reference.')).toBeInTheDocument()
+  }
+  await waitFor(() => expect(playAudio).toHaveBeenCalledOnce())
+})
