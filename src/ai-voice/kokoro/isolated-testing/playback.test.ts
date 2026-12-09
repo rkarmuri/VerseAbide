@@ -127,6 +127,22 @@ it('reuses cached audio for the same voice and clears it when requested', async 
   expect(engine.requests).toHaveLength(2)
 })
 
+it('reuses the generated first segment when replaying the same verse', async () => {
+  player.start('Example verse.', 'am_michael', 'John 3 verse 16')
+  engine.requests[0].resolve(new Blob(['first']))
+  await vi.waitFor(() => expect(audio.src).toBe('blob:test-0'))
+  audio.dispatchEvent(new Event('ended'))
+  expect(state.mode).toBe('ended')
+
+  player.start('Example verse.', 'am_michael', 'John 3 verse 16')
+  expect(audio.src).toBe('blob:test-1')
+  expect(engine.requests).toHaveLength(1)
+  audio.dispatchEvent(new Event('ended'))
+  player.start('Example verse.', 'am_michael', 'John 3 verse 16')
+  expect(audio.src).toBe('blob:test-2')
+  expect(engine.requests).toHaveLength(1)
+})
+
 it('reports a preparation failure and allows a later playback attempt', async () => {
   player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
   engine.requests[0].reject(new Error('Synthesis failed'))

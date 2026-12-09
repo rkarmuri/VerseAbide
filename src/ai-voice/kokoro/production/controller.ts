@@ -375,6 +375,14 @@ export class PlaybackController {
     this.startedAt = performance.now()
     this.ttfaMs = null
     if (prime) this.primeAudio(this.jobId)
+    if (this.current === 0) {
+      const cached = this.preparedAudio.get(this.cacheKey(this.segments[0], this.voice))
+      if (cached) {
+        this.next = 1
+        this.ready.set(0, URL.createObjectURL(cached))
+        this.playReady()
+      }
+    }
     this.pump()
     this.publish()
   }
