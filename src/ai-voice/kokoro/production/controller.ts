@@ -215,6 +215,7 @@ export class PlaybackController {
   private inFlight = false
   private prewarming = false
   private nextPrewarm?: { text: string; voice: Voice; spokenReference?: string }
+  private upcoming?: { key: string; segment: Segment; voice: Voice; jobId: string; started: boolean }
   private startedAt = 0
   private ttfaMs: number | null = null
   private message?: string
@@ -265,6 +266,22 @@ export class PlaybackController {
       this.publish()
       return
     }
+    const upcoming = this.upcoming
+    if (upcoming?.started && upcoming.key === this.cacheKey(segments[0], voice)) {
+      this.upcoming = undefined
+      this.stop()
+      this.segments = segments
+      this.voice = voice
+      this.current = 0
+      this.next = 1
+      this.jobId = upcoming.jobId
+      this.mode = 'playing'
+      this.startedAt = performance.now()
+      this.ttfaMs = null
+      this.primeAudio(this.jobId)
+      this.publish()
+      return
+    }
     this.stop()
     this.segments = segments
     this.voice = voice
@@ -311,7 +328,24 @@ export class PlaybackController {
 
   clearPreparedAudio(): void {
     this.cancelPrewarm()
+    this.cancelUpcoming()
     this.preparedAudio.clear()
+  }
+
+  prepareUpcoming(text: string, voice: Voice, spokenReference?: string): void {
+    if (this.mode !== 'playing' && this.mode !== 'paused') return
+    const segment = splitPassage(text, spokenReference)[0]
+    const key = this.cacheKey(segment, voice)
+    if (this.upcoming?.key === key) return
+    this.cancelUpcoming()
+    if (this.preparedAudio.has(key)) return
+    this.upcoming = { key, segment, voice, jobId: crypto.randomUUID(), started: false }
+    this.pump()
+  }
+
+  cancelUpcoming(): void {
+    if (this.upcoming?.started) this.engine.cancelSynthesis(this.upcoming.jobId)
+    this.upcoming = undefined
   }
 
   pause(): void {
@@ -400,6 +434,7 @@ export class PlaybackController {
 
   private invalidate(): void {
     if (this.jobId) this.engine.cancelSynthesis(this.jobId)
+    this.cancelUpcoming()
     this.jobId = ''
     this.prewarming = false
     this.nextPrewarm = undefined
@@ -448,7 +483,11 @@ export class PlaybackController {
     if (this.inFlight || !this.jobId ||
         (!this.prewarming && this.mode !== 'playing' && this.mode !== 'paused')) return
     if (this.prewarming && this.next > 0) return
-    if (this.next >= this.segments.length || this.next > this.current + this.maxLookahead ||
+    if (this.next >= this.segments.length) {
+      this.pumpUpcoming()
+      return
+    }
+    if (this.next > this.current + this.maxLookahead ||
         this.ready.size >= this.maxLookahead) return
     const segment = this.segments[this.next++]
     const jobId = this.jobId
@@ -457,13 +496,7 @@ export class PlaybackController {
     void this.engine.synthesize(jobId, segment, this.voice).then(audio => {
       if (jobId !== this.jobId) return
       if (segment.sequence === 0) {
-        const key = this.cacheKey(segment, this.voice)
-        this.preparedAudio.delete(key)
-        this.preparedAudio.set(key, audio)
-        if (this.preparedAudio.size > 3) {
-          const oldest = this.preparedAudio.keys().next().value
-          if (oldest !== undefined) this.preparedAudio.delete(oldest)
-        }
+        this.rememberAudio(this.cacheKey(segment, this.voice), audio)
       }
       this.ready.set(segment.sequence, URL.createObjectURL(audio))
       this.playReady()
@@ -475,6 +508,44 @@ export class PlaybackController {
       this.pump()
       this.publish()
     })
+  }
+
+  private pumpUpcoming(): void {
+    const upcoming = this.upcoming
+    if (!upcoming || upcoming.started || this.prewarming) return
+    upcoming.started = true
+    this.inFlight = true
+    this.publish()
+    void this.engine.synthesize(upcoming.jobId, upcoming.segment, upcoming.voice).then(audio => {
+      if (this.upcoming !== upcoming && this.jobId !== upcoming.jobId) return
+      this.rememberAudio(upcoming.key, audio)
+      if (this.jobId === upcoming.jobId) {
+        this.ready.set(0, URL.createObjectURL(audio))
+        this.playReady()
+      } else {
+        this.upcoming = undefined
+      }
+    }).catch(error => {
+      if (this.jobId === upcoming.jobId) {
+        this.fail(error)
+      } else if (this.upcoming === upcoming) {
+        this.upcoming = undefined
+        this.publish(`Kokoro could not prepare the next verse: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }).finally(() => {
+      this.inFlight = false
+      this.pump()
+      this.publish()
+    })
+  }
+
+  private rememberAudio(key: string, audio: Blob): void {
+    this.preparedAudio.delete(key)
+    this.preparedAudio.set(key, audio)
+    if (this.preparedAudio.size > 3) {
+      const oldest = this.preparedAudio.keys().next().value
+      if (oldest !== undefined) this.preparedAudio.delete(oldest)
+    }
   }
 
   private cacheKey(segment: Segment, voice: Voice): string {

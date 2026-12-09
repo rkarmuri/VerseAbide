@@ -145,6 +145,14 @@ export class KokoroAppRuntime {
     this.playback.cancelPrewarm()
   }
 
+  prepareUpcoming(text: string, voice: Voice, spokenReference?: string): void {
+    if (this.prepared) this.playback.prepareUpcoming(text, voice, spokenReference)
+  }
+
+  cancelUpcoming(): void {
+    this.playback.cancelUpcoming()
+  }
+
   pause(): void {
     this.playback.pause()
   }

@@ -32,6 +32,8 @@ Stage 2B streams bounded segments through one inference worker, with up to two r
 
 When the prepared Kokoro engine is selected, the app may synthesize the start of a visible or selected verse while idle, preparing Heart first and then Michael if selected. Up to three starts are held in memory only, scoped to the text and voice, and are cleared when the model is removed, replaced or the runtime is disposed. Changing the selection or hiding the app cancels pending preparation cooperatively; a running ONNX call may still finish before cancellation takes effect.
 
+During playlist playback, the next verse can be prepared on the same worker after the current verse's segments have been synthesized. Queue changes, pausing and stopping cancel this work cooperatively. Preparation may continue during active background playback, such as while the screen is locked.
+
 ## Development
 
 The historical isolated dependency manifest and lockfile are in `isolated-testing/historical-dependencies/`. The current harness builds against the root project's installed production dependencies and imports the runtime from `production/`. It requires a separate local server mapping the signed fixture's same-origin paths to the previously verified model and data files. Those large assets are not included in the repository. No production screen invokes the harness.

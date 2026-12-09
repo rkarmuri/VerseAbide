@@ -26,6 +26,10 @@ in memory for the session, not stored as recordings. Preparation uses device
 processing and battery; a verse played before its selected voice is ready can
 still have an initial wait.
 
+During Kokoro playlist playback, the player also prepares the next verse when
+the current verse no longer needs the inference worker. Short verses, rapid
+skips, or slower devices may not leave enough time to finish preparation.
+
 ## Test evidence and repeatability
 
 - [Stage 2B validation](./kokoro/isolated-testing/STAGE2B-VALIDATION.md): desktop and physical

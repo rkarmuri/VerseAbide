@@ -12,6 +12,8 @@ const kokoro = vi.hoisted(() => ({
   play: vi.fn(),
   prewarm: vi.fn(),
   cancelPrewarm: vi.fn(),
+  prepareUpcoming: vi.fn(),
+  cancelUpcoming: vi.fn(),
   prepare: vi.fn(async () => undefined),
   activeVersion: vi.fn(async (): Promise<string | null> => null),
   stop: vi.fn(),
@@ -28,6 +30,8 @@ vi.mock('../production/appRuntime', () => ({
     play = kokoro.play
     prewarm = kokoro.prewarm
     cancelPrewarm = kokoro.cancelPrewarm
+    prepareUpcoming = kokoro.prepareUpcoming
+    cancelUpcoming = kokoro.cancelUpcoming
     prepare = kokoro.prepare
     stop = kokoro.stop
     dispose = kokoro.dispose
@@ -194,6 +198,34 @@ it('prepares the selected manual and weekly verses only after the model is ready
   await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
   await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith(verse.text, 'af_heart', 'Deuteronomy 30 verse 11'))
   expect(kokoro.cancelPrewarm).toHaveBeenCalled()
+})
+
+it.each(['manual skip', 'automatic advance'])('prepares the next playlist verse for %s', async (advance) => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  window.localStorage.setItem('scripture-memory.scriptures.v1', JSON.stringify([
+    { id: 'one', reference: 'John 3:16', text: 'First verse.', translation: 'NASB', isManual: true },
+    { id: 'two', reference: 'John 3:17', text: 'Next verse.', translation: 'NASB', isManual: true },
+  ].map(verse => ({
+    folderId: null, tags: [], audioId: null, practiceCount: 0, rememberedCount: 0, lastPracticedAt: null, ...verse,
+  }))))
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await user.click(screen.getByRole('button', { name: 'Play verses' }))
+  await waitFor(() => expect(kokoro.prepareUpcoming).toHaveBeenCalledWith('Next verse.', 'af_heart', 'John 3 verse 17'))
+  kokoro.stop.mockClear()
+  if (advance === 'manual skip') {
+    await user.click(screen.getByRole('button', { name: 'Next verse' }))
+  } else {
+    const callbacks = kokoro.play.mock.calls.at(-1)?.[2] as KokoroPlaybackCallbacks
+    act(() => callbacks.onEnded())
+  }
+  expect(kokoro.stop).not.toHaveBeenCalled()
+  expect(kokoro.play).toHaveBeenLastCalledWith('Next verse.', 'af_heart', expect.any(Object), 'John 3 verse 17')
 })
 
 it.each([

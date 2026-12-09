@@ -899,6 +899,26 @@ function App() {
   const playingScripture = scriptures.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],
   ) ?? playingWeeklyScripture
+  useEffect(() => {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !kokoroModelPrepared || speechEngine !== 'kokoro' ||
+        !player.isPlaying || player.isPaused || !isSpeaking || !kokoroActiveRef.current) return
+    const nextIndex = player.index + 1 < player.scriptureIds.length
+      ? player.index + 1
+      : player.isLoop && player.scriptureIds.length > 1 ? 0 : -1
+    const nextId = player.scriptureIds[nextIndex]
+    const next = scripturesRef.current.find(scripture => scripture.id === nextId) ??
+      weeklyQueueRef.current.find(scripture => scripture.id === nextId)
+    if (!next) return
+    const spokenReference = formatSpokenReference(next.reference)
+    const usesNarration = next.audioId || (next.translation.trim().toUpperCase() === 'ESV' && !next.isManual)
+    try {
+      runtime.prepareUpcoming(usesNarration ? spokenReference : next.text, kokoroVoice, usesNarration ? undefined : spokenReference)
+    } catch (error) {
+      setAudioMessage(`Kokoro could not prepare the next verse: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return () => runtime.cancelUpcoming()
+  }, [player, scriptures, speechEngine, kokoroModelPrepared, kokoroVoice, isSpeaking])
   const playerScripture =
     playingScripture ??
     scriptures.find((scripture) => scripture.id === selectedId) ??
@@ -1247,10 +1267,10 @@ function App() {
     nativeFallbackNotice?: string,
   ): boolean {
     if (!repeating) currentPlayRef.current = 1
-    if (kokoroActiveRef.current) kokoroRuntimeRef.current?.stop()
-    kokoroActiveRef.current = false
     const hasEsvNarration = scripture.translation.trim().toUpperCase() === 'ESV' && !scripture.isManual && !scripture.audioId
     const canUseKokoro = allowKokoro && speechEngine === 'kokoro' && kokoroRuntimeRef.current !== null
+    if (kokoroActiveRef.current && !canUseKokoro) kokoroRuntimeRef.current?.stop()
+    kokoroActiveRef.current = false
     if (typeof window.speechSynthesis === 'undefined' && hasEsvNarration && !canUseKokoro) {
       window.dispatchEvent(new Event('practice-stop-audio'))
       stopUploadedAudio()
