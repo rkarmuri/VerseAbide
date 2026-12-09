@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ExperimentalController, PlaybackController, type PlaybackStatus, type Segment, type Voice } from '../production/controller'
+import { KokoroAppRuntime } from '../production/appRuntime'
 import { TEST_PUBLIC_KEY_SPKI } from './trust'
 
 class FakeEngine extends ExperimentalController {
@@ -60,6 +61,17 @@ it('applies playback speed and rejects unsupported rates', () => {
   expect(() => player.setPlaybackRate(Number.NaN)).toThrow('Playback rate must be between 0.5 and 2.')
 })
 
+it('requests Heart preparation before the selected Michael voice', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(ExperimentalController.prototype, 'initialize').mockResolvedValue('test-version')
+  const prewarm = vi.spyOn(PlaybackController.prototype, 'prewarm').mockImplementation(() => {})
+  const runtime = new KokoroAppRuntime(() => {})
+  await runtime.prepare()
+  runtime.prewarm('Example verse.', 'am_michael', 'John 3 verse 16')
+  expect(prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John 3 verse 16', 'am_michael')
+  runtime.dispose()
+})
+
 it.each(['af_heart', 'am_michael'] as const)('sends the reference and verse together to %s', (voice) => {
   player.start('Example verse.', voice, 'John 3 verse 16')
   expect(engine.requests[0]).toMatchObject({
@@ -113,6 +125,57 @@ it('does not cancel playback when a preparation cleanup runs after play', async 
   expect(engine.cancelled).toHaveLength(0)
   engine.requests[0].resolve(new Blob(['prepared']))
   await vi.waitFor(() => expect(audio.src).toBe('blob:test-0'))
+})
+
+it('prepares Heart before Michael and plays the requested voice', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16', 'am_michael')
+  expect(engine.requests[0].voice).toBe('af_heart')
+  engine.requests[0].resolve(new Blob(['heart']))
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
+  expect(engine.requests[1].voice).toBe('am_michael')
+  engine.requests[1].resolve(new Blob(['michael']))
+  await vi.waitFor(() => expect(state).toMatchObject({ ready: 1, inFlight: false }))
+  player.start('Example verse.', 'am_michael', 'John 3 verse 16')
+  expect(audio.src).toBe('blob:test-1')
+  expect(engine.requests).toHaveLength(2)
+  player.stop()
+  player.start('Example verse.', 'af_heart', 'John 3 verse 16')
+  expect(audio.src).toBe('blob:test-2')
+  expect(engine.requests).toHaveLength(2)
+})
+
+it('adds Michael to an in-progress Heart preparation without restarting it', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16', 'am_michael')
+  expect(engine.requests).toHaveLength(1)
+  expect(engine.cancelled).toHaveLength(0)
+  engine.requests[0].resolve(new Blob(['heart']))
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
+  expect(engine.requests[1].voice).toBe('am_michael')
+})
+
+it('prioritizes requested playback over an unfinished Heart preparation', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16', 'am_michael')
+  const heartJob = engine.requests[0].jobId
+  player.start('Example verse.', 'am_michael', 'John 3 verse 16')
+  expect(engine.cancelled).toContain(heartJob)
+  engine.requests[0].resolve(new Blob(['stale']))
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
+  expect(engine.requests[1].voice).toBe('am_michael')
+  engine.requests[1].resolve(new Blob(['michael']))
+  await vi.waitFor(() => expect(audio.src).toBe('blob:test-0'))
+})
+
+it('plays cached Heart while Michael preparation is still running', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16', 'am_michael')
+  engine.requests[0].resolve(new Blob(['heart']))
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
+  const michaelJob = engine.requests[1].jobId
+  player.start('Example verse.', 'af_heart', 'John 3 verse 16')
+  expect(engine.cancelled).toContain(michaelJob)
+  expect(audio.src).toBe('blob:test-1')
+  engine.requests[1].resolve(new Blob(['stale']))
+  await vi.waitFor(() => expect(state.inFlight).toBe(false))
 })
 
 it('reuses cached audio for the same voice and clears it when requested', async () => {

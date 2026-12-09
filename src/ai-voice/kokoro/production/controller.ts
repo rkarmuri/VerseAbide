@@ -214,6 +214,7 @@ export class PlaybackController {
   private active?: { sequence: number; url: string }
   private inFlight = false
   private prewarming = false
+  private nextPrewarm?: { text: string; voice: Voice; spokenReference?: string }
   private startedAt = 0
   private ttfaMs: number | null = null
   private message?: string
@@ -254,6 +255,7 @@ export class PlaybackController {
         segments.length === this.segments.length &&
         segments.every((segment, index) => segment.text === this.segments[index].text)) {
       this.prewarming = false
+      this.nextPrewarm = undefined
       this.mode = 'playing'
       this.startedAt = performance.now()
       this.ttfaMs = null
@@ -270,12 +272,19 @@ export class PlaybackController {
     this.beginEpoch('playing', true)
   }
 
-  prewarm(text: string, voice: Voice, spokenReference?: string): void {
+  prewarm(text: string, voice: Voice, spokenReference?: string, followUpVoice?: Voice): void {
     if (this.mode === 'playing' || this.mode === 'paused' || this.mode === 'native') return
     const segments = splitPassage(text, spokenReference)
+    const nextPrewarm = followUpVoice && followUpVoice !== voice
+      ? { text, voice: followUpVoice, spokenReference }
+      : undefined
     if (this.prewarming && this.voice === voice &&
         segments.length === this.segments.length &&
-        segments.every((segment, index) => segment.text === this.segments[index].text)) return
+        segments.every((segment, index) => segment.text === this.segments[index].text)) {
+      this.nextPrewarm = nextPrewarm
+      if (this.ready.has(0)) this.continuePrewarming()
+      return
+    }
     this.invalidate()
     this.segments = segments
     this.voice = voice
@@ -284,11 +293,13 @@ export class PlaybackController {
     this.jobId = crypto.randomUUID()
     this.mode = 'idle'
     this.prewarming = true
+    this.nextPrewarm = nextPrewarm
     const cached = this.preparedAudio.get(this.cacheKey(segments[0], voice))
     if (cached) {
       this.next = 1
       this.ready.set(0, URL.createObjectURL(cached))
       this.publish()
+      this.continuePrewarming()
       return
     }
     this.pump()
@@ -391,6 +402,7 @@ export class PlaybackController {
     if (this.jobId) this.engine.cancelSynthesis(this.jobId)
     this.jobId = ''
     this.prewarming = false
+    this.nextPrewarm = undefined
     this.audio.pause()
     this.releaseActive()
     this.audio.removeAttribute('src')
@@ -455,6 +467,7 @@ export class PlaybackController {
       }
       this.ready.set(segment.sequence, URL.createObjectURL(audio))
       this.playReady()
+      this.continuePrewarming()
     }).catch(error => {
       if (jobId === this.jobId) this.fail(error)
     }).finally(() => {
@@ -466,6 +479,13 @@ export class PlaybackController {
 
   private cacheKey(segment: Segment, voice: Voice): string {
     return JSON.stringify([voice, segment.text])
+  }
+
+  private continuePrewarming(): void {
+    if (!this.prewarming || !this.nextPrewarm) return
+    const { text, voice, spokenReference } = this.nextPrewarm
+    this.nextPrewarm = undefined
+    this.prewarm(text, voice, spokenReference)
   }
 
   private fail(error: unknown): void {

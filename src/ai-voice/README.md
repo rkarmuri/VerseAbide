@@ -19,11 +19,12 @@ and fallback.
 
 Once Kokoro is prepared, VerseAbide can generate the start of the selected
 text-to-speech treasure or featured weekly verse ahead of playback while the
-app is visible and idle. In a weekly album it prepares the first matching verse,
+app is visible and idle. Heart is prepared first; if Michael is selected, it is
+prepared afterward. In a weekly album the app prepares the first matching verse,
 or a verse the user focuses or points to. Up to three generated starts are kept
 in memory for the session, not stored as recordings. Preparation uses device
-processing and battery; a verse played before it is ready can still have an
-initial wait.
+processing and battery; a verse played before its selected voice is ready can
+still have an initial wait.
 
 ## Test evidence and repeatability
 

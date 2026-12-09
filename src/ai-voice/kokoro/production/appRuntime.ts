@@ -138,7 +138,7 @@ export class KokoroAppRuntime {
   }
 
   prewarm(text: string, voice: Voice, spokenReference?: string): void {
-    if (this.prepared) this.playback.prewarm(text, voice, spokenReference)
+    if (this.prepared) this.playback.prewarm(text, 'af_heart', spokenReference, voice)
   }
 
   cancelPrewarm(): void {
