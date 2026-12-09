@@ -63,6 +63,7 @@ export class KokoroAppRuntime {
       throw new Error('Kokoro is not configured for this release.')
     }
     if (this.downloadAbort) throw new Error('A Kokoro download is already running.')
+    this.playback.clearPreparedAudio()
     const abort = new AbortController()
     this.downloadAbort = abort
     try {
@@ -98,6 +99,7 @@ export class KokoroAppRuntime {
 
   async removeModel(): Promise<void> {
     this.stop()
+    this.playback.clearPreparedAudio()
     this.engine.dispose()
     this.prepared = false
     this.initialization = null
@@ -125,14 +127,22 @@ export class KokoroAppRuntime {
       return
     }
     this.callbacks = null
-    this.playback.stop()
     this.callbacks = callbacks
     try {
       this.playback.start(text, voice, spokenReference)
     } catch (error) {
       this.callbacks = null
+      this.playback.stop()
       callbacks.onError(errorMessage(error))
     }
+  }
+
+  prewarm(text: string, voice: Voice, spokenReference?: string): void {
+    if (this.prepared) this.playback.prewarm(text, voice, spokenReference)
+  }
+
+  cancelPrewarm(): void {
+    this.playback.cancelPrewarm()
   }
 
   pause(): void {
@@ -155,6 +165,7 @@ export class KokoroAppRuntime {
   dispose(): void {
     this.cancelDownload()
     this.stop()
+    this.playback.clearPreparedAudio()
     this.engine.dispose()
     this.audio.remove()
   }

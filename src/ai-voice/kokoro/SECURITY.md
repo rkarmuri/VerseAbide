@@ -30,6 +30,8 @@ The Kokoro runtime is loaded separately from the native listening path. When Kok
 
 Stage 2B streams bounded segments through one inference worker, with up to two ready segments ahead. Pause does not cancel synthesis; stop, skip, voice changes and native handoff invalidate the old job and release its queued URLs. A running ONNX call cannot be interrupted by this interface: cancellation is cooperative, stale results are discarded, and the next request waits for the old call to settle. The native handoff pauses Kokoro audio before requesting native speech; actual device audio behavior still requires physical-device testing. Preparing a worker online permits verified cached-bundle initialization after the context goes offline; it does not cache or provide an offline application shell.
 
+When the prepared Kokoro engine is selected, the app may synthesize the start of a visible or selected verse while idle. Up to three starts are held in memory only, scoped to the text and voice, and are cleared when the model is removed, replaced or the runtime is disposed. Changing the selection or hiding the app cancels pending preparation cooperatively; a running ONNX call may still finish before cancellation takes effect.
+
 ## Development
 
 The historical isolated dependency manifest and lockfile are in `isolated-testing/historical-dependencies/`. The current harness builds against the root project's installed production dependencies and imports the runtime from `production/`. It requires a separate local server mapping the signed fixture's same-origin paths to the previously verified model and data files. Those large assets are not included in the repository. No production screen invokes the harness.

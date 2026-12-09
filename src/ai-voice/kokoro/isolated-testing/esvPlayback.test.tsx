@@ -10,6 +10,10 @@ let onStatus: ((status: PlaybackStatus) => void) | undefined
 
 const kokoro = vi.hoisted(() => ({
   play: vi.fn(),
+  prewarm: vi.fn(),
+  cancelPrewarm: vi.fn(),
+  prepare: vi.fn(async () => undefined),
+  activeVersion: vi.fn(async (): Promise<string | null> => null),
   stop: vi.fn(),
   dispose: vi.fn(),
   setPlaybackRate: vi.fn(),
@@ -22,15 +26,19 @@ vi.mock('../production/appRuntime', () => ({
       onStatus = callback
     }
     play = kokoro.play
+    prewarm = kokoro.prewarm
+    cancelPrewarm = kokoro.cancelPrewarm
+    prepare = kokoro.prepare
     stop = kokoro.stop
     dispose = kokoro.dispose
     setPlaybackRate = kokoro.setPlaybackRate
-    activeVersion = async () => null
+    activeVersion = kokoro.activeVersion
   },
 }))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  kokoro.activeVersion.mockResolvedValue(null)
   onStatus = undefined
   window.history.replaceState(null, '', '/settings')
   window.localStorage.clear()
@@ -152,6 +160,66 @@ it('combines the reference and text for a weekly verse', async () => {
   await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
   await user.click(screen.getByRole('button', { name: `Play ${verse.reference}, week 1, Adults & Youth` }))
   expect(kokoro.play).toHaveBeenCalledWith(verse.text, 'af_heart', expect.any(Object), 'Deuteronomy 30 verse 11')
+})
+
+it('prepares the selected manual and weekly verses only after the model is ready', async () => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  window.localStorage.setItem('scripture-memory.scriptures.v1', JSON.stringify([{
+    id: 'verse-1',
+    reference: 'John 3:16',
+    translation: 'NASB',
+    text: 'Example verse.',
+    folderId: null,
+    tags: [],
+    audioId: null,
+    isManual: true,
+    practiceCount: 0,
+    rememberedCount: 0,
+    lastPracticedAt: null,
+  }]))
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  expect(kokoro.prewarm).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
+  await waitFor(() => expect(kokoro.prepare).toHaveBeenCalledOnce())
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John 3 verse 16'))
+
+  const verse = weeklySchedule.find(item => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
+  if (!verse) throw new Error('Expected the first 2026 adult verse.')
+  await user.click(screen.getByRole('link', { name: 'Weekly Verses' }))
+  await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith(verse.text, 'af_heart', 'Deuteronomy 30 verse 11'))
+  expect(kokoro.cancelPrewarm).toHaveBeenCalled()
+})
+
+it.each([
+  { translation: 'ESV', isManual: false, audioId: null },
+  { translation: 'NASB', isManual: true, audioId: 'recording-1' },
+])('does not prewarm text when narration or a recording will be used', async (verse) => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  window.localStorage.setItem('scripture-memory.scriptures.v1', JSON.stringify([{
+    id: 'verse-1',
+    reference: 'John 3:16',
+    text: 'Example verse.',
+    folderId: null,
+    tags: [],
+    practiceCount: 0,
+    rememberedCount: 0,
+    lastPracticedAt: null,
+    ...verse,
+  }]))
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  expect(kokoro.prewarm).not.toHaveBeenCalled()
 })
 
 it('stops Kokoro when the user stops the spoken reference', async () => {

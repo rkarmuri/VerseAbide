@@ -539,6 +539,14 @@ function shuffle<T>(items: T[]): T[] {
   return shuffled
 }
 
+function parseWeeklyReference(reference: string): { reference: string; translation: string } {
+  const match = /,\s*(NASB|NLT|ESV)\s*$/i.exec(reference)
+  return {
+    reference: match ? reference.slice(0, match.index) : reference,
+    translation: match?.[1] ?? '',
+  }
+}
+
 function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
   const [referenceOpened, setReferenceOpened] = useState(() => window.location.pathname === '/reference')
@@ -612,6 +620,9 @@ function App() {
   const [kokoroDownloadProgress, setKokoroDownloadProgress] = useState<DownloadProgress | null>(null)
   const [activeKokoroVersion, setActiveKokoroVersion] = useState<string | null>(null)
   const [kokoroRuntimeReady, setKokoroRuntimeReady] = useState(false)
+  const [kokoroModelPrepared, setKokoroModelPrepared] = useState(false)
+  const [weeklyPrewarm, setWeeklyPrewarm] = useState<WeeklyVerse | null>(null)
+  const [pageVisible, setPageVisible] = useState(() => document.visibilityState === 'visible')
   const [kokoroPlaybackStatus, setKokoroPlaybackStatus] = useState<PlaybackStatus>({
     mode: 'idle', sequence: 0, total: 0, ready: 0, inFlight: false,
     buffering: false, ttfaMs: null,
@@ -667,6 +678,12 @@ function App() {
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => {
+    const updateVisibility = () => setPageVisible(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', updateVisibility)
+    return () => document.removeEventListener('visibilitychange', updateVisibility)
   }, [])
 
   useLayoutEffect(() => {
@@ -852,6 +869,29 @@ function App() {
   const selectedScripture =
     filteredScriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0]
+  useEffect(() => {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !kokoroModelPrepared || speechEngine !== 'kokoro' ||
+        !pageVisible || player.isPlaying || isSpeaking) return
+
+    let text: string | undefined
+    let reference: string | undefined
+    if (pathname === '/my-verses' && selectedScripture && !selectedScripture.audioId &&
+        (selectedScripture.isManual || selectedScripture.translation.trim().toUpperCase() !== 'ESV')) {
+      text = selectedScripture.text
+      reference = selectedScripture.reference
+    } else if (pathname === '/verses' && weeklyPrewarm) {
+      text = weeklyPrewarm.text
+      reference = parseWeeklyReference(weeklyPrewarm.reference).reference
+    }
+    if (text === undefined || reference === undefined) return
+    try {
+      runtime.prewarm(text, kokoroVoice, formatSpokenReference(reference))
+    } catch (error) {
+      setAudioMessage(`Kokoro could not prepare this verse: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return () => runtime.cancelPrewarm()
+  }, [pathname, selectedScripture, weeklyPrewarm, kokoroModelPrepared, kokoroVoice, speechEngine, pageVisible, player.isPlaying, isSpeaking])
   const editingScripture = scriptures.find((scripture) => scripture.id === libraryEditingId)
   const playingWeeklyScripture = weeklyQueueRef.current.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],
@@ -1390,11 +1430,11 @@ function App() {
     }
     weeklyAlbumQueueRef.current = restart ? verse.year : null
     weeklyQueueRef.current = queue.map((item) => {
-      const match = /,\s*(NASB|NLT|ESV)\s*$/i.exec(item.reference)
+      const { reference, translation } = parseWeeklyReference(item.reference)
       return {
         id: `weekly:${item.id}`,
-        reference: match ? item.reference.slice(0, match.index) : item.reference,
-        translation: match?.[1] ?? '',
+        reference,
+        translation,
         text: item.text,
         folderId: null,
         tags: [],
@@ -2285,6 +2325,7 @@ function App() {
     setKokoroStatusMessage('Downloading and verifying the Kokoro voice bundle on this device. This is about 121 MiB.')
     try {
       const version = await runtime.download(setKokoroDownloadProgress)
+      setKokoroModelPrepared(false)
       setActiveKokoroVersion(version)
       setKokoroStatusMessage(`Kokoro bundle ${version} is verified and stored on this device.`)
     } catch (error) {
@@ -2309,6 +2350,7 @@ function App() {
     setKokoroStatusMessage('Preparing the local voice engine. Keep VerseAbide open.')
     try {
       await runtime.prepare()
+      setKokoroModelPrepared(true)
       setKokoroStatusMessage(`Kokoro is ready for local playback using ${globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? 'two' : 'one'} thread(s).`)
     } catch (error) {
       setKokoroStatusMessage(`Kokoro could not be prepared: ${error instanceof Error ? error.message : String(error)}`)
@@ -2327,6 +2369,7 @@ function App() {
     if (!runtime || !activeKokoroVersion ||
         !window.confirm('Remove the downloaded Kokoro model and voice data from this device? You can download it again later.')) return
     stopPlaylist()
+    setKokoroModelPrepared(false)
     setKokoroAction('removing')
     setKokoroStatusMessage('Removing Kokoro voice data from this device.')
     try {
@@ -2523,7 +2566,7 @@ function App() {
         {storageMessage && !isPlayerOpen && (
           <p className="notice" role="status">{storageMessage}</p>
         )}
-        {pathname === '/practice' && audioMessage && !hasPlayer && (
+        {(pathname === '/practice' || pathname === '/verses') && audioMessage && !hasPlayer && (
           <p className="notice" role="status">{audioMessage}</p>
         )}
 
@@ -2565,6 +2608,7 @@ function App() {
         {pathname === '/verses' && (
           <WeeklyVerses
             onPlay={playWeeklyVerse}
+            onPrewarm={setWeeklyPrewarm}
             onTogglePlayback={togglePlaylistPlayback}
             activeAlbumYear={playingWeeklyScripture && player.isPlaying ? weeklyAlbumQueueRef.current : null}
             isPaused={player.isPaused}

@@ -210,8 +210,10 @@ export class PlaybackController {
   private current = 0
   private mode: PlaybackStatus['mode'] = 'idle'
   private ready = new Map<number, string>()
+  private readonly preparedAudio = new Map<string, Blob>()
   private active?: { sequence: number; url: string }
   private inFlight = false
+  private prewarming = false
   private startedAt = 0
   private ttfaMs: number | null = null
   private message?: string
@@ -248,11 +250,57 @@ export class PlaybackController {
 
   start(text: string, voice: Voice, spokenReference?: string): void {
     const segments = splitPassage(text, spokenReference)
+    if (this.prewarming && this.voice === voice &&
+        segments.length === this.segments.length &&
+        segments.every((segment, index) => segment.text === this.segments[index].text)) {
+      this.prewarming = false
+      this.mode = 'playing'
+      this.startedAt = performance.now()
+      this.ttfaMs = null
+      this.primeAudio(this.jobId)
+      this.playReady()
+      this.pump()
+      this.publish()
+      return
+    }
     this.stop()
     this.segments = segments
     this.voice = voice
     this.current = 0
     this.beginEpoch('playing', true)
+  }
+
+  prewarm(text: string, voice: Voice, spokenReference?: string): void {
+    if (this.mode === 'playing' || this.mode === 'paused' || this.mode === 'native') return
+    const segments = splitPassage(text, spokenReference)
+    if (this.prewarming && this.voice === voice &&
+        segments.length === this.segments.length &&
+        segments.every((segment, index) => segment.text === this.segments[index].text)) return
+    this.invalidate()
+    this.segments = segments
+    this.voice = voice
+    this.current = 0
+    this.next = 0
+    this.jobId = crypto.randomUUID()
+    this.mode = 'idle'
+    this.prewarming = true
+    const cached = this.preparedAudio.get(this.cacheKey(segments[0], voice))
+    if (cached) {
+      this.next = 1
+      this.ready.set(0, URL.createObjectURL(cached))
+      this.publish()
+      return
+    }
+    this.pump()
+  }
+
+  cancelPrewarm(): void {
+    if (this.prewarming) this.invalidate()
+  }
+
+  clearPreparedAudio(): void {
+    this.cancelPrewarm()
+    this.preparedAudio.clear()
   }
 
   pause(): void {
@@ -334,6 +382,7 @@ export class PlaybackController {
   private invalidate(): void {
     if (this.jobId) this.engine.cancelSynthesis(this.jobId)
     this.jobId = ''
+    this.prewarming = false
     this.audio.pause()
     this.releaseActive()
     this.audio.removeAttribute('src')
@@ -376,7 +425,9 @@ export class PlaybackController {
   }
 
   private pump(): void {
-    if (this.inFlight || !this.jobId || (this.mode !== 'playing' && this.mode !== 'paused')) return
+    if (this.inFlight || !this.jobId ||
+        (!this.prewarming && this.mode !== 'playing' && this.mode !== 'paused')) return
+    if (this.prewarming && this.next > 0) return
     if (this.next >= this.segments.length || this.next > this.current + this.maxLookahead ||
         this.ready.size >= this.maxLookahead) return
     const segment = this.segments[this.next++]
@@ -385,6 +436,15 @@ export class PlaybackController {
     this.publish()
     void this.engine.synthesize(jobId, segment, this.voice).then(audio => {
       if (jobId !== this.jobId) return
+      if (segment.sequence === 0) {
+        const key = this.cacheKey(segment, this.voice)
+        this.preparedAudio.delete(key)
+        this.preparedAudio.set(key, audio)
+        if (this.preparedAudio.size > 3) {
+          const oldest = this.preparedAudio.keys().next().value
+          if (oldest !== undefined) this.preparedAudio.delete(oldest)
+        }
+      }
       this.ready.set(segment.sequence, URL.createObjectURL(audio))
       this.playReady()
     }).catch(error => {
@@ -394,6 +454,10 @@ export class PlaybackController {
       this.pump()
       this.publish()
     })
+  }
+
+  private cacheKey(segment: Segment, voice: Voice): string {
+    return JSON.stringify([voice, segment.text])
   }
 
   private fail(error: unknown): void {

@@ -9,6 +9,7 @@ type Props = {
   verses: WeeklyVerse[]
   onBack: () => void
   onPlay: (verse: WeeklyVerse, queue: WeeklyVerse[], restart?: boolean) => void
+  onPrewarm: (verse: WeeklyVerse | null) => void
   onTogglePlayback: () => void
   activeAlbumYear: number | null
   isPaused: boolean
@@ -31,7 +32,7 @@ const levelIcons: Record<Level, string> = {
   'Preschool Children': 'M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z',
 }
 
-function WeeklyAlbum({ year, verses, onBack, onPlay, onTogglePlayback, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
+function WeeklyAlbum({ year, verses, onBack, onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
   const [level, setLevel] = useState<Level>('All Levels')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('week-ascending')
@@ -51,6 +52,11 @@ function WeeklyAlbum({ year, verses, onBack, onPlay, onTogglePlayback, activeAlb
   useEffect(() => {
     headingRef.current?.focus()
   }, [])
+
+  const firstVisible = visible[0]
+  useEffect(() => {
+    onPrewarm(firstVisible ?? null)
+  }, [firstVisible, onPrewarm])
 
   return (
     <div className="weekly-page weekly-album-view">
@@ -138,7 +144,7 @@ function WeeklyAlbum({ year, verses, onBack, onPlay, onTogglePlayback, activeAlb
             {!canPlay && <p className="weekly-album-audio-note" role="status">Audio playback is not supported in this browser.</p>}
             <ol className="weekly-verse-list">
               {visible.map((verse) => (
-                  <li className="weekly-verse-row" key={verse.id}>
+                  <li className="weekly-verse-row" key={verse.id} onMouseEnter={() => onPrewarm(verse)} onFocus={() => onPrewarm(verse)} onTouchStart={() => onPrewarm(verse)}>
                     <button
                       type="button"
                       className="weekly-row-play"

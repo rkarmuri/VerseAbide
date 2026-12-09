@@ -4,7 +4,7 @@ import { ExperimentalController, PlaybackController, type PlaybackStatus, type S
 import { TEST_PUBLIC_KEY_SPKI } from './trust'
 
 class FakeEngine extends ExperimentalController {
-  requests: { jobId: string; segment: Segment; voice: Voice; resolve: (audio: Blob) => void }[] = []
+  requests: { jobId: string; segment: Segment; voice: Voice; resolve: (audio: Blob) => void; reject: (error: Error) => void }[] = []
   cancelled: string[] = []
 
   constructor() {
@@ -12,7 +12,7 @@ class FakeEngine extends ExperimentalController {
   }
 
   override synthesize(jobId: string, segment: Segment, voice: Voice): Promise<Blob> {
-    return new Promise(resolve => this.requests.push({ jobId, segment, voice, resolve }))
+    return new Promise((resolve, reject) => this.requests.push({ jobId, segment, voice, resolve, reject }))
   }
 
   override cancelSynthesis(jobId: string): void {
@@ -66,6 +66,84 @@ it.each(['af_heart', 'am_michael'] as const)('sends the reference and verse toge
     voice,
     segment: { text: 'John 3 verse 16. Example verse.' },
   })
+})
+
+it('plays an already prepared verse without synthesizing it again', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
+  expect(engine.requests).toHaveLength(1)
+  expect(audio.play).not.toHaveBeenCalled()
+  engine.requests[0].resolve(new Blob(['prepared']))
+  await vi.waitFor(() => expect(state).toMatchObject({ ready: 1, inFlight: false }))
+
+  player.start('Example verse.', 'af_heart', 'John 3 verse 16')
+  expect(audio.src).toBe('blob:test-0')
+  expect(engine.requests).toHaveLength(1)
+  expect(engine.cancelled).toHaveLength(0)
+})
+
+it('continues preparing the same verse if play is pressed before it is ready', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
+  player.start('Example verse.', 'af_heart', 'John 3 verse 16')
+  expect(engine.requests).toHaveLength(1)
+  expect(engine.cancelled).toHaveLength(0)
+  engine.requests[0].resolve(new Blob(['prepared']))
+  await vi.waitFor(() => expect(audio.src).toBe('blob:test-0'))
+})
+
+it('discards a stale preparation when the selected verse or voice changes', async () => {
+  player.prewarm('First verse.', 'af_heart', 'John 3 verse 16')
+  const firstJob = engine.requests[0].jobId
+  player.prewarm('Second verse.', 'am_michael', 'John 3 verse 17')
+  expect(engine.cancelled).toContain(firstJob)
+  engine.requests[0].resolve(new Blob(['stale']))
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
+  expect(engine.requests[1]).toMatchObject({
+    voice: 'am_michael',
+    segment: { text: 'John 3 verse 17. Second verse.' },
+  })
+  expect(audio.play).not.toHaveBeenCalled()
+  player.cancelPrewarm()
+  expect(engine.cancelled).toContain(engine.requests[1].jobId)
+})
+
+it('does not cancel playback when a preparation cleanup runs after play', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
+  player.start('Example verse.', 'af_heart', 'John 3 verse 16')
+  player.cancelPrewarm()
+  expect(engine.cancelled).toHaveLength(0)
+  engine.requests[0].resolve(new Blob(['prepared']))
+  await vi.waitFor(() => expect(audio.src).toBe('blob:test-0'))
+})
+
+it('reuses cached audio for the same voice and clears it when requested', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
+  engine.requests[0].resolve(new Blob(['prepared']))
+  await vi.waitFor(() => expect(state.ready).toBe(1))
+  player.cancelPrewarm()
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
+  expect(engine.requests).toHaveLength(1)
+  player.clearPreparedAudio()
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
+  expect(engine.requests).toHaveLength(2)
+})
+
+it('reports a preparation failure and allows a later playback attempt', async () => {
+  player.prewarm('Example verse.', 'af_heart', 'John 3 verse 16')
+  engine.requests[0].reject(new Error('Synthesis failed'))
+  await vi.waitFor(() => expect(state).toMatchObject({ mode: 'error', message: 'Synthesis failed' }))
+  player.start('Example verse.', 'af_heart', 'John 3 verse 16')
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
+})
+
+it('bounds prepared audio and regenerates an evicted verse', async () => {
+  for (const text of ['First.', 'Second.', 'Third.', 'Fourth.']) {
+    player.prewarm(text, 'af_heart')
+    const request = engine.requests[engine.requests.length - 1]
+    request.resolve(new Blob([text]))
+    await vi.waitFor(() => expect(state).toMatchObject({ ready: 1, inFlight: false }))
+  }
+  player.prewarm('First.', 'af_heart')
+  expect(engine.requests).toHaveLength(5)
 })
 
 it('plays the first segment before completion and applies backpressure while paused', async () => {
