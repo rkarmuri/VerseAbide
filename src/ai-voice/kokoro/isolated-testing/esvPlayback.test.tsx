@@ -181,14 +181,14 @@ it.each(['kokoro', 'fallback'])('plays the ESV reference with %s before fetching
   await user.click(screen.getByRole('button', { name: 'Listen' }))
 
   expect(kokoro.play).toHaveBeenCalledOnce()
-  expect(kokoro.play.mock.calls[0][0]).toBe('John 3 verse 16')
+  expect(kokoro.play.mock.calls[0][0]).toBe('John chapter 3 verse 16')
   expect(fetchAudio).not.toHaveBeenCalled()
   const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
   if (engine === 'fallback') {
     act(() => callbacks.onError(new Error('Unavailable')))
     expect(fetchAudio).not.toHaveBeenCalled()
     const utterance = vi.mocked(window.speechSynthesis.speak).mock.calls[0][0]
-    expect(utterance.text).toBe('John 3 verse 16')
+    expect(utterance.text).toBe('John chapter 3 verse 16')
     act(() => utterance.onend?.(new Event('end') as SpeechSynthesisEvent))
   } else {
     act(() => {
@@ -225,7 +225,7 @@ it.each(['af_heart', 'am_michael'])('combines the reference and text for a manua
   await closeVoiceSetup(user)
   await user.click(screen.getByRole('link', { name: 'My Treasures' }))
   await user.click(screen.getByRole('button', { name: 'Listen' }))
-  expect(kokoro.play).toHaveBeenCalledWith('Example verse.', voice, expect.any(Object), 'John 3 verse 16')
+  expect(kokoro.play).toHaveBeenCalledWith('Example verse.', voice, expect.any(Object), 'John chapter 3 verse 16')
 })
 
 it('combines the reference and text for a weekly verse', async () => {
@@ -240,7 +240,7 @@ it('combines the reference and text for a weekly verse', async () => {
   await user.click(screen.getByRole('link', { name: 'Weekly Verses' }))
   await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
   await user.click(screen.getByRole('button', { name: `Play ${verse.reference}, week 1, Adults & Youth` }))
-  expect(kokoro.play).toHaveBeenCalledWith(verse.text, 'af_heart', expect.any(Object), 'Deuteronomy 30 verse 11')
+  expect(kokoro.play).toHaveBeenCalledWith(verse.text, 'af_heart', expect.any(Object), 'Deuteronomy chapter 30 verse 11')
 })
 
 it('prepares the selected manual and weekly verses only after the model is ready', async () => {
@@ -269,14 +269,14 @@ it('prepares the selected manual and weekly verses only after the model is ready
   await waitFor(() => expect(kokoro.prepare).toHaveBeenCalledOnce())
   await closeVoiceSetup(user)
   await user.click(screen.getByRole('link', { name: 'My Treasures' }))
-  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John 3 verse 16'))
+  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John chapter 3 verse 16'))
 
   const verse = weeklySchedule.find(item => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
   if (!verse) throw new Error('Expected the first 2026 adult verse.')
   await closeVoiceSetup(user)
   await user.click(screen.getByRole('link', { name: 'Weekly Verses' }))
   await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
-  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith(verse.text, 'af_heart', 'Deuteronomy 30 verse 11'))
+  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith(verse.text, 'af_heart', 'Deuteronomy chapter 30 verse 11'))
   expect(kokoro.cancelPrewarm).toHaveBeenCalled()
 })
 
@@ -296,7 +296,7 @@ it('keeps preparing the selected verse in settings after changing voices', async
   await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
   await closeVoiceSetup(user)
   await user.click(screen.getByRole('link', { name: 'My Treasures' }))
-  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John 3 verse 16'))
+  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John chapter 3 verse 16'))
   kokoro.prewarm.mockClear()
   kokoro.cancelPrewarm.mockClear()
   await closeVoiceSetup(user)
@@ -305,7 +305,7 @@ it('keeps preparing the selected verse in settings after changing voices', async
   expect(kokoro.prewarm).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
   await user.selectOptions(screen.getByLabelText('Kokoro voice'), 'am_michael')
-  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'am_michael', 'John 3 verse 16'))
+  await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'am_michael', 'John chapter 3 verse 16'))
   kokoro.prewarm.mockClear()
   kokoro.cancelPrewarm.mockClear()
   await closeVoiceSetup(user)
@@ -313,7 +313,7 @@ it('keeps preparing the selected verse in settings after changing voices', async
   expect(kokoro.cancelPrewarm).not.toHaveBeenCalled()
   expect(kokoro.prewarm).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Play verses' }))
-  expect(kokoro.play).toHaveBeenCalledWith('Example verse.', 'am_michael', expect.any(Object), 'John 3 verse 16')
+  expect(kokoro.play).toHaveBeenCalledWith('Example verse.', 'am_michael', expect.any(Object), 'John chapter 3 verse 16')
 })
 
 it.each(['manual skip', 'automatic advance'])('prepares the next playlist verse for %s', async (advance) => {
@@ -334,7 +334,7 @@ it.each(['manual skip', 'automatic advance'])('prepares the next playlist verse 
   await closeVoiceSetup(user)
   await user.click(screen.getByRole('link', { name: 'My Treasures' }))
   await user.click(screen.getByRole('button', { name: 'Play verses' }))
-  await waitFor(() => expect(kokoro.prepareUpcoming).toHaveBeenCalledWith('Next verse.', 'af_heart', 'John 3 verse 17'))
+  await waitFor(() => expect(kokoro.prepareUpcoming).toHaveBeenCalledWith('Next verse.', 'af_heart', 'John chapter 3 verse 17'))
   kokoro.stop.mockClear()
   if (advance === 'manual skip') {
     await user.click(screen.getByRole('button', { name: 'Next verse' }))
@@ -343,7 +343,7 @@ it.each(['manual skip', 'automatic advance'])('prepares the next playlist verse 
     act(() => callbacks.onEnded())
   }
   expect(kokoro.stop).not.toHaveBeenCalled()
-  expect(kokoro.play).toHaveBeenLastCalledWith('Next verse.', 'af_heart', expect.any(Object), 'John 3 verse 17')
+  expect(kokoro.play).toHaveBeenLastCalledWith('Next verse.', 'af_heart', expect.any(Object), 'John chapter 3 verse 17')
 })
 
 it.each([
@@ -413,7 +413,7 @@ it.each(['success', 'failure'])('handles Kokoro %s when device speech is unavail
   await closeVoiceSetup(user)
   await user.click(screen.getByRole('link', { name: 'My Treasures' }))
   await user.click(screen.getByRole('button', { name: 'Listen' }))
-  expect(kokoro.play.mock.calls[0][0]).toBe('John 3 verse 16')
+  expect(kokoro.play.mock.calls[0][0]).toBe('John chapter 3 verse 16')
   const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
   if (outcome === 'success') {
     act(() => callbacks.onEnded())

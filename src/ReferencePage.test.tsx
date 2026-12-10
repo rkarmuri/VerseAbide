@@ -596,11 +596,12 @@ describe('Reference reader', () => {
 
 describe('Reference parsing', () => {
   it.each([
-    ['Psalm 23:1', 'Psalm 23 verse 1'],
-    ['John 3:16-18', 'John 3 verse 16 through 18'],
-    ['John 3:16–4:2', 'John 3 verse 16 through 4 verse 2'],
-    ['Romans 8:9b', 'Romans 8 verse 9 b'],
-    ['I Corinthians 13 : 12 (b)', 'I Corinthians 13 verse 12 (b)'],
+    ['Psalm 23:1', 'Psalm chapter 23 verse 1'],
+    ['John 3:16-18', 'John chapter 3 verse 16 through 18'],
+    ['John 3:16–4:2', 'John chapter 3 verse 16 through chapter 4 verse 2'],
+    ['Romans 8:9a', 'Romans chapter 8 verse 9 ay'],
+    ['Romans 8:9b', 'Romans chapter 8 verse 9 bee'],
+    ['I Corinthians 13 : 12 (b)', 'I Corinthians chapter 13 verse 12 (b)'],
     ['A personal note at 10:30', 'A personal note at 10:30'],
   ])('formats %s for speech without changing the displayed reference', (reference, expected) => {
     expect(formatSpokenReference(reference)).toBe(expected)

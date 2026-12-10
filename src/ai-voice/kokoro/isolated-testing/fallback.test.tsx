@@ -51,5 +51,5 @@ it('keeps native listening available when the experimental worker cannot start',
   render(<App />)
   await userEvent.click(screen.getByRole('button', { name: 'Listen' }))
   expect(speak).toHaveBeenCalledOnce()
-  expect(speak.mock.calls[0][0].text).toBe('Psalm 23 verse 1. The Lord is my shepherd.')
+  expect(speak.mock.calls[0][0].text).toBe('Psalm chapter 23 verse 1. The Lord is my shepherd.')
 })

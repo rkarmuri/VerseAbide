@@ -350,7 +350,7 @@ describe('VerseAbide application', () => {
     const player = screen.getByRole('region', { name: 'Verse playlist player' })
     await user.selectOptions(within(player).getByLabelText('Plays per verse'), '2')
     await user.click(within(player).getByRole('button', { name: 'Play verses' }))
-    expect(lastUtterance(speech.synthesis).text).toBe('John 3 verse 16')
+    expect(lastUtterance(speech.synthesis).text).toBe('John chapter 3 verse 16')
     expect(lastUtterance(speech.synthesis).rate).toBe(1.5)
     expect(fetch).not.toHaveBeenCalled()
     act(() => lastUtterance(speech.synthesis).onend?.())
@@ -364,7 +364,7 @@ describe('VerseAbide application', () => {
     act(() => audio.instances[0].onended?.())
     expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:verseabide-1')
     expect(speech.synthesis.speak).toHaveBeenCalledTimes(2)
-    expect(lastUtterance(speech.synthesis).text).toBe('John 3 verse 16')
+    expect(lastUtterance(speech.synthesis).text).toBe('John chapter 3 verse 16')
     act(() => lastUtterance(speech.synthesis).onend?.())
     await waitFor(() => expect(audio.instances[1]?.play).toHaveBeenCalledOnce())
     expect(fetch).toHaveBeenCalledTimes(1)
@@ -438,7 +438,7 @@ describe('VerseAbide application', () => {
     act(() => lastUtterance(speech.synthesis).onend?.())
     await waitFor(() => expect(audio.instances[0]?.play).toHaveBeenCalledOnce())
     act(() => audio.instances[0].onended?.())
-    expect(lastUtterance(speech.synthesis).text).toContain('Psalm 23 verse 1')
+    expect(lastUtterance(speech.synthesis).text).toContain('Psalm chapter 23 verse 1')
   })
 
   it('plays ESV audio with a notice when device speech is unavailable', async () => {
@@ -787,7 +787,7 @@ describe('VerseAbide application', () => {
     renderApp('/verses')
     await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
     await user.click(screen.getByRole('button', { name: `Play ${first.reference}, week 1, Adults & Youth` }))
-    expect(lastUtterance(speech.synthesis).text).toBe(`Deuteronomy 30 verse 11. ${first.text}`)
+    expect(lastUtterance(speech.synthesis).text).toBe(`Deuteronomy chapter 30 verse 11. ${first.text}`)
     expect(lastUtterance(speech.synthesis).voice).toBeNull()
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     expect(dock).toBeVisible()
@@ -801,7 +801,7 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeVisible()
     expect(screen.getByText('Playing 2026 Weekly Verses')).toBeInTheDocument()
     await user.click(within(screen.getByRole('region', { name: 'Verse playlist player' })).getByRole('button', { name: 'Next verse' }))
-    expect(lastUtterance(speech.synthesis).text).toContain('Romans 8 verse 8')
+    expect(lastUtterance(speech.synthesis).text).toContain('Romans chapter 8 verse 8')
     expect(within(dock).getByText('Young Children · Jan 4, 2026')).toBeVisible()
     const expanded = await openPlayer(user)
     expect(within(expanded).getByText('Young Children · Jan 4, 2026')).toBeVisible()
@@ -818,7 +818,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('checkbox', { name: /Psalm 23:1/ }))
     await user.click(screen.getByRole('button', { name: 'Practice 1 verse' }))
     await user.click(screen.getByRole('button', { name: /Listen to verse/ }))
-    expect(lastUtterance(speech.synthesis).text).toBe('Psalm 23 verse 1. The Lord is my shepherd.')
+    expect(lastUtterance(speech.synthesis).text).toBe('Psalm chapter 23 verse 1. The Lord is my shepherd.')
     expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBeVisible()
     expect(readStoredScriptures()).toEqual([savedVerse])
   })
@@ -838,7 +838,7 @@ describe('VerseAbide application', () => {
     const calls = speech.synthesis.speak.mock.calls.length
     act(() => lastUtterance(speech.synthesis).onend?.())
     expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls + 1)
-    expect(lastUtterance(speech.synthesis).text).toContain('Romans 8 verse 8.')
+    expect(lastUtterance(speech.synthesis).text).toContain('Romans chapter 8 verse 8.')
     await user.click(within(dock).getByRole('button', { name: 'Repeat playlist' }))
     expect(screen.getByRole('button', { name: 'Loop album' })).toHaveAttribute('aria-pressed', 'false')
     act(() => lastUtterance(speech.synthesis).onend?.())
@@ -854,7 +854,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Shuffle album' }))
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     await user.click(within(dock).getByRole('button', { name: 'Next verse' }))
-    expect(lastUtterance(speech.synthesis).text).toContain('Romans 8 verse 9 b.')
+    expect(lastUtterance(speech.synthesis).text).toContain('Romans chapter 8 verse 9 bee.')
     expect(within(dock).getByText('Young Children · Jan 18, 2026')).toBeVisible()
   })
 
@@ -866,7 +866,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Young Children' }))
     await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'not-a-verse')
     await user.click(screen.getByRole('button', { name: 'Play all' }))
-    expect(lastUtterance(speech.synthesis).text).toBe(`Deuteronomy 30 verse 11. ${first.text}`)
+    expect(lastUtterance(speech.synthesis).text).toBe(`Deuteronomy chapter 30 verse 11. ${first.text}`)
     expect(lastUtterance(speech.synthesis).voice).toBeNull()
     const player = screen.getByRole('region', { name: 'Verse playlist player' })
     expect(within(player).getByText('Now playing')).toBeVisible()
@@ -880,7 +880,7 @@ describe('VerseAbide application', () => {
     expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls)
     expect(within(player).getByText('Verse 1 of 152')).toBeInTheDocument()
     await user.click(within(player).getByRole('button', { name: 'Next verse' }))
-    expect(lastUtterance(speech.synthesis).text).toContain('Romans 8 verse 8.')
+    expect(lastUtterance(speech.synthesis).text).toContain('Romans chapter 8 verse 8.')
     await user.click(within(player).getByRole('button', { name: 'Pause playlist' }))
     expect(screen.getByRole('button', { name: 'Resume playing' })).toBeVisible()
     await user.click(within(player).getByRole('button', { name: 'Resume playlist' }))
@@ -1173,7 +1173,7 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
     act(() => lastUtterance(speech.synthesis).onend?.())
-    expect(lastUtterance(speech.synthesis).text).toContain('John 3 verse 16')
+    expect(lastUtterance(speech.synthesis).text).toContain('John chapter 3 verse 16')
     expect(within(dock).getByText('John 3:16')).toBeInTheDocument()
   })
 
@@ -1611,7 +1611,7 @@ describe('VerseAbide application', () => {
     expect(within(favorites).getByText(weekly.text)).toBeVisible()
     expect(within(favorites).getByText(/NASB 1995 Scripture text/)).toHaveTextContent('All rights reserved.')
     await user.click(within(favorites).getByRole('button', { name: 'Play Psalm 23:1' }))
-    expect(lastUtterance(speech.synthesis).text).toContain('Psalm 23 verse 1')
+    expect(lastUtterance(speech.synthesis).text).toContain('Psalm chapter 23 verse 1')
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     await user.click(within(dock).getByRole('button', { name: 'Shuffle verses' }))
     await user.click(within(dock).getByRole('button', { name: 'Shuffle verses' }))
@@ -2340,7 +2340,7 @@ describe('VerseAbide application', () => {
     await user.type(screen.getByLabelText('Translation'), 'NKJV')
     await user.type(screen.getByLabelText('Verse text'), 'Example text.')
     await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
-    expect(lastUtterance(speech.synthesis).text).toBe('2 Timothy 1 verse 7. Example text.')
+    expect(lastUtterance(speech.synthesis).text).toBe('2 Timothy chapter 1 verse 7. Example text.')
     await reviewManualVerse(user)
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
     expect(readStoredScriptures()[0].reference).toBe('2 Timothy 1:7')
@@ -2395,7 +2395,7 @@ describe('VerseAbide application', () => {
     const audio = setupAudioPlayback()
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     const referenceUtterance = lastUtterance(speech.synthesis)
-    expect(referenceUtterance.text).toBe('Romans 12 verse 12')
+    expect(referenceUtterance.text).toBe('Romans chapter 12 verse 12')
     expect(screen.getByRole('slider', { name: 'Recording volume' })).toBeDisabled()
     expect(screen.queryByLabelText('Recording playback time')).not.toBeInTheDocument()
 
@@ -2436,7 +2436,7 @@ describe('VerseAbide application', () => {
     const callsBeforeRepeat = speech.synthesis.speak.mock.calls.length
     act(() => audio.instances[1].onended?.())
     expect(speech.synthesis.speak).toHaveBeenCalledTimes(callsBeforeRepeat + 1)
-    expect(lastUtterance(speech.synthesis).text).toBe('Romans 12 verse 12')
+    expect(lastUtterance(speech.synthesis).text).toBe('Romans chapter 12 verse 12')
     act(() => lastUtterance(speech.synthesis).onend?.())
     await waitFor(() => expect(audio.instances[2]?.play).toHaveBeenCalledOnce())
     act(() => audio.instances[2].onended?.())
@@ -2547,7 +2547,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
 
     expect(lastUtterance(speech.synthesis).text).toBe(
-      'Romans 12 verse 12. Be joyful in hope.',
+      'Romans chapter 12 verse 12. Be joyful in hope.',
     )
     expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('voice-us')
     expect(
@@ -3267,7 +3267,7 @@ describe('VerseAbide application', () => {
     await user.click(within(expandedPlayer).getByRole('button', { name: 'Close player' }))
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     const utterance = lastUtterance(speech.synthesis)
-    expect(utterance.text).toBe('Psalm 23 verse 1. The Lord is my shepherd.')
+    expect(utterance.text).toBe('Psalm chapter 23 verse 1. The Lord is my shepherd.')
     expect(utterance.voice?.voiceURI).toBe('voice-us')
     expect(utterance.lang).toBe('en-US')
     expect(screen.getByRole('button', { name: 'Stop listening' })).toBeInTheDocument()
@@ -3283,7 +3283,7 @@ describe('VerseAbide application', () => {
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Listen' }))
 
-    expect(lastUtterance(speech.synthesis).text).toBe('John 3 verse 16 through 18. Meet at 10:30.')
+    expect(lastUtterance(speech.synthesis).text).toBe('John chapter 3 verse 16 through 18. Meet at 10:30.')
     expect(screen.getByRole('heading', { name: 'John 3:16-18' })).toBeInTheDocument()
   })
 
