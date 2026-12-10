@@ -6,7 +6,8 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 
 - Add verses manually or browse and save ESV verses.
 - Organize and search your collection with folders and tags.
-- Listen to ESV narration, a device voice, or an uploaded recording; repeat each verse and play folders as playlists with shuffle and repeat. Choose playback speed from 0.75× to 1.5×.
+- Mark saved or weekly verses as favorites from Player Settings, then find and play them together in My Treasures.
+- Listen to ESV narration, a device voice, or an uploaded recording; repeat each verse and play folders as playlists with shuffle and repeat. Choose playback speed from 0.5× to 2×.
 - Recognized references are expanded for spoken playback, for example “Psalm 23 verse 1,” while the displayed reference stays unchanged.
 - Saved Bible-added ESV verses speak the reference using the selected voice before playing ESV narration. Uploaded recordings and manually added verses retain their existing playback behavior.
 - Optionally download and prepare a signed Kokoro voice bundle for local playback; device speech remains the default and fallback.
@@ -15,7 +16,7 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 - Read and highlight bundled WEB, ASV, KJV, and BSB chapters in Reference, customize the reading experience, and open the currently playing passage.
 - Use responsive layouts on mobile, tablet, and desktop, with light, dark, or system appearance.
 
-Verses, folders, tags, and existing practice history are stored in the browser's local storage; uploaded audio and practice recordings are stored separately in IndexedDB. Practice recordings expire after 30 days and are deleted while the app is open or the next time it opens; recall marks remain after audio is deleted. Copies downloaded to your device are not automatically deleted. The recall count includes verses already marked remembered in My Treasures, counted once per saved verse or weekly schedule entry. Microphone recording requires permission and a secure connection. Data is not synced between devices and can be lost if browser storage is cleared. Deleting a folder also deletes its verses.
+Verses, folders, tags, favorites, and existing practice history are stored in the browser's local storage; uploaded audio and practice recordings are stored separately in IndexedDB. Practice recordings expire after 30 days and are deleted while the app is open or the next time it opens; recall marks remain after audio is deleted. Copies downloaded to your device are not automatically deleted. The recall count includes verses already marked remembered in My Treasures, counted once per saved verse or weekly schedule entry. Microphone recording requires permission and a secure connection. Data is not synced between devices and can be lost if browser storage is cleared. Deleting a folder also deletes its verses.
 
 Playback continues when navigating between destinations. Refreshing or closing the page stops playback.
 

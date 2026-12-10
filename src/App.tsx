@@ -28,6 +28,7 @@ import WeeklyVerses from './WeeklyVerses'
 import Practice from './Practice'
 import { deleteExpiredPracticeRecordings, deleteTreasurePracticeHistory } from './practiceStorage'
 import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
+import weeklySchedule from './weeklySchedule.json'
 import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
 import PlayerQueue from './PlayerQueue'
 import { moveInOrder } from './playlistOrder'
@@ -158,6 +159,10 @@ type WeeklyPlayerScripture = Scripture & {
   schedule: Pick<WeeklyVerse, 'audience' | 'date' | 'week' | 'type'>
 }
 
+function isWeeklyPlayerScripture(scripture: Scripture): scripture is WeeklyPlayerScripture {
+  return 'schedule' in scripture
+}
+
 const folderIcons = [
   { id: 'folder', label: 'Folder', category: 'Objects', path: 'M3 6h7l2 2h9v10H3z', popular: true },
   { id: 'layers', label: 'Layers', category: 'Objects', path: 'm12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5', popular: true },
@@ -247,10 +252,16 @@ const VOICE_KEY = 'scripture-memory.voice.v1'
 const SPEECH_ENGINE_KEY = 'verseabide.speech-engine.v1'
 const KOKORO_VOICE_KEY = 'verseabide.kokoro-voice.v1'
 const PLAYBACK_SPEED_KEY = 'verseabide.playback-speed.v1'
+const FAVORITES_KEY = 'verseabide.favorites.v1'
 const THEME_KEY = 'verseabide.theme.v1'
 const MAX_AUDIO_FILE_SIZE = 25 * 1024 * 1024
 type SpeechEngine = 'native' | 'kokoro'
-type PlaybackSpeed = 0.75 | 1 | 1.25 | 1.5
+const playbackSpeeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const
+type PlaybackSpeed = (typeof playbackSpeeds)[number]
+
+function isPlaybackSpeed(value: number): value is PlaybackSpeed {
+  return playbackSpeeds.some((speed) => speed === value)
+}
 const esvBible = {
   code: 'ESV',
   label: 'English Standard Version',
@@ -417,7 +428,7 @@ function readKokoroVoicePreference(): KokoroVoice {
 function readPlaybackSpeedPreference(): PlaybackSpeed {
   try {
     const saved = Number(readRenamedPreference(PLAYBACK_SPEED_KEY, 'playback-speed.v1'))
-    return saved === 0.75 || saved === 1.25 || saved === 1.5 ? saved : 1
+    return isPlaybackSpeed(saved) ? saved : 1
   } catch {
     return 1
   }
@@ -547,6 +558,38 @@ function parseWeeklyReference(reference: string): { reference: string; translati
   }
 }
 
+function weeklyPlayerScripture(item: WeeklyVerse): WeeklyPlayerScripture {
+  const { reference, translation } = parseWeeklyReference(item.reference)
+  return {
+    id: `weekly:${item.id}`,
+    reference,
+    translation,
+    text: item.text,
+    folderId: null,
+    tags: [],
+    audioId: null,
+    isManual: true,
+    practiceCount: 0,
+    rememberedCount: 0,
+    lastPracticedAt: null,
+    schedule: { audience: item.audience, date: item.date, week: item.week, type: item.type },
+  }
+}
+
+function readFavorites(): { ids: string[]; error: string | null } {
+  try {
+    const saved = window.localStorage.getItem(FAVORITES_KEY)
+    if (!saved) return { ids: [], error: null }
+    const parsed: unknown = JSON.parse(saved)
+    if (!Array.isArray(parsed) || !parsed.every((id) => typeof id === 'string')) {
+      return { ids: [], error: 'Your favorites could not be read from browser storage.' }
+    }
+    return { ids: [...new Set(parsed)], error: null }
+  } catch {
+    return { ids: [], error: 'Your favorites could not be read from browser storage.' }
+  }
+}
+
 function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
   const [referenceOpened, setReferenceOpened] = useState(() => window.location.pathname === '/reference')
@@ -557,19 +600,25 @@ function App() {
     const folderData = readFolders()
     const voicePreference = readVoicePreference()
     const themePreference = readThemePreference()
+    const favorites = readFavorites()
     return {
       scriptures: scriptureData.scriptures,
       folders: folderData.folders,
       voiceURI: voicePreference.voiceURI,
       themeMode: themePreference.mode,
+      favorites: favorites.ids,
+      favoritesError: favorites.error,
       error:
         scriptureData.error ??
         folderData.error ??
         voicePreference.error ??
-        themePreference.error,
+        themePreference.error ??
+        favorites.error,
     }
   })
   const [scriptures, setScriptures] = useState(initialData.scriptures)
+  const [favoriteIds, setFavoriteIds] = useState(initialData.favorites)
+  const [isFavoritesView, setIsFavoritesView] = useState(false)
   const [folders, setFolders] = useState(initialData.folders)
   const [storageMessage, setStorageMessage] = useState(initialData.error)
   const [query, setQuery] = useState('')
@@ -588,6 +637,7 @@ function App() {
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [isAdding, setIsAdding] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
+  const [isPlayerSettingsOpen, setIsPlayerSettingsOpen] = useState(false)
   const [referenceRequest, setReferenceRequest] = useState<{ target: ReferenceTarget | null; translation?: string; notice?: string; id: number }>({ target: null, id: 0 })
   const [isPlayerMaximized, setIsPlayerMaximized] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
@@ -643,6 +693,7 @@ function App() {
   const playerRef = useRef(player)
   const scripturesRef = useRef(scriptures)
   const weeklyQueueRef = useRef<WeeklyPlayerScripture[]>([])
+  const favoriteQueueRef = useRef<string[]>([])
   const weeklyAlbumQueueRef = useRef<number | null>(null)
   const preparedQueueRef = useRef(false)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
@@ -651,6 +702,8 @@ function App() {
   const aboutDialogRef = useRef<HTMLDialogElement | null>(null)
   const aboutButtonRef = useRef<HTMLButtonElement | null>(null)
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
+  const playerSettingsDialogRef = useRef<HTMLDialogElement | null>(null)
+  const playerSettingsButtonRef = useRef<HTMLButtonElement | null>(null)
   const playerAnimationRef = useRef<Animation | null>(null)
   const playerClosingRef = useRef(false)
   const playerGestureRef = useRef<PlayerGesture | null>(null)
@@ -927,6 +980,20 @@ function App() {
     scriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0] ??
     scriptures[0]
+  const favoriteVerses = favoriteIds.flatMap((id) => {
+    if (id.startsWith('weekly:')) {
+      const verse = weeklySchedule.find((item) => item.id === id.slice(7))
+      return verse ? [weeklyPlayerScripture(verse)] : []
+    }
+    if (id.startsWith('treasure:')) {
+      const verse = scriptures.find((item) => item.id === id.slice(9))
+      return verse ? [verse] : []
+    }
+    return []
+  })
+  const playerFavoriteId = playerScripture
+    ? playingWeeklyScripture ? playerScripture.id : `treasure:${playerScripture.id}`
+    : ''
   const queueIds = player.scriptureIds.length
     ? player.scriptureIds
     : playerScripture && filteredScriptures.some((scripture) => scripture.id === playerScripture.id)
@@ -1091,6 +1158,19 @@ function App() {
   }, [hasPlayer, isPlayerOpen])
 
   useEffect(() => {
+    if (!isPlayerSettingsOpen || !isPlayerOpen || !hasPlayer) return
+    const dialog = playerSettingsDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    dialog.querySelector<HTMLButtonElement>('[data-player-settings-close]')?.focus()
+  }, [hasPlayer, isPlayerOpen, isPlayerSettingsOpen])
+
+  useEffect(() => {
+    if (!isPlayerOpen || !hasPlayer) setIsPlayerSettingsOpen(false)
+  }, [hasPlayer, isPlayerOpen])
+
+  useEffect(() => {
     if (!isPlayerOpen || !hasPlayer) return
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
     if (!themeColor) return
@@ -1151,6 +1231,21 @@ function App() {
         'Could not save your library. Check your browser storage settings.',
       )
       return false
+    }
+  }
+
+  function toggleFavorite(id: string) {
+    if (initialData.favoritesError) {
+      setStorageMessage('Favorites could not be loaded. Check your browser storage before changing them.')
+      return
+    }
+    const next = favoriteIds.includes(id) ? favoriteIds.filter((item) => item !== id) : [...favoriteIds, id]
+    try {
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next))
+      setFavoriteIds(next)
+      setStorageMessage(null)
+    } catch {
+      setStorageMessage('Could not save your favorites. Check your browser storage settings.')
     }
   }
 
@@ -1460,6 +1555,35 @@ function App() {
     startPlaylist(scripture)
   }
 
+  function playFavorite(scripture: Scripture) {
+    const current = playerRef.current
+    if (current.isPlaying && current.scriptureIds[current.index] === scripture.id) {
+      togglePlaylistPlayback()
+      return
+    }
+    if (!('speechSynthesis' in window) && (scripture.translation.trim().toUpperCase() !== 'ESV' || scripture.isManual || scripture.audioId)) {
+      setAudioMessage('Audio playback is not supported in this browser.')
+      return
+    }
+    weeklyQueueRef.current = favoriteVerses.filter(isWeeklyPlayerScripture)
+    weeklyAlbumQueueRef.current = null
+    favoriteQueueRef.current = favoriteVerses.map((item) => item.id)
+    const remaining = favoriteQueueRef.current.filter((id) => id !== scripture.id)
+    preparedQueueRef.current = false
+    updatePlayer((state) => ({
+      ...state,
+      scriptureIds: [scripture.id, ...(state.isShuffle ? shuffle(remaining) : remaining)],
+      index: 0,
+      source: 'Favorites',
+      isPlaying: true,
+      isPaused: false,
+    }))
+    if (!scripture.id.startsWith('weekly:')) setSelectedId(scripture.id)
+    setIsPracticing(false)
+    setIsRevealed(false)
+    speakScripture(scripture, true)
+  }
+
   function playPracticeTreasure(id: string) {
     const scripture = scripturesRef.current.find((item) => item.id === id)
     if (!scripture) {
@@ -1490,23 +1614,7 @@ function App() {
       return
     }
     weeklyAlbumQueueRef.current = restart ? verse.year : null
-    weeklyQueueRef.current = queue.map((item) => {
-      const { reference, translation } = parseWeeklyReference(item.reference)
-      return {
-        id: `weekly:${item.id}`,
-        reference,
-        translation,
-        text: item.text,
-        folderId: null,
-        tags: [],
-        audioId: null,
-        isManual: true,
-        practiceCount: 0,
-        rememberedCount: 0,
-        lastPracticedAt: null,
-        schedule: { audience: item.audience, date: item.date, week: item.week, type: item.type },
-      }
-    })
+    weeklyQueueRef.current = queue.map(weeklyPlayerScripture)
     const first = weeklyQueueRef.current.find((item) => item.id === id)
     if (!first) {
       setAudioMessage('This weekly verse is no longer available.')
@@ -1746,8 +1854,9 @@ function App() {
         currentId,
         ...(isShuffle
           ? shuffle(remaining)
-          : (currentId.startsWith('weekly:') ? weeklyQueueRef.current : filteredScriptures)
-              .map((scripture) => scripture.id)
+          : (current.source === 'Favorites'
+            ? favoriteQueueRef.current
+            : (currentId.startsWith('weekly:') ? weeklyQueueRef.current : filteredScriptures).map((scripture) => scripture.id))
               .filter((id) => id !== currentId)),
       ]
       index = 0
@@ -2217,6 +2326,7 @@ function App() {
   }
 
   function closePlayerDialog() {
+    setIsPlayerSettingsOpen(false)
     const dialog = playerDialogRef.current
     if (playerClosingRef.current) return
     playerClosingRef.current = true
@@ -2237,6 +2347,13 @@ function App() {
     } else {
       finishClosing()
     }
+  }
+
+  function closePlayerSettings() {
+    const dialog = playerSettingsDialogRef.current
+    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+    setIsPlayerSettingsOpen(false)
+    playerSettingsButtonRef.current?.focus()
   }
 
   function startPlayerGesture(event: ReactPointerEvent<HTMLElement>, direction: PlayerGesture['direction']) {
@@ -2627,7 +2744,7 @@ function App() {
         {storageMessage && !isPlayerOpen && !isVoiceSetupOpen && (
           <p className="notice" role="status">{storageMessage}</p>
         )}
-        {(pathname === '/practice' || pathname === '/verses') && audioMessage && !hasPlayer && (
+        {(pathname === '/practice' || pathname === '/verses' || (pathname === '/my-verses' && isFavoritesView)) && audioMessage && !hasPlayer && (
           <p className="notice" role="status">{audioMessage}</p>
         )}
 
@@ -2636,7 +2753,47 @@ function App() {
             onNavigate={followDestination}
           />
         )}
-        {pathname === '/my-verses' && !hasLibraryContent && (
+        {pathname === '/my-verses' && (
+          <div className="favorites-navigation">
+            <button type="button" className="button button-secondary" aria-pressed={isFavoritesView} onClick={() => setIsFavoritesView((value) => !value)}>
+              {isFavoritesView ? '← My Treasures' : `♡ Favorites (${favoriteVerses.length})`}
+            </button>
+          </div>
+        )}
+        {pathname === '/my-verses' && isFavoritesView && (
+          <section className="favorites-view" aria-labelledby="favorites-title">
+            <h1 id="favorites-title">Favorites</h1>
+            <p>Verses you have saved from your treasures and weekly collections.</p>
+            {favoriteVerses.length === 0 ? <p>No favorites yet. Add a verse from Player Settings.</p> : (
+              <ul className="favorites-list">
+                {favoriteVerses.map((verse) => {
+                  const weekly = isWeeklyPlayerScripture(verse) ? verse : null
+                  const favoriteId = weekly ? verse.id : `treasure:${verse.id}`
+                  return (
+                    <li key={favoriteId} className="favorite-card">
+                      <div>
+                        <h2>{verse.reference} <span>{verse.translation}</span></h2>
+                        {weekly && <p className="favorite-meta">Week {weekly.schedule.week} · {formatScheduleDate(weekly.schedule.date)} · {weekly.schedule.audience}</p>}
+                        <p>{verse.text}</p>
+                        {weekly && <p className="favorite-attribution"><WeeklyAttribution reference={`${verse.reference}, ${verse.translation}`} /></p>}
+                        {!weekly && verse.copyright && <p className="favorite-attribution">{verse.copyright}</p>}
+                        {!weekly && isEsvTranslation(verse.translation) && <EsvAttribution className="favorite-attribution" />}
+                        {!weekly && verse.isManual && manualAttribution(verse.translation) && <p className="favorite-attribution"><ManualAttribution translation={verse.translation} /></p>}
+                      </div>
+                      <div className="favorite-actions">
+                        <button className="button button-secondary" type="button" onClick={() => playFavorite(verse)}>
+                          {player.isPlaying && playingScripture?.id === verse.id && !player.isPaused ? 'Pause' : 'Play'} {verse.reference}
+                        </button>
+                        <button className="button button-secondary" type="button" onClick={() => toggleFavorite(favoriteId)} aria-label={`Remove ${verse.reference} from favorites`}>Remove</button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        )}
+        {pathname === '/my-verses' && !isFavoritesView && !hasLibraryContent && (
           <section className="treasures-welcome" aria-labelledby="treasures-welcome-title">
             <h1 id="treasures-welcome-title">My Treasures</h1>
             <p className="treasures-welcome-intro">Your personal library of verses to keep, organize, and practice.</p>
@@ -2856,15 +3013,12 @@ function App() {
                       value={playbackSpeed}
                       onChange={(event) => {
                         const speed = Number(event.target.value)
-                        if (speed === 0.75 || speed === 1 || speed === 1.25 || speed === 1.5) {
+                        if (isPlaybackSpeed(speed)) {
                           choosePlaybackSpeed(speed)
                         }
                       }}
                     >
-                      <option value="0.75">0.75×</option>
-                      <option value="1">1× (normal)</option>
-                      <option value="1.25">1.25×</option>
-                      <option value="1.5">1.5×</option>
+                      {playbackSpeeds.map((speed) => <option key={speed} value={speed}>{speed}×{speed === 1 ? ' (normal)' : ''}</option>)}
                     </select>
                   </div>
                 </div>
@@ -2932,7 +3086,7 @@ function App() {
             <a href="/" onClick={(event) => followDestination(event, '/')}>Go to Home</a>
           </section>
         )}
-        {pathname === '/my-verses' && hasLibraryContent && (
+        {pathname === '/my-verses' && !isFavoritesView && hasLibraryContent && (
         <div className={`workspace is-mobile-${mobileLibraryView}`}>
           <aside className="library-panel" aria-label="Your scripture library">
             <div className="library-header">
@@ -3586,6 +3740,17 @@ function App() {
               <h2 id="expanded-player-title">Verse Player</h2>
               <p>{playingScripture?.id.startsWith('weekly:') ? player.source : folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}</p>
             </div>
+            <button
+              ref={playerSettingsButtonRef}
+              className="player-settings-trigger"
+              type="button"
+              aria-label="Player settings"
+              aria-haspopup="dialog"
+              aria-expanded={isPlayerSettingsOpen}
+              onClick={() => setIsPlayerSettingsOpen(true)}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+            </button>
             <div className="expanded-player-window-actions">
               <button type="button" aria-label="Minimize player" onClick={closePlayerDialog}>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
@@ -3754,6 +3919,57 @@ function App() {
               />
             </div>
           </div>
+          {isPlayerSettingsOpen && <dialog
+            ref={playerSettingsDialogRef}
+            className="player-settings-dialog"
+            aria-labelledby="player-settings-title"
+            onCancel={(event) => { event.preventDefault(); closePlayerSettings() }}
+            onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); closePlayerSettings() } }}
+            onClick={(event) => { if (event.target === event.currentTarget) closePlayerSettings() }}
+          >
+            <div className="player-settings-heading">
+              <span className="player-settings-handle" aria-hidden="true" />
+              <h2 id="player-settings-title">Player Settings</h2>
+              <button type="button" className="player-settings-close" data-player-settings-close aria-label="Close player settings" onClick={closePlayerSettings}>×</button>
+            </div>
+            <div className="player-settings-content">
+              <div className="player-settings-links">
+                <button type="button" onClick={() => openPlayerReference(playerScripture)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
+                  Go to reference <span aria-hidden="true">›</span>
+                </button>
+                <button type="button" onClick={() => toggleFavorite(playerFavoriteId)} aria-pressed={favoriteIds.includes(playerFavoriteId)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg>
+                  {favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} <span aria-hidden="true">›</span>
+                </button>
+              </div>
+              <p className="player-settings-favorites-hint">Find favorites in My Treasures.</p>
+              <div className="player-settings-row player-settings-voice-row">
+                <div><h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>Voice</h3><p>{speechEngine === 'kokoro' ? 'Device voice is used as a fallback for Kokoro.' : 'Changes apply on the next listen.'}</p></div>
+                <VoiceSelector id="player-settings-voice" label="Player settings voice" hint="next listen"
+                  availableVoices={availableVoices} selectedVoiceURI={selectedVoiceURI}
+                  disabled={!('speechSynthesis' in window)} onChange={chooseVoice} onRefresh={updateVoices} compact showCompactHelp />
+              </div>
+              <div className="player-settings-speed">
+                <label htmlFor="player-settings-speed"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 12l4-4M12 4v2M5 10l2 1m12-1-2 1" /><circle cx="12" cy="13" r="1" /></svg>Playback Speed</span><strong>{playbackSpeed}×</strong></label>
+                <input id="player-settings-speed" type="range" min="0.5" max="2" step="0.25" value={playbackSpeed}
+                  aria-valuetext={`${playbackSpeed} times`}
+                  onChange={(event) => { const speed = Number(event.target.value); if (isPlaybackSpeed(speed)) choosePlaybackSpeed(speed) }} />
+                <div aria-hidden="true"><span>0.5×</span><span>1×</span><span>1.5×</span><span>2×</span></div>
+              </div>
+              <div className="player-settings-row">
+                <div><h3><RepeatIcon />Play Count</h3><p>How many times to play each verse</p></div>
+                <label>
+                  <span className="visually-hidden">Player settings plays per verse</span>
+                  <select value={versePlayCount} onChange={(event) => changeVersePlayCount(Number(event.target.value))}>
+                    {versePlayCounts.map((count) => <option key={count} value={count}>{count} {count === 1 ? 'play' : 'plays'}</option>)}
+                  </select>
+                </label>
+              </div>
+              {audioMessage && <p className="player-settings-message" role="status">{audioMessage}</p>}
+              {storageMessage && <p className="player-settings-message" role="status">{storageMessage}</p>}
+            </div>
+          </dialog>}
         </dialog>
       )}
       {organizingScripture && (
