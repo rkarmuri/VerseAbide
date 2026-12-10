@@ -122,10 +122,40 @@ it('reports a download failure when the voice setup dialog was closed', async ()
   render(<App />)
   await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
   await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
-  await user.click(screen.getByRole('button', { name: 'Download model (~121 MiB)' }))
+  await user.click(screen.getByRole('button', { name: 'Download model' }))
   await user.click(screen.getByRole('button', { name: 'Close voice setup' }))
   act(() => rejectDownload(new Error('Network unavailable')))
   expect(await screen.findByText('Kokoro download failed: Network unavailable')).toBeInTheDocument()
+})
+
+it('keeps download feedback in the voice setup dialog', async () => {
+  let rejectDownload: (error: Error) => void = () => {}
+  kokoro.download.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectDownload = reject }))
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  const dialog = screen.getByRole('dialog', { name: 'Voice setup' })
+  await user.click(within(dialog).getByRole('button', { name: 'Download model' }))
+  expect(within(dialog).getByRole('status')).toHaveTextContent('Downloading and verifying')
+  act(() => rejectDownload(new Error('Network unavailable')))
+  expect(await within(dialog).findByRole('status')).toHaveTextContent('Kokoro download failed: Network unavailable')
+})
+
+it('shows voice preference storage errors inside the open dialog', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  const dialog = screen.getByRole('dialog', { name: 'Voice setup' })
+  const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable') })
+  try {
+    await user.selectOptions(within(dialog).getByLabelText('Kokoro voice'), 'am_michael')
+    expect(within(dialog).getByText('Could not save your preferred AI voice. Check your browser storage settings.')).toHaveAttribute('role', 'status')
+    await user.click(within(dialog).getByRole('button', { name: 'Close voice setup' }))
+    expect(screen.getByText('Could not save your preferred AI voice. Check your browser storage settings.')).toHaveAttribute('role', 'status')
+  } finally {
+    setItem.mockRestore()
+  }
 })
 
 it.each(['kokoro', 'fallback'])('plays the ESV reference with %s before fetching narration', async (engine) => {

@@ -2602,7 +2602,7 @@ function App() {
       </header>
 
       <main className="page-content">
-        {storageMessage && !isPlayerOpen && (
+        {storageMessage && !isPlayerOpen && !isVoiceSetupOpen && (
           <p className="notice" role="status">{storageMessage}</p>
         )}
         {(pathname === '/practice' || pathname === '/verses') && audioMessage && !hasPlayer && (
@@ -2736,6 +2736,22 @@ function App() {
                   <div><span className="voice-setup-eyebrow">LISTENING PREFERENCES</span><h2 id="voice-setup-title">Voice setup</h2><p>Choose how you would like to listen.</p></div>
                   <button type="button" className="voice-setup-close" aria-label="Close voice setup" onClick={closeVoiceSetup}>×</button>
                 </div>
+                <div className="voice-setup-feedback">
+                  <p className="kokoro-settings-status" role="status" aria-live="polite">
+                    {!kokoroReleaseConfigured()
+                      ? 'Kokoro is not enabled for this build; device speech is available.'
+                      : kokoroStatusMessage || (activeKokoroVersion
+                        ? `Bundle ${activeKokoroVersion} is stored on this device. Prepare it after opening VerseAbide.`
+                        : 'No Kokoro bundle is installed on this device.')}
+                  </p>
+                  {storageMessage && <p className="kokoro-settings-status" role="status">{storageMessage}</p>}
+                  {kokoroPlaybackStatus.mode === 'playing' && (
+                    <p className="kokoro-settings-status">
+                      Local AI playback · segment {kokoroPlaybackStatus.sequence + 1} of {kokoroPlaybackStatus.total}
+                      {kokoroPlaybackStatus.buffering ? ' · buffering' : ''}
+                    </p>
+                  )}
+                </div>
                 <div className="kokoro-settings-controls">
                   <div className="voice-setup-step">
                     <span className="voice-step-number" aria-hidden="true">1</span>
@@ -2755,7 +2771,7 @@ function App() {
                       <p>Download once on this device · about 121 MiB.</p>
                       <div className="kokoro-settings-actions">
                         <button className="button button-secondary" type="button" onClick={() => void downloadKokoroModel()} disabled={!kokoroReleaseConfigured() || !kokoroRuntimeReady || kokoroAction !== 'idle'}>
-                          {activeKokoroVersion ? 'Download or repair model (~121 MiB)' : 'Download model (~121 MiB)'}
+                          {activeKokoroVersion ? 'Download or repair model' : 'Download model'}
                         </button>
                         {kokoroAction === 'downloading' && (
                           <button className="button button-secondary" type="button" onClick={cancelKokoroDownload}>Cancel download</button>
@@ -2796,7 +2812,7 @@ function App() {
                     <span className="voice-step-number" aria-hidden="true">4</span>
                     <div className="voice-step-content">
                       <label htmlFor="voice-setup-voice">Kokoro voice</label>
-                      <p>Choose the voice you would like to hear.</p>
+                      <p>Both voices have an American accent.</p>
                       <select
                         id="voice-setup-voice"
                         value={kokoroVoice}
@@ -2806,8 +2822,8 @@ function App() {
                           }
                         }}
                       >
-                        <option value="af_heart">Heart (American female)</option>
-                        <option value="am_michael">Michael (American male)</option>
+                        <option value="af_heart">Heart (female)</option>
+                        <option value="am_michael">Michael (male)</option>
                       </select>
                     </div>
                   </div>
@@ -2829,19 +2845,6 @@ function App() {
                       <option value="1.5">1.5×</option>
                     </select>
                   </div>
-                  <p className="kokoro-settings-status" role="status" aria-live="polite">
-                    {!kokoroReleaseConfigured()
-                      ? 'Kokoro is not enabled for this build; device speech is available.'
-                      : kokoroStatusMessage || (activeKokoroVersion
-                        ? `Bundle ${activeKokoroVersion} is stored on this device. Prepare it after opening VerseAbide.`
-                        : 'No Kokoro bundle is installed on this device.')}
-                  </p>
-                  {kokoroPlaybackStatus.mode === 'playing' && (
-                    <p className="kokoro-settings-status">
-                      Local AI playback · segment {kokoroPlaybackStatus.sequence + 1} of {kokoroPlaybackStatus.total}
-                      {kokoroPlaybackStatus.buffering ? ' · buffering' : ''}
-                    </p>
-                  )}
                 </div>
               </dialog>}
             </div>
