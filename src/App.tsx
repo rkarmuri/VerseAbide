@@ -619,6 +619,7 @@ function App() {
   const [scriptures, setScriptures] = useState(initialData.scriptures)
   const [favoriteIds, setFavoriteIds] = useState(initialData.favorites)
   const [isFavoritesView, setIsFavoritesView] = useState(false)
+  const [isBrowsingEmptyLibrary, setIsBrowsingEmptyLibrary] = useState(false)
   const [folders, setFolders] = useState(initialData.folders)
   const [storageMessage, setStorageMessage] = useState(initialData.error)
   const [query, setQuery] = useState('')
@@ -2753,47 +2754,7 @@ function App() {
             onNavigate={followDestination}
           />
         )}
-        {pathname === '/my-verses' && (
-          <div className="favorites-navigation">
-            <button type="button" className="button button-secondary" aria-pressed={isFavoritesView} onClick={() => setIsFavoritesView((value) => !value)}>
-              {isFavoritesView ? '← My Treasures' : `♡ Favorites (${favoriteVerses.length})`}
-            </button>
-          </div>
-        )}
-        {pathname === '/my-verses' && isFavoritesView && (
-          <section className="favorites-view" aria-labelledby="favorites-title">
-            <h1 id="favorites-title">Favorites</h1>
-            <p>Verses you have saved from your treasures and weekly collections.</p>
-            {favoriteVerses.length === 0 ? <p>No favorites yet. Add a verse from Player Settings.</p> : (
-              <ul className="favorites-list">
-                {favoriteVerses.map((verse) => {
-                  const weekly = isWeeklyPlayerScripture(verse) ? verse : null
-                  const favoriteId = weekly ? verse.id : `treasure:${verse.id}`
-                  return (
-                    <li key={favoriteId} className="favorite-card">
-                      <div>
-                        <h2>{verse.reference} <span>{verse.translation}</span></h2>
-                        {weekly && <p className="favorite-meta">Week {weekly.schedule.week} · {formatScheduleDate(weekly.schedule.date)} · {weekly.schedule.audience}</p>}
-                        <p>{verse.text}</p>
-                        {weekly && <p className="favorite-attribution"><WeeklyAttribution reference={`${verse.reference}, ${verse.translation}`} /></p>}
-                        {!weekly && verse.copyright && <p className="favorite-attribution">{verse.copyright}</p>}
-                        {!weekly && isEsvTranslation(verse.translation) && <EsvAttribution className="favorite-attribution" />}
-                        {!weekly && verse.isManual && manualAttribution(verse.translation) && <p className="favorite-attribution"><ManualAttribution translation={verse.translation} /></p>}
-                      </div>
-                      <div className="favorite-actions">
-                        <button className="button button-secondary" type="button" onClick={() => playFavorite(verse)}>
-                          {player.isPlaying && playingScripture?.id === verse.id && !player.isPaused ? 'Pause' : 'Play'} {verse.reference}
-                        </button>
-                        <button className="button button-secondary" type="button" onClick={() => toggleFavorite(favoriteId)} aria-label={`Remove ${verse.reference} from favorites`}>Remove</button>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
-        )}
-        {pathname === '/my-verses' && !isFavoritesView && !hasLibraryContent && (
+        {pathname === '/my-verses' && !hasLibraryContent && !isBrowsingEmptyLibrary && (
           <section className="treasures-welcome" aria-labelledby="treasures-welcome-title">
             <h1 id="treasures-welcome-title">My Treasures</h1>
             <p className="treasures-welcome-intro">Your personal library of verses to keep, organize, and practice.</p>
@@ -2812,7 +2773,7 @@ function App() {
               </article>
               <article className="treasures-welcome-feature">
                 <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h13M3 11h10M3 16h8M16 12l5 3.5-5 3.5z" /></svg></span>
-                <div><h2>Playlists</h2><p>Listen in order, repeat, or shuffle as you practice and memorize.</p></div>
+                <div><h2>Playlists</h2><p>Listen in order, repeat, or shuffle as you practice and memorize.</p><button className="text-button" type="button" onClick={() => { setIsBrowsingEmptyLibrary(true); setMobileLibraryView('playlists') }}>Browse playlists</button></div>
               </article>
             </div>
             <div className="treasures-welcome-actions">
@@ -2842,6 +2803,7 @@ function App() {
         {pathname === '/practice' && (
           <Practice
             treasures={scriptures}
+            favoriteIds={favoriteIds}
             onListenTreasure={playPracticeTreasure}
             onListenWeekly={(verse) => {
               playWeeklyVerse(verse, [verse], true)
@@ -3086,8 +3048,8 @@ function App() {
             <a href="/" onClick={(event) => followDestination(event, '/')}>Go to Home</a>
           </section>
         )}
-        {pathname === '/my-verses' && !isFavoritesView && hasLibraryContent && (
-        <div className={`workspace is-mobile-${mobileLibraryView}`}>
+        {pathname === '/my-verses' && (hasLibraryContent || isBrowsingEmptyLibrary) && (
+        <div className={`workspace is-mobile-${mobileLibraryView}${isFavoritesView ? ' is-favorites' : ''}`}>
           <aside className="library-panel" aria-label="Your scripture library">
             <div className="library-header">
               <div className="panel-heading">
@@ -3096,7 +3058,7 @@ function App() {
                   <h1 className="visually-hidden">My Treasures</h1>
                   <h2>My Treasures <span className="count-pill">{scriptures.length}</span></h2>
                   <p className="library-description">Your collection of verses, organized in folders.</p>
-                  <p className="library-count-summary">{scriptures.length} {scriptures.length === 1 ? 'verse' : 'verses'} · {folders.length} {folders.length === 1 ? 'playlist' : 'playlists'}</p>
+                  <p className="library-count-summary">{scriptures.length} {scriptures.length === 1 ? 'verse' : 'verses'} · {folders.length + 1} {folders.length === 0 ? 'playlist' : 'playlists'}</p>
                   <p className="library-practice-summary">{totalPractices} practice {totalPractices === 1 ? 'session' : 'sessions'}</p>
                 </div>
                 <button
@@ -3135,6 +3097,7 @@ function App() {
             <div className="library-mobile-switch" role="group" aria-label="Browse library">
               <button type="button" aria-pressed={mobileLibraryView === 'verses'} onClick={() => {
                 if (activeFolderId || activeTag) stopPlaylist(true)
+                setIsFavoritesView(false)
                 setActiveFolderId(null)
                 setActiveTag(null)
                 setMobileLibraryView('verses')
@@ -3149,16 +3112,17 @@ function App() {
                 Playlists
               </button>
             </div>
-            {renderLibrarySearch('library-list-search')}
+            {!isFavoritesView && renderLibrarySearch('library-list-search')}
             <div className="library-sidebar">
             <h2 className="library-sidebar-title">Playlists</h2>
             <nav className="folder-list" aria-label="Filter by folder">
               <button
-                className={`folder-filter all-verses-filter${activeFolderId === null && activeTag === null ? ' is-active' : ''}`}
+                className={`folder-filter all-verses-filter${!isFavoritesView && activeFolderId === null && activeTag === null ? ' is-active' : ''}`}
                 type="button"
-                aria-pressed={activeFolderId === null && activeTag === null}
+                aria-pressed={!isFavoritesView && activeFolderId === null && activeTag === null}
                 onClick={() => {
                   stopPlaylist(true)
+                  setIsFavoritesView(false)
                   setActiveFolderId(null)
                   setActiveTag(null)
                   setMobileLibraryView('verses')
@@ -3175,7 +3139,15 @@ function App() {
                   <span className="all-verses-count-label"> {scriptures.length === 1 ? 'verse' : 'verses'}</span>
                 </span>
               </button>
-              {folders.length === 0 && <p className="mobile-empty-playlists">No playlists yet. Create a folder to get started.</p>}
+              <button className={`folder-filter${isFavoritesView ? ' is-active' : ''}`} type="button" aria-pressed={isFavoritesView} onClick={() => {
+                setIsFavoritesView(true)
+                setActiveFolderId(null)
+                setActiveTag(null)
+                setMobileLibraryView('folder')
+              }}>
+                <span className="folder-label"><FolderIcon name="folder" className="folder-icon" /><span>Favorites</span></span>
+                <span className="folder-count">{favoriteVerses.length}</span>
+              </button>
               {folders.map((folder) => {
                 const verseCount = scriptures.filter((scripture) => scripture.folderId === folder.id).length
                 return (
@@ -3186,6 +3158,7 @@ function App() {
                       aria-pressed={activeFolderId === folder.id}
                       onClick={() => {
                         stopPlaylist(true)
+                        setIsFavoritesView(false)
                         setActiveFolderId(folder.id)
                         setActiveTag(null)
                         setMobileLibraryView('folder')
@@ -3225,6 +3198,7 @@ function App() {
                       aria-pressed={activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase()}
                       onClick={() => {
                         stopPlaylist(true)
+                        setIsFavoritesView(false)
                         setActiveTag(
                           activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase()
                             ? null
@@ -3254,6 +3228,39 @@ function App() {
             }}>
               <span aria-hidden="true">←</span> Back to playlists
             </button>
+            {isFavoritesView ? (
+              <section className="favorites-view" aria-labelledby="favorites-title">
+                <h2 id="favorites-title">Favorites</h2>
+                <p>Verses you have saved from your treasures and weekly collections.</p>
+                {favoriteVerses.length === 0 ? <p>No favorites yet. Use the heart in the player to add a verse.</p> : (
+                  <ul className="favorites-list">
+                    {favoriteVerses.map((verse) => {
+                      const weekly = isWeeklyPlayerScripture(verse) ? verse : null
+                      const favoriteId = weekly ? verse.id : `treasure:${verse.id}`
+                      return (
+                        <li key={favoriteId} className="favorite-card">
+                          <div>
+                            <h3>{verse.reference} <span>{verse.translation}</span></h3>
+                            {weekly && <p className="favorite-meta">Week {weekly.schedule.week} · {formatScheduleDate(weekly.schedule.date)} · {weekly.schedule.audience}</p>}
+                            <p>{verse.text}</p>
+                            {weekly && <p className="favorite-attribution"><WeeklyAttribution reference={`${verse.reference}, ${verse.translation}`} /></p>}
+                            {!weekly && verse.copyright && <p className="favorite-attribution">{verse.copyright}</p>}
+                            {!weekly && isEsvTranslation(verse.translation) && <EsvAttribution className="favorite-attribution" />}
+                            {!weekly && verse.isManual && manualAttribution(verse.translation) && <p className="favorite-attribution"><ManualAttribution translation={verse.translation} /></p>}
+                          </div>
+                          <div className="favorite-actions">
+                            <button className="button button-secondary" type="button" onClick={() => playFavorite(verse)}>
+                              {player.isPlaying && playingScripture?.id === verse.id && !player.isPaused ? 'Pause' : 'Play'} {verse.reference}
+                            </button>
+                            <button className="button button-secondary" type="button" onClick={() => toggleFavorite(favoriteId)} aria-label={`Remove ${verse.reference} from favorites`}>Remove</button>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </section>
+            ) : <>
             <div className="verse-list-heading">
               <p className="sidebar-section-title">
                 {activeTag
@@ -3416,10 +3423,11 @@ function App() {
             <p className="local-note">
               <span aria-hidden="true">⌂</span> Saved privately on this device
             </p>
+            </>}
             </div>
           </aside>
 
-          <section className="study-panel" aria-label="Verse study">
+          {!isFavoritesView && <section className="study-panel" aria-label="Verse study">
             {selectedScripture ? (
               <>
                 <div className="study-topline">
@@ -3589,7 +3597,7 @@ function App() {
                 </button>
               </div>
             )}
-          </section>
+          </section>}
         </div>
         )}
       </main>
@@ -3865,6 +3873,9 @@ function App() {
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
                   Go to reference
                 </button>
+                <button type="button" className="player-favorite" aria-label={favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} aria-pressed={favoriteIds.includes(playerFavoriteId)} onClick={() => toggleFavorite(playerFavoriteId)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg>
+                </button>
               </div>
               <div className="expanded-player-options">
                 <div className="expanded-settings">
@@ -3943,7 +3954,7 @@ function App() {
                   {favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} <span aria-hidden="true">›</span>
                 </button>
               </div>
-              <p className="player-settings-favorites-hint">Find favorites in My Treasures.</p>
+              <p className="player-settings-favorites-hint">Find favorites in My Treasures playlists and Practice.</p>
               <div className="player-settings-row player-settings-voice-row">
                 <div><h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>Voice</h3><p>{speechEngine === 'kokoro' ? 'Device voice is used as a fallback for Kokoro.' : 'Changes apply on the next listen.'}</p></div>
                 <VoiceSelector id="player-settings-voice" label="Player settings voice" hint="next listen"

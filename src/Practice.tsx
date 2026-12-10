@@ -33,6 +33,7 @@ type PracticeVerse = {
 
 type Props = {
   treasures: PracticeTreasure[]
+  favoriteIds: string[]
   onListenTreasure: (id: string) => void
   onListenWeekly: (verse: WeeklyVerse) => void
   onStartRecording: () => void
@@ -73,8 +74,8 @@ function formatTime(seconds: number) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecording }: Props) {
-  const [source, setSource] = useState<PracticeSource | null>(null)
+function Practice({ treasures, favoriteIds, onListenTreasure, onListenWeekly, onStartRecording }: Props) {
+  const [source, setSource] = useState<PracticeSource | 'favorites' | null>(null)
   const [section, setSection] = useState<PracticeSection>('practice')
   const [year, setYear] = useState(years[0])
   const [level, setLevel] = useState('Adults & Youth')
@@ -167,10 +168,8 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
   const recalledCount = recalledVerses(treasures, recalls).length
   const levels = Array.from(new Set(weeklySchedule.filter((verse) => verse.year === year).map((verse) => verse.audience)))
   const weeks = Array.from(new Set(weeklySchedule.filter((verse) => verse.year === year && verse.audience === level).map((verse) => verse.week))).sort((a, b) => a - b)
-  const available: PracticeVerse[] = source === 'treasures'
-    ? treasures.map((verse) => ({ ...verse, source: 'treasures', detail: 'My Treasures' }))
-    : weeklySchedule.filter((verse) => verse.year === year && verse.audience === level && (week === 'all' || verse.week === Number(week)))
-      .map((verse) => ({
+  const treasureOptions: PracticeVerse[] = treasures.map((verse) => ({ ...verse, source: 'treasures', detail: 'My Treasures' }))
+  const weeklyOption = (verse: WeeklyVerse): PracticeVerse => ({
         id: verse.id,
         source: 'weekly',
         reference: verse.reference,
@@ -178,15 +177,30 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
         translation: '',
         detail: `${verse.audience} · Week ${verse.week} · ${formatScheduleDate(verse.date)}`,
         weekly: verse,
-      }))
+      })
+  const available: PracticeVerse[] = source === 'treasures'
+    ? treasureOptions
+    : source === 'favorites'
+      ? favoriteIds.flatMap((id) => {
+        if (id.startsWith('treasure:')) {
+          const verse = treasureOptions.find((item) => item.id === id.slice(9))
+          return verse ? [verse] : []
+        }
+        if (id.startsWith('weekly:')) {
+          const verse = weeklySchedule.find((item) => item.id === id.slice(7))
+          return verse ? [weeklyOption(verse)] : []
+        }
+        return []
+      })
+      : weeklySchedule.filter((verse) => verse.year === year && verse.audience === level && (week === 'all' || verse.week === Number(week))).map(weeklyOption)
   const search = query.trim().toLocaleLowerCase()
   const visible = available.filter((verse) => (
     [verse.reference, verse.text, verse.translation, verse.detail, verse.weekly?.type ?? '']
       .some((value) => value.toLocaleLowerCase().includes(search))
   ))
-  const allVisibleChosen = visible.length > 0 && visible.every((verse) => chosen.includes(verse.id))
+  const allVisibleChosen = visible.length > 0 && visible.every((verse) => chosen.includes(practiceKey(verse.source, verse.id)))
 
-  function chooseSource(next: PracticeSource) {
+  function chooseSource(next: PracticeSource | 'favorites') {
     if (current && !leaveSession()) return
     setSource(next)
     setChosen([])
@@ -195,7 +209,7 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
   }
 
   function beginSession() {
-    const selected = available.filter((verse) => chosen.includes(verse.id))
+    const selected = available.filter((verse) => chosen.includes(practiceKey(verse.source, verse.id)))
     if (!selected.length) return
     setSession(selected)
     setIndex(0)
@@ -391,6 +405,9 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
                 <button type="button" className="practice-source" disabled={busy} onClick={() => chooseSource('weekly')}>
                   <span className="practice-source-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v16H4zM4 9h16M8 3v4M16 3v4" /></svg></span><span><strong>From Weekly Verses</strong><small>Choose verses from a weekly album.</small></span><span aria-hidden="true">›</span>
                 </button>
+                <button type="button" className="practice-source" disabled={busy} onClick={() => chooseSource('favorites')}>
+                  <span className="practice-source-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg></span><span><strong>From Favorites</strong><small>Practice favorites from My Treasures and Weekly Verses.</small></span><span aria-hidden="true">›</span>
+                </button>
                 <button type="button" className="practice-source practice-mobile-section" onClick={() => setSection('recordings')}>
                   <span className="practice-source-icon" aria-hidden="true">♩</span><span><strong>My Recordings</strong><small>Listen, manage, and delete your saved recordings.</small></span><span aria-hidden="true">›</span>
                 </button>
@@ -402,7 +419,7 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
           ) : (
             <section className="practice-selection" aria-labelledby="practice-select-title">
               <button type="button" className="practice-back" onClick={() => { setSource(null); setChosen([]); setQuery(''); setMessage('') }}>← Back</button>
-              <h2 id="practice-select-title">From {source === 'weekly' ? 'Weekly Verses' : 'My Treasures'}</h2>
+              <h2 id="practice-select-title">From {source === 'weekly' ? 'Weekly Verses' : source === 'favorites' ? 'Favorites' : 'My Treasures'}</h2>
               {source === 'weekly' && (
                 <div className="practice-filters">
                   <label>Year<select value={year} onChange={(event) => { setYear(Number(event.target.value)); setWeek('all'); setChosen([]) }}>{years.map((item) => <option key={item}>{item}</option>)}</select></label>
@@ -418,13 +435,16 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
                 <>
                   <div className="practice-selection-heading">
                     <h3>Select verses</h3>
-                    {visible.length > 0 && <button type="button" onClick={() => setChosen((selected) => allVisibleChosen ? selected.filter((id) => !visible.some((verse) => verse.id === id)) : [...selected, ...visible.filter((verse) => !selected.includes(verse.id)).map((verse) => verse.id)])}>{allVisibleChosen ? 'Clear all' : 'Select all'}</button>}
+                    {visible.length > 0 && <button type="button" onClick={() => setChosen((selected) => allVisibleChosen ? selected.filter((id) => !visible.some((verse) => practiceKey(verse.source, verse.id) === id)) : [...selected, ...visible.map((verse) => practiceKey(verse.source, verse.id)).filter((id) => !selected.includes(id))])}>{allVisibleChosen ? 'Clear all' : 'Select all'}</button>}
                   </div>
                   {visible.length ? (
                     <div className="practice-verse-list">
                       {visible.map((verse) => (
-                        <label className="practice-verse-option" key={verse.id}>
-                          <input type="checkbox" checked={chosen.includes(verse.id)} onChange={(event) => setChosen(event.target.checked ? [...chosen, verse.id] : chosen.filter((id) => id !== verse.id))} />
+                        <label className="practice-verse-option" key={practiceKey(verse.source, verse.id)}>
+                          <input type="checkbox" checked={chosen.includes(practiceKey(verse.source, verse.id))} onChange={(event) => {
+                            const key = practiceKey(verse.source, verse.id)
+                            setChosen(event.target.checked ? [...chosen, key] : chosen.filter((id) => id !== key))
+                          }} />
                           <span><strong>{verse.reference}{verse.translation ? ` · ${verse.translation}` : ''}</strong><small>{verse.detail}</small></span>
                         </label>
                       ))}
@@ -432,7 +452,7 @@ function Practice({ treasures, onListenTreasure, onListenWeekly, onStartRecordin
                   ) : <p>No verses match your search.</p>}
                   <button type="button" className="practice-primary" disabled={!chosen.length} onClick={beginSession}>Practice {chosen.length} {chosen.length === 1 ? 'verse' : 'verses'}</button>
                 </>
-              ) : <p className="practice-empty">{source === 'treasures' ? 'No verses here yet. Add verses to My Treasures to practice them.' : 'No verses available for these filters.'}</p>}
+              ) : <p className="practice-empty">{source === 'treasures' ? 'No verses here yet. Add verses to My Treasures to practice them.' : source === 'favorites' ? 'No favorites yet. Use the heart in the player to add a verse.' : 'No verses available for these filters.'}</p>}
             </section>
           )}
         </>

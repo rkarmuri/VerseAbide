@@ -2047,8 +2047,26 @@ body:has(.expanded-player[open]) {
 
 .expanded-track-copy {
   min-width: 0;
+  flex: 1;
   overflow-wrap: anywhere;
 }
+
+.player-favorite {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #f5f3ea;
+  cursor: pointer;
+}
+
+.player-favorite:hover, .player-favorite:focus-visible { background: rgb(245 243 234 / 14%); }
+.player-favorite svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.player-favorite[aria-pressed='true'] svg { fill: currentColor; }
 
 .expanded-track-info h3 {
   margin: 0;
@@ -5106,14 +5124,13 @@ body:has(.expanded-player[open]) {
   .about-done { width: 100%; }
 }
 
-.favorites-navigation { margin: 0 0 16px; }
 .favorites-view { padding: clamp(18px, 3vw, 28px); border: 1px solid var(--surface-border); border-radius: 18px; background: var(--surface); }
-.favorites-view h1 { margin: 0; font-family: var(--serif); }
+.favorites-view h2 { margin: 0; font-family: var(--serif); }
 .favorites-view > p { color: var(--muted); line-height: 1.5; }
 .favorites-list { display: grid; gap: 12px; margin: 20px 0 0; padding: 0; list-style: none; }
 .favorite-card { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-alt); overflow-wrap: anywhere; }
-.favorite-card h2 { margin: 0; font-family: var(--serif); font-size: 19px; }
-.favorite-card h2 span, .favorite-meta { color: var(--muted); font-family: var(--sans); font-size: 12px; }
+.favorite-card h3 { margin: 0; font-family: var(--serif); font-size: 19px; }
+.favorite-card h3 span, .favorite-meta { color: var(--muted); font-family: var(--sans); font-size: 12px; }
 .favorite-card p { margin: 8px 0 0; line-height: 1.5; }
 .favorite-attribution { display: block; color: var(--muted); font-size: 12px; }
 .favorite-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -5135,6 +5152,10 @@ body:has(.expanded-player[open]) {
     width: clamp(150px, 23vw, 230px);
     margin: 0;
   }
+}
+
+@media (min-width: 761px) {
+  .workspace.is-favorites .library-content { grid-column: list-start / study-end; }
 }
 
 @media (min-width: 1024px), (min-width: 900px) and (orientation: landscape) {

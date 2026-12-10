@@ -6,7 +6,7 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 
 - Add verses manually or browse and save ESV verses.
 - Organize and search your collection with folders and tags.
-- Mark saved or weekly verses as favorites from Player Settings, then find and play them together in My Treasures.
+- Mark saved or weekly verses with the heart in the player or from Player Settings. Find and play them in the Favorites playlist in My Treasures, or select Favorites in Practice.
 - Listen to ESV narration, a device voice, or an uploaded recording; repeat each verse and play folders as playlists with shuffle and repeat. Choose playback speed from 0.5× to 2×.
 - Recognized references are expanded for spoken playback, for example “Psalm 23 verse 1,” while the displayed reference stays unchanged.
 - Saved Bible-added ESV verses speak the reference using the selected voice before playing ESV narration. Uploaded recordings and manually added verses retain their existing playback behavior.
