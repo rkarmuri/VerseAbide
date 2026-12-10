@@ -616,6 +616,7 @@ function App() {
   const [kokoroVoice, setKokoroVoice] = useState<KokoroVoice>(readKokoroVoicePreference)
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(readPlaybackSpeedPreference)
   const [isVoiceSetupOpen, setIsVoiceSetupOpen] = useState(false)
+  const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [kokoroAction, setKokoroAction] = useState<'idle' | 'downloading' | 'preparing' | 'removing'>('idle')
   const [kokoroStatusMessage, setKokoroStatusMessage] = useState('')
   const [kokoroDownloadProgress, setKokoroDownloadProgress] = useState<DownloadProgress | null>(null)
@@ -647,6 +648,8 @@ function App() {
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const voiceSetupDialogRef = useRef<HTMLDialogElement | null>(null)
   const voiceSetupButtonRef = useRef<HTMLButtonElement | null>(null)
+  const aboutDialogRef = useRef<HTMLDialogElement | null>(null)
+  const aboutButtonRef = useRef<HTMLButtonElement | null>(null)
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerAnimationRef = useRef<Animation | null>(null)
   const playerClosingRef = useRef(false)
@@ -1000,14 +1003,33 @@ function App() {
   }, [isVoiceSetupOpen, pathname])
 
   useEffect(() => {
-    if (pathname !== '/settings') setIsVoiceSetupOpen(false)
+    if (pathname !== '/settings') {
+      setIsVoiceSetupOpen(false)
+      setIsAboutOpen(false)
+    }
   }, [pathname])
+
+  useEffect(() => {
+    if (!isAboutOpen || pathname !== '/settings') return
+    const dialog = aboutDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    dialog.querySelector<HTMLButtonElement>('[aria-label="Close About"]')?.focus()
+  }, [isAboutOpen, pathname])
 
   function closeVoiceSetup() {
     const dialog = voiceSetupDialogRef.current
     if (dialog?.open && typeof dialog.close === 'function') dialog.close()
     setIsVoiceSetupOpen(false)
     voiceSetupButtonRef.current?.focus()
+  }
+
+  function closeAbout() {
+    const dialog = aboutDialogRef.current
+    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+    setIsAboutOpen(false)
+    aboutButtonRef.current?.focus()
   }
 
   useEffect(() => {
@@ -2866,10 +2888,40 @@ function App() {
               </div>
               <h2 className="settings-section-title">About</h2>
               <div className="settings-card">
-                <div className="settings-row">
+                <button ref={aboutButtonRef} className="settings-row settings-row-link settings-about-button" type="button" aria-haspopup="dialog" aria-expanded={isAboutOpen} onClick={() => setIsAboutOpen(true)}>
                   <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></svg></span>
-                  <div><h3>About VerseAbide</h3><p>Scripture memory at your own pace.</p></div>
-                </div>
+                  <span className="settings-about-copy"><strong>About VerseAbide</strong><span>Scripture memory at your own pace.</span></span>
+                  <span className="settings-chevron" aria-hidden="true">›</span>
+                </button>
+                {isAboutOpen && <dialog
+                  ref={aboutDialogRef}
+                  className="about-dialog"
+                  aria-labelledby="about-dialog-title"
+                  onCancel={(event) => { event.preventDefault(); closeAbout() }}
+                  onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); closeAbout() } }}
+                  onClick={(event) => { if (event.target === event.currentTarget) closeAbout() }}
+                >
+                  <div className="about-dialog-heading">
+                    <div><span className="about-dialog-eyebrow">YOUR WORDS. YOUR PACE.</span><h2 id="about-dialog-title">About VerseAbide</h2></div>
+                    <button type="button" className="voice-setup-close" aria-label="Close About" onClick={closeAbout}>×</button>
+                  </div>
+                  <div className="about-dialog-content">
+                    <p>VerseAbide helps you collect, listen to, and memorize Scripture at your own pace.</p>
+                    <h3>How to use VerseAbide</h3>
+                    <ul>
+                      <li><strong>Collect and organize.</strong> Add your own verses or save ESV verses, then use folders and tags to make them easy to find.</li>
+                      <li><strong>Listen.</strong> Play verses or folders, adjust the speed, and repeat as you learn. Choose a listening voice in Settings.</li>
+                      <li><strong>Practice.</strong> Recite verses, record your attempts, and track your recall.</li>
+                      <li><strong>Explore weekly verses.</strong> Listen to the church&apos;s weekly collection and filter by level, promises, or commands.</li>
+                      <li><strong>Read in context.</strong> Use Reference to read and highlight chapters in available translations.</li>
+                    </ul>
+                    <div className="about-storage-note">
+                      <h3>Your data</h3>
+                      <p>Your library and recordings are stored in this browser on this device and do not sync. Clearing browser data can remove them. Practice recordings expire after 30 days.</p>
+                    </div>
+                    <button className="button button-secondary about-done" type="button" onClick={closeAbout}>Done</button>
+                  </div>
+                </dialog>}
               </div>
             </div>
           </section>

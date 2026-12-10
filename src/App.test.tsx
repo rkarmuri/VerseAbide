@@ -1111,6 +1111,23 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Practice & Recall' })).toBeInTheDocument()
   })
 
+  it('opens the About guide and returns focus when it is dismissed', async () => {
+    renderApp('/settings')
+    const opener = screen.getByRole('button', { name: /About VerseAbide/ })
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'About VerseAbide' })
+    expect(within(dialog).getByRole('heading', { name: 'How to use VerseAbide' })).toBeInTheDocument()
+    expect(within(dialog).getByText(/Practice recordings expire after 30 days/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog', { name: 'About VerseAbide' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+
+    await user.click(opener)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'About VerseAbide' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
   it('retains the library search when leaving and returning', async () => {
     seedLibrary([makeScripture(), makeScripture({ id: 'verse-2', reference: 'John 3:16' })])
     renderApp('/my-verses')
