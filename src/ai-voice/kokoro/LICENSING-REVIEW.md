@@ -16,7 +16,64 @@ The Stage 2B signed test bundle contains the quantized Kokoro ONNX model, `af_he
 | Misaki JS English implementation and data | The installed `misaki-js@0.2.0` package declares Apache-2.0 and ships `NOTICE` and `THIRD_PARTY_NOTICES.md`. The notice attributes the English G2P port and US lexicons to Apache-2.0 Misaki; BART fallback weights/configuration to an Apache-2.0 Hugging Face model; exported spaCy tokenizer rules to MIT spaCy; and the package's tagger to Apache-2.0. | Preserve the package license, notices, attribution and change notices for distributed source/object form. Confirm that the exact files and any combined bundle are covered by these notices and include the corresponding upstream notices in the eventual product. |
 | Misaki tagger training corpus | The package notice and [`train-tagger.mjs`](https://github.com/CrealikaCom/misaki/blob/77b3faf88db8938089e4860adf46f9dad413541c/scripts/train-tagger.mjs) say the tagger reproduces spaCy labels on Project Gutenberg text. The script accepts an external JSONL training file; the npm package does not provide a complete per-work corpus manifest or a reproducible training corpus. | “Project Gutenberg” alone does not establish the rights, public-domain status or provenance of every training item in every territory. Obtain the exact corpus inventory, sources, jurisdictional rights analysis and reproducible export/training evidence. |
 | eSpeak NG / GPL | The package's [`THIRD_PARTY_NOTICES.md`](https://github.com/CrealikaCom/misaki/blob/77b3faf88db8938089e4860adf46f9dad413541c/THIRD_PARTY_NOTICES.md) states that no eSpeak NG or other GPL code is part of `misaki-js`; it identifies GPL packages only in an evaluation script that is not shipped. The Stage 2B English path uses this JS package and does not bundle eSpeak executable code or dictionaries. | On current evidence, do not classify this English bundle as containing eSpeak/GPL code. Recheck if the phonemizer, languages, build inputs or data package change. This does not resolve rights in Kokoro's training data or synthesized voice identities. |
-| ONNX Runtime Web and WASM | `onnxruntime-web@1.31.1` declares MIT. The npm tarball's registry signatures and lockfile integrity were verified, and its WASM matches the test bundle. Upstream ONNX Runtime publishes an MIT license and `ThirdPartyNotices.txt`. | The installed npm package does not contain a top-level `LICENSE` or `ThirdPartyNotices.txt`; this does not prove that no notices are required. The actual WASM-linked dependency inventory, build provenance and exact notice mapping are unresolved. Obtain the complete release notices/SBOM and include required attributions before redistribution. See [`SECURITY.md`](./SECURITY.md#onnx-wasm-provenance-follow-up). |
+| ONNX Runtime Web and WASM | `onnxruntime-web@1.31.1` declares MIT. The npm tarball's registry signatures and lockfile integrity were verified, and its WASM matches the test bundle. A [commenter reports a byte-identical rebuild](https://github.com/microsoft/onnxruntime/discussions/34446#discussioncomment-20271117); this has not been reproduced locally. Upstream ONNX Runtime publishes an MIT license and `ThirdPartyNotices.txt`. | The installed npm package does not contain a top-level `LICENSE` or `ThirdPartyNotices.txt`; this does not prove that no notices are required. The actual WASM-linked dependency inventory, official build attestation and exact notice mapping are unresolved. Obtain the complete release notices/SBOM and include required attributions before redistribution. See [`SECURITY.md`](./SECURITY.md#onnx-wasm-provenance-follow-up). |
+
+## Notice preparation inventory
+
+**Draft only; not a distribution-ready notices package.** The current app build
+does not contain these AI-voice license and notice files. Links below identify
+available source material for assembling and reviewing the notices; linking to
+them here is not a determination that distribution obligations are satisfied.
+
+- **Kokoro model:** The [original model card](https://huggingface.co/hexgrad/Kokoro-82M/blob/f3ff3571791e39611d31c381e3a41a3af07b4987/README.md)
+  and [ONNX conversion card](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/README.md)
+  declare Apache-2.0. Identify the exact model and conversion in the final
+  notices and verify the applicable license and any change and attribution
+  notices. A `LICENSE` file at the original model revision was not found.
+- **Misaki JS 0.2.0:** Its published [license](https://unpkg.com/misaki-js@0.2.0/LICENSE),
+  [NOTICE](https://unpkg.com/misaki-js@0.2.0/NOTICE), and
+  [third-party notices](https://unpkg.com/misaki-js@0.2.0/THIRD_PARTY_NOTICES.md)
+  identify the port, its changes and the bundled data. Its English tokenizer
+  includes material identified under the [spaCy MIT license](https://unpkg.com/misaki-js@0.2.0/licenses/spacy.txt).
+  Preserve the applicable full texts and notices in the eventual distribution.
+- **ONNX Runtime Web 1.31.1:** The upstream release's
+  [MIT license](https://github.com/microsoft/onnxruntime/blob/41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496/LICENSE)
+  and [third-party notices](https://github.com/microsoft/onnxruntime/blob/41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496/ThirdPartyNotices.txt)
+  are available. The upstream notice file covers more than the verified Web
+  WASM dependency inventory; confirm which notices apply to the exact binary.
+
+Before public release, assemble and serve the applicable full license and notice
+texts, check the exact files and dependencies in the release build and signed
+bundle, and obtain the missing provenance and rights evidence described below.
+The inventory is limited to the AI voice and is not an app-wide license audit.
+
+### Draft attribution for review
+
+The following is a starting point for the product's notices, not a substitute
+for the full license texts, upstream notices or a review of the distributed
+files:
+
+- The optional voice feature uses a quantized ONNX conversion of
+  [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M/tree/f3ff3571791e39611d31c381e3a41a3af07b4987),
+  from the [ONNX conversion repository](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/tree/1939ad2a8e416c0acfeecc08a694d14ef25f2231).
+  Both model cards declare Apache-2.0. The original model card identifies
+  [Koniwa](https://github.com/koniwa/koniwa) (CC BY 3.0) and
+  [SIWIS](https://datashare.ed.ac.uk/handle/10283/2353) (CC BY 4.0) as
+  training data; consult its attribution section and verify applicable
+  requirements before distribution.
+- English phonemization uses [misaki-js 0.2.0](https://github.com/CrealikaCom/misaki-js),
+  copyright 2026 Crealika, an Apache-2.0 JavaScript port of Misaki by hexgrad.
+  Its published NOTICE describes changes and its third-party notices identify
+  the lexicons, BART fallback, tokenizer and tagger.
+- The tokenizer uses spaCy-derived material identified in the package as MIT
+  licensed, with copyright attributed to ExplosionAI GmbH, spaCy GmbH and
+  Matthew Honnibal. Preserve the full published spaCy license text.
+- Inference uses [ONNX Runtime Web 1.31.1](https://github.com/microsoft/onnxruntime/tree/41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496),
+  copyright Microsoft Corporation, under MIT. Preserve the full upstream MIT
+  license and determine which upstream third-party notices apply to the WASM.
+
+The referenced texts are not bundled in the app by this draft. Their inclusion
+and the unresolved rights questions above still need to be addressed.
 
 ## Current risk posture and evidence needed
 
