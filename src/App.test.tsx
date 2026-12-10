@@ -1420,6 +1420,8 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Prayer 2' }))
     expect(screen.getByRole('heading', { name: 'First 1:1' })).toBeInTheDocument()
     expect(screen.getByText('Ready to play Prayer')).toBeInTheDocument()
+    expect(player.querySelector('.bottom-player-source')).not.toBeInTheDocument()
+    expect(player.querySelector('.bottom-player-mobile-details')).toHaveTextContent('· ESV')
     expect(within(player).getByRole('button', { name: 'Play folder' })).toBeInTheDocument()
 
     const secondTrack = within(screen.getByRole('region', { name: 'Verse list' })).getByText('Second 2:2').closest<HTMLElement>('.verse-list-entry')!
@@ -1427,6 +1429,9 @@ describe('VerseAbide application', () => {
     expect(within(player).getByText('Second 2:2', { selector: '.playlist-title' })).toBeInTheDocument()
     expect(lastUtterance(speech.synthesis).text).toContain('Second verse in the collection.')
     expect(within(player).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
+    await user.click(within(player).getByRole('button', { name: 'Next verse' }))
+    expect(player.querySelector('.bottom-player-progress span')).toHaveStyle({ width: '50%' })
+    await user.click(within(player).getByRole('button', { name: 'Previous verse' }))
     expect(within(secondTrack).getByRole('button', { name: 'Pause verse' })).toBeInTheDocument()
     const expanded = await openPlayer(user)
     expect(within(expanded).getByText('Prayer')).toBeInTheDocument()

@@ -2649,7 +2649,7 @@ function App() {
           disabled={!canAdvancePlaylist(player, -1)}
           onClick={() => advancePlaylist(-1)}
         >
-          <span aria-hidden="true">|◀</span>
+          {expanded ? <span aria-hidden="true">|◀</span> : <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h2v16H5zM20 4v16L8 12z" /></svg>}
         </button>
         <button
           className="button button-primary player-play"
@@ -2677,7 +2677,7 @@ function App() {
           disabled={!canAdvancePlaylist(player, 1)}
           onClick={() => advancePlaylist(1)}
         >
-          <span aria-hidden="true">▶|</span>
+          {expanded ? <span aria-hidden="true">▶|</span> : <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 4h2v16h-2zM4 4v16l12-8z" /></svg>}
         </button>
         <button
           className={expanded ? 'expanded-player-mode' : 'desktop-player-mode'}
@@ -3608,6 +3608,15 @@ function App() {
           aria-hidden={isPlayerOpen}
           onClick={() => setIsPlayerOpen(true)}
         >
+          <div className="bottom-player-progress" aria-hidden="true">
+            <span style={{
+              width: `${player.scriptureIds.length
+                ? Math.min(100, (player.index + (activeRecording?.duration && activeRecording.duration > 0
+                  ? Math.min(1, activeRecording.currentTime / activeRecording.duration)
+                  : 0)) / player.scriptureIds.length * 100)
+                : 0}%`,
+            }} />
+          </div>
           <button
             className="bottom-player-track"
             type="button"
@@ -3616,18 +3625,21 @@ function App() {
             aria-haspopup="dialog"
             onPointerDown={(event) => startPlayerGesture(event, 'open')}
           >
-            <span className="bottom-player-now-playing" id="bottom-player-status">
-              {player.isPlaying
-                ? (player.isPaused ? 'Playback paused' : 'Now playing')
-                : isSpeaking && activeSpeechRef.current?.scripture.id === playerScripture.id
-                  ? 'Now playing'
-                  : 'Ready to play'}
+            <span className="bottom-player-track-copy">
+              <span className="bottom-player-now-playing" id="bottom-player-status">
+                <span>{player.isPlaying
+                  ? (player.isPaused ? 'Playback paused' : 'Now playing')
+                  : isSpeaking && activeSpeechRef.current?.scripture.id === playerScripture.id
+                    ? 'Now playing'
+                    : 'Ready to play'}</span>
+                <span className="bottom-player-mobile-details"> · {playerScripture.translation}</span>
+              </span>
+              <span className="playlist-title">{playerScripture.reference}</span>
+              <span className="desktop-player-translation">{playerScripture.translation}</span>
+              {playingWeeklyScripture && (
+                <span className="weekly-player-meta">{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</span>
+              )}
             </span>
-            <span className="playlist-title">{playerScripture.reference}</span>
-            <span className="desktop-player-translation">{playerScripture.translation}</span>
-            {playingWeeklyScripture && (
-              <span className="weekly-player-meta">{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</span>
-            )}
           </button>
           {!isPlayerOpen && (
             <p className="visually-hidden">
