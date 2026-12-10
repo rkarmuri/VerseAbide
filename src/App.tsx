@@ -615,6 +615,7 @@ function App() {
   const [speechEngine, setSpeechEngine] = useState<SpeechEngine>(readSpeechEnginePreference)
   const [kokoroVoice, setKokoroVoice] = useState<KokoroVoice>(readKokoroVoicePreference)
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(readPlaybackSpeedPreference)
+  const [isVoiceSetupOpen, setIsVoiceSetupOpen] = useState(false)
   const [kokoroAction, setKokoroAction] = useState<'idle' | 'downloading' | 'preparing' | 'removing'>('idle')
   const [kokoroStatusMessage, setKokoroStatusMessage] = useState('')
   const [kokoroDownloadProgress, setKokoroDownloadProgress] = useState<DownloadProgress | null>(null)
@@ -644,6 +645,8 @@ function App() {
   const weeklyAlbumQueueRef = useRef<number | null>(null)
   const preparedQueueRef = useRef(false)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
+  const voiceSetupDialogRef = useRef<HTMLDialogElement | null>(null)
+  const voiceSetupButtonRef = useRef<HTMLButtonElement | null>(null)
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerAnimationRef = useRef<Animation | null>(null)
   const playerClosingRef = useRef(false)
@@ -987,6 +990,25 @@ function App() {
       document.removeEventListener('visibilitychange', updateVisibleVoices)
     }
   }, [updateVoices])
+
+  useEffect(() => {
+    if (!isVoiceSetupOpen || pathname !== '/settings') return
+    const dialog = voiceSetupDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+  }, [isVoiceSetupOpen, pathname])
+
+  useEffect(() => {
+    if (pathname !== '/settings') setIsVoiceSetupOpen(false)
+  }, [pathname])
+
+  function closeVoiceSetup() {
+    const dialog = voiceSetupDialogRef.current
+    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+    setIsVoiceSetupOpen(false)
+    voiceSetupButtonRef.current?.focus()
+  }
 
   useEffect(() => {
     if (!isAdding) return
@@ -2689,113 +2711,139 @@ function App() {
             </div>
             <h2 className="settings-section-title">Listening voices</h2>
             <div className="settings-card kokoro-settings-card">
-              <div className="kokoro-settings-controls">
-                <label>
-                  Voice engine
-                  <select
-                    value={speechEngine}
-                    onChange={(event) => chooseSpeechEngine(event.target.value === 'kokoro' ? 'kokoro' : 'native')}
-                  >
-                    <option value="native">Device voice (default)</option>
-                    <option value="kokoro" disabled={!kokoroReleaseConfigured()}>Kokoro AI voice (local)</option>
-                  </select>
-                </label>
-                <label>
-                  Kokoro voice
-                  <select
-                    value={kokoroVoice}
-                    onChange={(event) => {
-                      if (event.target.value === 'af_heart' || event.target.value === 'am_michael') {
-                        chooseKokoroVoice(event.target.value)
-                      }
-                    }}
-                  >
-                    <option value="af_heart">Heart (American female)</option>
-                    <option value="am_michael">Michael (American male)</option>
-                  </select>
-                </label>
-                <label>
-                  Playback speed
-                  <select
-                    value={playbackSpeed}
-                    onChange={(event) => {
-                      const speed = Number(event.target.value)
-                      if (speed === 0.75 || speed === 1 || speed === 1.25 || speed === 1.5) {
-                        choosePlaybackSpeed(speed)
-                      }
-                    }}
-                  >
-                    <option value="0.75">0.75×</option>
-                    <option value="1">1× (normal)</option>
-                    <option value="1.25">1.25×</option>
-                    <option value="1.5">1.5×</option>
-                  </select>
-                </label>
-                <p>Kokoro is optional. Download and prepare it here before local playback. The device voice remains the default and is used automatically if Kokoro is unavailable.</p>
-                <div className="kokoro-settings-actions">
-                  <button
-                    className="button button-secondary"
-                    type="button"
-                    onClick={() => void downloadKokoroModel()}
-                    disabled={!kokoroReleaseConfigured() || !kokoroRuntimeReady || kokoroAction !== 'idle'}
-                  >
-                    {activeKokoroVersion ? 'Download or repair model (~121 MiB)' : 'Download model (~121 MiB)'}
-                  </button>
-                  {kokoroAction === 'downloading' && (
-                    <button className="button button-secondary" type="button" onClick={cancelKokoroDownload}>
-                      Cancel download
-                    </button>
-                  )}
-                  {activeKokoroVersion && (
-                    <button
-                      className="button button-secondary"
-                      type="button"
-                      onClick={() => void removeKokoroModel()}
-                      disabled={!kokoroRuntimeReady || kokoroAction !== 'idle'}
-                    >
-                      {kokoroAction === 'removing' ? 'Removing local voice…' : 'Remove downloaded model'}
-                    </button>
-                  )}
-                  <button
-                    className="button button-secondary"
-                    type="button"
-                    onClick={() => void prepareKokoroModel()}
-                    disabled={!activeKokoroVersion || !kokoroRuntimeReady || kokoroAction !== 'idle'}
-                  >
-                    {kokoroAction === 'preparing' ? 'Preparing local voice…' : 'Prepare local voice'}
-                  </button>
-                </div>
-                {kokoroAction === 'downloading' && kokoroDownloadProgress && (
-                  <div className="kokoro-download-progress">
-                    <progress
-                      aria-label="Kokoro model download progress"
-                      max={kokoroDownloadProgress.totalBytes}
-                      value={kokoroDownloadProgress.completedBytes}
-                    />
-                    <p>
-                      {Math.floor(kokoroDownloadProgress.completedBytes / kokoroDownloadProgress.totalBytes * 100)}%
-                      {' · '}
-                      {(kokoroDownloadProgress.completedBytes / (1024 * 1024)).toFixed(1)}
-                      {' / '}
-                      {(kokoroDownloadProgress.totalBytes / (1024 * 1024)).toFixed(1)}
-                      {' MiB'}
-                    </p>
-                  </div>
-                )}
-                <p className="kokoro-settings-status" role="status" aria-live="polite">
-                  {!kokoroReleaseConfigured()
-                    ? 'Kokoro is not enabled for this build; device speech is available.'
-                    : kokoroStatusMessage || (activeKokoroVersion
-                      ? `Bundle ${activeKokoroVersion} is stored on this device. Prepare it after opening VerseAbide.`
-                      : 'No Kokoro bundle is installed on this device.')}
-                </p>
-                {kokoroPlaybackStatus.mode === 'playing' && (
-                  <p className="kokoro-settings-status">
-                    Local AI playback · segment {kokoroPlaybackStatus.sequence + 1} of {kokoroPlaybackStatus.total}
-                    {kokoroPlaybackStatus.buffering ? ' · buffering' : ''}
-                  </p>
-                )}
+              <div className="voice-setup-intro">
+                <h3>Set up an AI voice</h3>
+                <p>Kokoro is optional. Device voice remains the default and fallback.</p>
+                <ol>
+                  <li>Open voice setup and choose Kokoro as your voice engine.</li>
+                  <li>Download the model once on this device (about 121 MiB).</li>
+                  <li>Prepare the local voice each time you open VerseAbide.</li>
+                  <li>Choose Heart or Michael, then play a verse.</li>
+                </ol>
+                <button ref={voiceSetupButtonRef} className="button button-secondary" type="button" onClick={() => setIsVoiceSetupOpen(true)}>
+                  Open voice setup
+                </button>
+                {!isVoiceSetupOpen && kokoroStatusMessage && <p role="status">{kokoroStatusMessage}</p>}
               </div>
+              {isVoiceSetupOpen && <dialog
+                ref={voiceSetupDialogRef}
+                className="voice-setup-dialog"
+                aria-labelledby="voice-setup-title"
+                onCancel={(event) => { event.preventDefault(); closeVoiceSetup() }}
+                onClick={(event) => { if (event.target === event.currentTarget) closeVoiceSetup() }}
+              >
+                <div className="voice-setup-heading">
+                  <div><span className="voice-setup-eyebrow">LISTENING PREFERENCES</span><h2 id="voice-setup-title">Voice setup</h2><p>Choose how you would like to listen.</p></div>
+                  <button type="button" className="voice-setup-close" aria-label="Close voice setup" onClick={closeVoiceSetup}>×</button>
+                </div>
+                <div className="kokoro-settings-controls">
+                  <div className="voice-setup-step">
+                    <span className="voice-step-number" aria-hidden="true">1</span>
+                    <div className="voice-step-content">
+                      <label htmlFor="voice-setup-engine">Voice engine</label>
+                      <p>Choose your device voice or Kokoro AI.</p>
+                      <select id="voice-setup-engine" value={speechEngine} onChange={(event) => chooseSpeechEngine(event.target.value === 'kokoro' ? 'kokoro' : 'native')}>
+                        <option value="native">Device voice (default)</option>
+                        <option value="kokoro" disabled={!kokoroReleaseConfigured()}>Kokoro AI voice (local)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="voice-setup-step">
+                    <span className="voice-step-number" aria-hidden="true">2</span>
+                    <div className="voice-step-content">
+                      <span className="voice-step-title">Download the model</span>
+                      <p>Download once on this device · about 121 MiB.</p>
+                      <div className="kokoro-settings-actions">
+                        <button className="button button-secondary" type="button" onClick={() => void downloadKokoroModel()} disabled={!kokoroReleaseConfigured() || !kokoroRuntimeReady || kokoroAction !== 'idle'}>
+                          {activeKokoroVersion ? 'Download or repair model (~121 MiB)' : 'Download model (~121 MiB)'}
+                        </button>
+                        {kokoroAction === 'downloading' && (
+                          <button className="button button-secondary" type="button" onClick={cancelKokoroDownload}>Cancel download</button>
+                        )}
+                        {activeKokoroVersion && (
+                          <button className="button button-secondary" type="button" onClick={() => void removeKokoroModel()} disabled={!kokoroRuntimeReady || kokoroAction !== 'idle'}>
+                            {kokoroAction === 'removing' ? 'Removing local voice…' : 'Remove downloaded model'}
+                          </button>
+                        )}
+                      </div>
+                      {kokoroAction === 'downloading' && kokoroDownloadProgress && (
+                        <div className="kokoro-download-progress">
+                          <progress aria-label="Kokoro model download progress" max={kokoroDownloadProgress.totalBytes} value={kokoroDownloadProgress.completedBytes} />
+                          <p>
+                            {Math.floor(kokoroDownloadProgress.completedBytes / kokoroDownloadProgress.totalBytes * 100)}%
+                            {' · '}
+                            {(kokoroDownloadProgress.completedBytes / (1024 * 1024)).toFixed(1)}
+                            {' / '}
+                            {(kokoroDownloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MiB
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="voice-setup-step">
+                    <span className="voice-step-number" aria-hidden="true">3</span>
+                    <div className="voice-step-content">
+                      <span className="voice-step-title">Prepare the local voice</span>
+                      <p>Prepare after opening VerseAbide.</p>
+                      <div className="kokoro-settings-actions">
+                        <button className="button button-secondary" type="button" onClick={() => void prepareKokoroModel()} disabled={!activeKokoroVersion || !kokoroRuntimeReady || kokoroAction !== 'idle'}>
+                          {kokoroAction === 'preparing' ? 'Preparing local voice…' : 'Prepare local voice'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="voice-setup-step">
+                    <span className="voice-step-number" aria-hidden="true">4</span>
+                    <div className="voice-step-content">
+                      <label htmlFor="voice-setup-voice">Kokoro voice</label>
+                      <p>Choose the voice you would like to hear.</p>
+                      <select
+                        id="voice-setup-voice"
+                        value={kokoroVoice}
+                        onChange={(event) => {
+                          if (event.target.value === 'af_heart' || event.target.value === 'am_michael') {
+                            chooseKokoroVoice(event.target.value)
+                          }
+                        }}
+                      >
+                        <option value="af_heart">Heart (American female)</option>
+                        <option value="am_michael">Michael (American male)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="voice-setup-speed">
+                    <label htmlFor="voice-setup-speed">Playback speed</label>
+                    <select
+                      id="voice-setup-speed"
+                      value={playbackSpeed}
+                      onChange={(event) => {
+                        const speed = Number(event.target.value)
+                        if (speed === 0.75 || speed === 1 || speed === 1.25 || speed === 1.5) {
+                          choosePlaybackSpeed(speed)
+                        }
+                      }}
+                    >
+                      <option value="0.75">0.75×</option>
+                      <option value="1">1× (normal)</option>
+                      <option value="1.25">1.25×</option>
+                      <option value="1.5">1.5×</option>
+                    </select>
+                  </div>
+                  <p className="kokoro-settings-status" role="status" aria-live="polite">
+                    {!kokoroReleaseConfigured()
+                      ? 'Kokoro is not enabled for this build; device speech is available.'
+                      : kokoroStatusMessage || (activeKokoroVersion
+                        ? `Bundle ${activeKokoroVersion} is stored on this device. Prepare it after opening VerseAbide.`
+                        : 'No Kokoro bundle is installed on this device.')}
+                  </p>
+                  {kokoroPlaybackStatus.mode === 'playing' && (
+                    <p className="kokoro-settings-status">
+                      Local AI playback · segment {kokoroPlaybackStatus.sequence + 1} of {kokoroPlaybackStatus.total}
+                      {kokoroPlaybackStatus.buffering ? ' · buffering' : ''}
+                    </p>
+                  )}
+                </div>
+              </dialog>}
             </div>
             <div>
               <h2 className="settings-section-title">Practice &amp; Recordings</h2>

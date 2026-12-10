@@ -4949,15 +4949,47 @@ body:has(.expanded-player[open]) {
   cursor: pointer;
 }
 .settings-row-action span { margin-left: 4px; font-size: 20px; vertical-align: middle; }
-.kokoro-settings-controls { display: grid; gap: 12px; padding: 14px; }
-.kokoro-settings-controls > label { display: grid; gap: 6px; color: var(--ink); font-size: 13px; font-weight: 600; }
-.kokoro-settings-controls select { min-height: 40px; padding: 8px 10px; border: 1px solid var(--surface-border); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; }
-.kokoro-settings-controls > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.voice-setup-intro { padding: 16px; }
+.voice-setup-intro h3 { margin: 0; color: var(--ink); font-family: var(--serif); font-size: 16px; }
+.voice-setup-intro p, .voice-setup-intro ol { color: var(--muted); font-size: 13px; line-height: 1.55; }
+.voice-setup-intro p { margin: 6px 0; }
+.voice-setup-intro ol { margin: 12px 0 16px; padding-left: 22px; }
+.voice-setup-intro li + li { margin-top: 5px; }
+.voice-setup-dialog {
+  width: min(520px, calc(100% - 32px));
+  max-height: min(90dvh, 760px);
+  padding: 24px;
+  overflow-y: auto;
+  border: 1px solid var(--surface-border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 18px 60px rgb(0 0 0 / 20%);
+}
+.voice-setup-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.voice-setup-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.voice-setup-eyebrow { color: var(--green-dark); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
+.voice-setup-heading h2 { margin: 0; font-family: var(--serif); font-size: 22px; }
+.voice-setup-heading p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.voice-setup-close { flex: 0 0 36px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--surface-selected); color: var(--ink); font-size: 24px; cursor: pointer; }
+.kokoro-settings-controls { display: grid; gap: 0; }
+.voice-setup-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.voice-step-number { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: var(--surface-selected); color: var(--green-dark); font-size: 12px; font-weight: 700; }
+.voice-step-content { display: grid; justify-items: start; gap: 5px; min-width: 0; }
+.voice-step-content label, .voice-step-title, .voice-setup-speed label { color: var(--ink); font-size: 14px; font-weight: 700; }
+.voice-step-content p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.voice-step-content select, .voice-setup-speed select { width: 100%; min-height: 42px; margin-top: 5px; padding: 8px 10px; border: 1px solid var(--surface-border); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; }
+.voice-setup-speed { display: grid; gap: 5px; padding: 16px 0 0 40px; }
+.kokoro-settings-controls > p { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .kokoro-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.kokoro-settings-actions .button { margin-top: 4px; }
 .kokoro-download-progress { display: grid; gap: 4px; }
 .kokoro-download-progress progress { width: 100%; accent-color: var(--green); }
 .kokoro-download-progress p { margin: 0; color: var(--muted); font-size: 12px; }
 .kokoro-settings-status { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .voice-setup-dialog { padding: 18px; }
+}
 
 .library-sidebar { display: contents; }
 .library-sidebar-title, .verse-list-play, .verse-list-options, .library-view-toggle,

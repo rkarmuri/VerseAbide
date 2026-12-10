@@ -11,7 +11,7 @@ VerseAbide is a local-first scripture memorization app for collecting verses, li
 - Saved Bible-added ESV verses speak the reference using the selected voice before playing ESV narration. Uploaded recordings and manually added verses retain their existing playback behavior.
 - Optionally download and prepare a signed Kokoro voice bundle for local playback; device speech remains the default and fallback.
 - Practice recalling verses, record your attempts, and track your progress.
-- Explore and listen to the church's weekly scripture memory schedule.
+- Explore and listen to the church's weekly scripture memory schedule. Filter by level, promises, or commands; use the dropdown on mobile. Playing a verse uses the filtered list, while Play all plays the entire album.
 - Read and highlight bundled WEB, ASV, KJV, and BSB chapters in Reference, customize the reading experience, and open the currently playing passage.
 - Use responsive layouts on mobile, tablet, and desktop, with light, dark, or system appearance.
 
@@ -47,7 +47,7 @@ Vercel rewrites the application routes to the SPA for direct links and refreshes
 
 ### Optional Kokoro local voice
 
-Kokoro is the selected optional AI voice and is integrated into the app. The production build selects `kokoro-20261209-v1` in `.env.production`; the matching signed bundle must be deployed on the same origin. Other builds remain disabled unless `VITE_KOKORO_BUNDLE_VERSION` is set. When enabled, users explicitly download and prepare the bundle in Settings, select the Kokoro voice engine, and choose Heart or Michael. Download progress is shown, no model is downloaded automatically, and the local bundle can be removed from Settings. Device speech remains the default and fallback. Playback speed applies to device speech, Kokoro audio, and saved recordings.
+Kokoro is the selected optional AI voice and is integrated into the app. The production build selects `kokoro-20261209-v1` in `.env.production`; the matching signed bundle must be deployed on the same origin. Other builds remain disabled unless `VITE_KOKORO_BUNDLE_VERSION` is set. When enabled, users follow the numbered instructions in Settings and open voice setup to select the Kokoro engine, download and prepare the bundle, and choose Heart or Michael. Download progress is shown, no model is downloaded automatically, and the local bundle can be removed from voice setup. Device speech remains the default and fallback. Playback speed applies to device speech, Kokoro audio, and saved recordings.
 
 The signed bundle is hosted in a public Vercel Blob store under `kokoro-20261209-v1/`. `vercel.json` rewrites `/experimental/kokoro-tts/` requests to that store without changing the app-origin URLs in the signed manifest. The local bundle under `public/experimental/kokoro-tts/` is ignored by Git; commit `.env.production` and `vercel.json`, not the large assets. Vercel environment variables can override `.env.production`, so ensure the production variable matches the hosted version. Do not overwrite or remove a published version while clients may still need it. The Blob assets, rewrite and integrated playback were checked on a deployed preview; broader device testing remains.
 

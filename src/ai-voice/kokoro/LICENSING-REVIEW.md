@@ -42,6 +42,26 @@ them here is not a determination that distribution obligations are satisfied.
   are available. The upstream notice file covers more than the verified Web
   WASM dependency inventory; confirm which notices apply to the exact binary.
 
+### ONNX Runtime attribution and dependency references
+
+The optional voice feature uses ONNX Runtime Web 1.31.1, copyright Microsoft
+Corporation, under the [MIT license](https://github.com/microsoft/onnxruntime/blob/41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496/LICENSE).
+Its WASM embeds commit `41d4d61f1`; the corresponding source revision includes
+the upstream [third-party notices](https://github.com/microsoft/onnxruntime/blob/41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496/ThirdPartyNotices.txt).
+
+The [discussion response](https://github.com/microsoft/onnxruntime/discussions/34446#discussioncomment-20271117)
+reports that Abseil, ONNX, Protocol Buffers and RE2 are compiled into its
+matching WASM rebuild, with header-only dependencies including Eigen, Microsoft
+GSL and SafeInt. The [dependency manifest at the embedded revision](https://github.com/microsoft/onnxruntime/blob/41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496/cmake/deps.txt)
+lists their source revisions. The upstream third-party notice file contains
+entries for Abseil, ONNX, Protocol Buffers, RE2, Eigen and SafeInt; review
+GSL and all other applicable dependencies against their own license files and
+the complete release build, rather than treating this list as an SBOM.
+
+The discussion reports a matching rebuild, not an official attestation or
+published SBOM. The references above do not supply the full license texts in
+the app or establish that all distribution obligations have been satisfied.
+
 Before public release, assemble and serve the applicable full license and notice
 texts, check the exact files and dependencies in the release build and signed
 bundle, and obtain the missing provenance and rights evidence described below.

@@ -17,6 +17,7 @@ import {
   vi,
 } from 'vitest'
 import App from './App'
+import WeeklyAlbum from './WeeklyAlbum'
 import { WeeklyCardAttribution } from './WeeklyAttribution'
 import { readVerseAudio, saveVerseAudio } from './audioStorage'
 import { LEGACY_AUDIO_DATABASE, legacyPreferenceKey } from './legacyStorage'
@@ -459,6 +460,7 @@ describe('VerseAbide application', () => {
     seedLibrary([makeScripture({ translation: 'KJV', isManual: true })])
     renderApp('/settings')
 
+    await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
     await user.selectOptions(screen.getByLabelText('Playback speed'), '1.25')
     expect(window.localStorage.getItem('verseabide.playback-speed.v1')).toBe('1.25')
 
@@ -476,10 +478,12 @@ describe('VerseAbide application', () => {
     renderApp('/settings')
 
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+    await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
     expect(screen.getByLabelText('Playback speed')).toHaveValue('1.5')
     await user.selectOptions(screen.getByLabelText('Playback speed'), '0.75')
     cleanup()
     renderApp('/settings')
+    await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
     expect(screen.getByLabelText('Playback speed')).toHaveValue('0.75')
   })
 
@@ -682,7 +686,39 @@ describe('VerseAbide application', () => {
     expect(within(list).getByRole('heading', { name: 'Romans 8:9a, NASB' })).toBeVisible()
     await user.clear(screen.getByRole('searchbox', { name: 'Search verses' }))
     await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'not-a-verse')
-    expect(screen.getByText('No verses match your search and level.')).toBeVisible()
+    expect(screen.getByText('No verses match your search and filter.')).toBeVisible()
+  })
+
+  it('filters by type or level with synchronized controls and plays the filtered queue', async () => {
+    const verses = [
+      { ...weeklySchedule[0], id: 'promise-1', reference: 'Promise one', audience: 'Adults & Youth', type: 'Promise', week: 1 },
+      { ...weeklySchedule[0], id: 'command', reference: 'Command one', audience: 'Young Children', type: 'Command', week: 2 },
+      { ...weeklySchedule[0], id: 'promise-2', reference: 'Promise two', audience: 'Young Children', type: 'Promise', week: 3 },
+    ]
+    const onPlay = vi.fn()
+    const onPrewarm = vi.fn()
+    render(<WeeklyAlbum year={2026} verses={verses} onBack={vi.fn()} onPlay={onPlay} onPrewarm={onPrewarm}
+      onTogglePlayback={vi.fn()} activeAlbumYear={null} isPaused={false} playingId={null} isPlaying={false}
+      canPlay isShuffle={false} isLoop={false} onToggleShuffle={vi.fn()} onToggleLoop={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Young Children' }))
+    await user.click(screen.getByRole('button', { name: 'Promises' }))
+    expect(screen.getByRole('combobox', { name: 'Filter verses', hidden: true })).toHaveValue('Promises')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.queryByRole('heading', { name: 'Command one' })).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'week-descending')
+    await user.click(screen.getByRole('button', { name: 'Play Promise two, week 3, Young Children' }))
+    expect(onPlay).toHaveBeenLastCalledWith(verses[2], [verses[2], verses[0]])
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter verses', hidden: true }), { target: { value: 'Commands' } })
+    expect(screen.getByRole('button', { name: 'Commands' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: 'Command one' })).toBeVisible()
+    await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'Promise')
+    expect(screen.getByText('No verses match your search and filter.')).toBeVisible()
+    expect(onPrewarm).toHaveBeenLastCalledWith(null)
+    await user.click(screen.getByRole('button', { name: 'Play all' }))
+    expect(onPlay).toHaveBeenLastCalledWith(verses[0], verses, true)
   })
 
   it('searches the supplied weekly verse text', async () => {

@@ -130,6 +130,8 @@
   gap: 8px;
 }
 
+.weekly-filter-select { display: none; }
+
 .weekly-levels button {
   display: inline-flex;
   align-items: center;
@@ -304,8 +306,9 @@
   .weekly-album-mode { flex: 0 0 44px; }
   .weekly-play-all { min-width: 0; padding: 8px 12px; font-size: 13px; line-height: 1.2; }
   .weekly-play-all svg { flex: none; }
-  .weekly-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .weekly-levels button { padding: 8px; font-size: 13px; }
+  .weekly-levels { display: none; }
+  .weekly-filter-select { display: grid; gap: 5px; color: var(--wk-muted); font-size: 13px; }
+  .weekly-filter-select select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--wk-border); border-radius: 10px; background: var(--wk-card); color: var(--wk-text); font: inherit; }
   .weekly-album-tools label { flex: 1 1 100%; }
   .weekly-verse-row { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 6px 10px; }
   .weekly-row-play { grid-column: 1; grid-row: 1 / 3; }
