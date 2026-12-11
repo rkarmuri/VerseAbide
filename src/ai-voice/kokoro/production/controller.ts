@@ -211,7 +211,7 @@ export class PlaybackController {
   private mode: PlaybackStatus['mode'] = 'idle'
   private ready = new Map<number, string>()
   private readonly preparedAudio = new Map<string, Blob>()
-  private active?: { sequence: number; url: string }
+  private active?: { sequence: number; url: string; started: boolean }
   private inFlight = false
   private prewarming = false
   private nextPrewarm?: { text: string; voice: Voice; spokenReference?: string }
@@ -228,6 +228,7 @@ export class PlaybackController {
   ) {
     audio.onplaying = () => {
       if (!this.active) return
+      this.active.started = true
       this.message = undefined
       if (this.mode === 'playing' && this.ttfaMs === null) this.ttfaMs = performance.now() - this.startedAt
       this.publish()
@@ -474,7 +475,7 @@ export class PlaybackController {
     const url = this.ready.get(this.current)
     if (!url) return
     this.ready.delete(this.current)
-    this.active = { sequence: this.current, url }
+    this.active = { sequence: this.current, url, started: false }
     this.audio.src = url
     this.playAudio(url, this.jobId)
   }
@@ -569,7 +570,7 @@ export class PlaybackController {
     if (message !== undefined) this.message = message
     this.onStatus({
       mode: this.mode, sequence: this.current, total: this.segments.length,
-      ready: this.ready.size, inFlight: this.inFlight, buffering: this.mode === 'playing' && !this.active,
+      ready: this.ready.size, inFlight: this.inFlight, buffering: this.mode === 'playing' && !this.active?.started,
       ttfaMs: this.ttfaMs, message: this.message,
     })
   }

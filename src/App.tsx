@@ -1025,6 +1025,7 @@ function App() {
   const hasCollection = scriptures.length > 0
   const hasLibraryContent = hasCollection || folders.length > 0
   const hasPlayer = hasCollection || Boolean(playingScripture)
+  const isPreparingAiVoice = kokoroActiveRef.current && kokoroPlaybackStatus.mode === 'playing' && kokoroPlaybackStatus.buffering
   const allTags = [
     ...new Map(
       scriptures
@@ -3619,7 +3620,7 @@ function App() {
             <svg className="bottom-player-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></svg>
             <span className="bottom-player-track-copy">
               <span className="bottom-player-now-playing" id="bottom-player-status">
-                <span>{player.isPlaying
+                <span>{isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
                   ? (player.isPaused ? 'Playback paused' : 'Now playing')
                   : isSpeaking && activeSpeechRef.current?.scripture.id === playerScripture.id
                     ? 'Now playing'
@@ -3711,8 +3712,8 @@ function App() {
             </div>
           )}
           {!isPlayerOpen && (
-            <p className="visually-hidden" role="status" aria-live="polite">
-              {player.isPlaying
+            <p className="visually-hidden" role="status" aria-live={isPlayerOpen ? 'off' : 'polite'}>
+              {isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
                 ? player.isPaused
                   ? 'Paused'
                   : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
@@ -3917,8 +3918,8 @@ function App() {
               </div>
               <p className="expanded-count-hint" id="verse-play-count-hint">Plays each verse before moving on</p>
               {renderPlayerControls(true)}
-              <p className="expanded-status" role="status" aria-live="polite">
-                {player.isPlaying
+              <p className="expanded-status" role="status" aria-live={isPlayerSettingsOpen ? 'off' : 'polite'}>
+                {isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
                   ? player.isPaused
                     ? 'Paused'
                     : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
@@ -3983,6 +3984,7 @@ function App() {
               </div>
               {audioMessage && <p className="player-settings-message" role="status">{audioMessage}</p>}
               {storageMessage && <p className="player-settings-message" role="status">{storageMessage}</p>}
+              {isPreparingAiVoice && <p className="player-settings-message" role="status">Preparing AI voice…</p>}
             </div>
           </dialog>}
         </dialog>

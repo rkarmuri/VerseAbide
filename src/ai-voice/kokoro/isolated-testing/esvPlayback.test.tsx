@@ -243,6 +243,37 @@ it('combines the reference and text for a weekly verse', async () => {
   expect(kokoro.play).toHaveBeenCalledWith(verse.text, 'af_heart', expect.any(Object), 'Deuteronomy chapter 30 verse 11')
 })
 
+it('shows AI preparation in the player only while Kokoro playback is waiting', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await closeVoiceSetup(user)
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+  act(() => onStatus?.({ mode: 'idle', sequence: 0, total: 1, ready: 0, inFlight: true, buffering: false, ttfaMs: null }))
+  expect(within(dock).queryByText('Preparing AI voice…')).not.toBeInTheDocument()
+  await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+  act(() => onStatus?.({ mode: 'playing', sequence: 0, total: 1, ready: 0, inFlight: true, buffering: true, ttfaMs: null }))
+  expect(within(dock).getAllByText('Preparing AI voice…').length).toBeGreaterThan(0)
+  await user.click(within(dock).getByRole('button', { name: /Open player for/ }))
+  const player = screen.getByRole('dialog', { name: 'Verse Player' })
+  expect(within(player).getByText('Preparing AI voice…')).toBeInTheDocument()
+  await user.click(within(player).getByRole('button', { name: 'Player settings' }))
+  const settings = screen.getByRole('dialog', { name: 'Player Settings' })
+  expect(within(settings).getByText('Preparing AI voice…')).toBeInTheDocument()
+  await user.click(within(settings).getByRole('button', { name: 'Close player settings' }))
+  act(() => onStatus?.({ mode: 'playing', sequence: 0, total: 1, ready: 0, inFlight: false, buffering: false, ttfaMs: 100 }))
+  expect(within(player).queryByText('Preparing AI voice…')).not.toBeInTheDocument()
+  act(() => onStatus?.({ mode: 'playing', sequence: 1, total: 2, ready: 0, inFlight: true, buffering: true, ttfaMs: 100 }))
+  expect(within(player).getByText('Preparing AI voice…')).toBeInTheDocument()
+  const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
+  act(() => callbacks.onError(new Error('Unavailable')))
+  expect(within(player).queryByText('Preparing AI voice…')).not.toBeInTheDocument()
+  expect(within(player).getByText(/Using your device voice instead/)).toBeInTheDocument()
+})
+
 it('prepares the selected manual and weekly verses only after the model is ready', async () => {
   kokoro.activeVersion.mockResolvedValue('test-version')
   window.localStorage.setItem('scripture-memory.scriptures.v1', JSON.stringify([{
