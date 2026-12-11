@@ -1717,8 +1717,8 @@ button.verse-list-item:hover {
   min-width: 0;
 }
 
-.bottom-player-mobile-details,
-.bottom-player-progress {
+.bottom-player-chevron,
+.bottom-player-mobile-details {
   display: none;
 }
 
@@ -4926,29 +4926,22 @@ body:has(.expanded-player[open]) {
     background: #255635;
   }
 
-  .bottom-player-progress {
-    position: absolute;
-    top: 0;
-    right: 8px;
-    left: 8px;
-    display: block;
-    height: 5px;
-    overflow: hidden;
-    border-radius: 0 0 5px 5px;
-    background: rgb(255 255 255 / 12%);
-  }
-
-  .bottom-player-progress span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: #b6dc49;
-  }
-
   .bottom-player-track {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 32px minmax(0, 1fr);
     align-items: center;
     color: #fff;
+  }
+
+  .bottom-player-chevron {
+    display: block;
+    width: 22px;
+    height: 22px;
+    margin: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
   }
 
   .bottom-player-track-copy {

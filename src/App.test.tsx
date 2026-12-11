@@ -1430,7 +1430,6 @@ describe('VerseAbide application', () => {
     expect(lastUtterance(speech.synthesis).text).toContain('Second verse in the collection.')
     expect(within(player).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
     await user.click(within(player).getByRole('button', { name: 'Next verse' }))
-    expect(player.querySelector('.bottom-player-progress span')).toHaveStyle({ width: '50%' })
     await user.click(within(player).getByRole('button', { name: 'Previous verse' }))
     expect(within(secondTrack).getByRole('button', { name: 'Pause verse' })).toBeInTheDocument()
     const expanded = await openPlayer(user)

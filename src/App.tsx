@@ -3608,15 +3608,6 @@ function App() {
           aria-hidden={isPlayerOpen}
           onClick={() => setIsPlayerOpen(true)}
         >
-          <div className="bottom-player-progress" aria-hidden="true">
-            <span style={{
-              width: `${player.scriptureIds.length
-                ? Math.min(100, (player.index + (activeRecording?.duration && activeRecording.duration > 0
-                  ? Math.min(1, activeRecording.currentTime / activeRecording.duration)
-                  : 0)) / player.scriptureIds.length * 100)
-                : 0}%`,
-            }} />
-          </div>
           <button
             className="bottom-player-track"
             type="button"
@@ -3625,6 +3616,7 @@ function App() {
             aria-haspopup="dialog"
             onPointerDown={(event) => startPlayerGesture(event, 'open')}
           >
+            <svg className="bottom-player-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></svg>
             <span className="bottom-player-track-copy">
               <span className="bottom-player-now-playing" id="bottom-player-status">
                 <span>{player.isPlaying
