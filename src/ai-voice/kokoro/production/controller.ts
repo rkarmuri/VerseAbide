@@ -1,5 +1,6 @@
 import { createExperimentalWorker, type DownloadProgress, type Reply, type Request, type SynthesisTiming, type ThreadCount } from './protocol'
 import type { SignedManifest } from './integrity'
+import { silentAudio } from '../../../silentAudio'
 
 type Operation = Exclude<Request, { kind: 'cancel' | 'cancel-job' }>
 export type Voice = 'af_heart' | 'am_michael'
@@ -199,7 +200,6 @@ export type PlaybackStatus = {
   message?: string
 }
 
-const silentAudio = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
 
 export class PlaybackController {
   private readonly maxLookahead = 2

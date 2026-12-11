@@ -23,6 +23,7 @@ import {
   type ApiBibleVerseText,
 } from './apiBible'
 import { esvBooks, esvChapters, esvVerses, fetchEsvAudio, fetchEsvVerse, validateEsvStorage } from './esv'
+import { silentAudio } from './silentAudio'
 import HomeDashboard from './HomeDashboard'
 import WeeklyVerses from './WeeklyVerses'
 import Practice from './Practice'
@@ -100,6 +101,23 @@ function animatePanel(
   )
   if (onFinish) animation.onfinish = onFinish
   return animation
+}
+
+// Fades and lowers a centered dialog; the caller removes it once the animation finishes.
+function animateDialogClose(dialog: HTMLElement, onFinish: () => void) {
+  dialog.classList.add('is-closing')
+  if (
+    typeof dialog.animate !== 'function' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    onFinish()
+    return
+  }
+  const animation = dialog.animate(
+    [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: 'translateY(12px) scale(0.98)' }],
+    { duration: 180, easing: 'ease-in', fill: 'forwards' },
+  )
+  animation.onfinish = onFinish
 }
 
 function formatNkjvBookNumber(value: string, translation: string) {
@@ -623,6 +641,7 @@ function App() {
   const [folders, setFolders] = useState(initialData.folders)
   const [storageMessage, setStorageMessage] = useState(initialData.error)
   const [query, setQuery] = useState('')
+  const [folderQuery, setFolderQuery] = useState('')
   const [libraryView, setLibraryView] = useState<'list' | 'grid'>('list')
   const [libraryEditingId, setLibraryEditingId] = useState<string | null>(null)
   const [libraryNotice, setLibraryNotice] = useState('')
@@ -699,6 +718,7 @@ function App() {
   const preparedQueueRef = useRef(false)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const voiceSetupDialogRef = useRef<HTMLDialogElement | null>(null)
+  const voiceSetupClosingRef = useRef(false)
   const voiceSetupButtonRef = useRef<HTMLButtonElement | null>(null)
   const aboutDialogRef = useRef<HTMLDialogElement | null>(null)
   const aboutButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -726,6 +746,7 @@ function App() {
   const kokoroRuntimeRef = useRef<KokoroAppRuntime | null>(null)
   const kokoroActiveRef = useRef(false)
   const uploadedAudioRef = useRef<HTMLAudioElement | null>(null)
+  const sharedAudioRef = useRef<HTMLAudioElement | null>(null)
   const uploadedAudioUrlRef = useRef<string | null>(null)
   const versePlayCountRef = useRef(versePlayCount)
   const currentPlayRef = useRef(1)
@@ -902,6 +923,7 @@ function App() {
   }, [])
 
   const folderById = new Map(folders.map((folder) => [folder.id, folder]))
+  const mobileFolderSearch = isMobileLibrary && mobileLibraryView === 'playlists' ? folderQuery.trim().toLocaleLowerCase() : ''
   const matchingScriptures = scriptures.filter((scripture) => {
     const matchesFolder =
       activeFolderId === null || scripture.folderId === activeFolderId
@@ -1104,9 +1126,19 @@ function App() {
 
   function closeVoiceSetup() {
     const dialog = voiceSetupDialogRef.current
-    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
-    setIsVoiceSetupOpen(false)
-    voiceSetupButtonRef.current?.focus()
+    if (voiceSetupClosingRef.current) return
+    function finishClosing() {
+      voiceSetupClosingRef.current = false
+      if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+      setIsVoiceSetupOpen(false)
+      voiceSetupButtonRef.current?.focus()
+    }
+    if (dialog?.open) {
+      voiceSetupClosingRef.current = true
+      animateDialogClose(dialog, finishClosing)
+    } else {
+      finishClosing()
+    }
   }
 
   function closeAbout() {
@@ -1305,6 +1337,24 @@ function App() {
     }))
   }
 
+  // Mobile browsers only allow audio playback from an element first played during a tap, so
+  // narration that starts after the spoken reference must reuse an element unlocked here.
+  function unlockAudioElement(scripture: Scripture) {
+    if (sharedAudioRef.current) return
+    const needsAudioElement = (verse: Scripture) =>
+      Boolean(verse.audioId) || (verse.translation.trim().toUpperCase() === 'ESV' && !verse.isManual)
+    const queued = new Set(playerRef.current.scriptureIds)
+    const queuedVerses = [...scripturesRef.current, ...weeklyQueueRef.current].filter((verse) => queued.has(verse.id))
+    if (!needsAudioElement(scripture) && !queuedVerses.some(needsAudioElement)) return
+    const audio = new Audio(silentAudio)
+    sharedAudioRef.current = audio
+    void Promise.resolve(audio.play()).catch((reason: unknown) => {
+      if (reason instanceof Error && reason.name === 'NotAllowedError' && sharedAudioRef.current === audio) {
+        sharedAudioRef.current = null
+      }
+    })
+  }
+
   function failUploadedAudio(
     requestId: number,
     continuePlaylist: boolean,
@@ -1358,7 +1408,9 @@ function App() {
     try {
       const audioUrl = URL.createObjectURL(blob)
       uploadedAudioUrlRef.current = audioUrl
-      const audio = new Audio(audioUrl)
+      const audio = sharedAudioRef.current ?? new Audio()
+      sharedAudioRef.current = audio
+      audio.src = audioUrl
       uploadedAudioRef.current = audio
       audio.volume = playbackVolumeRef.current
       if (audio.volume !== playbackVolumeRef.current) {
@@ -1427,7 +1479,10 @@ function App() {
     allowKokoro = true,
     nativeFallbackNotice?: string,
   ): boolean {
-    if (!repeating) currentPlayRef.current = 1
+    if (!repeating) {
+      currentPlayRef.current = 1
+      unlockAudioElement(scripture)
+    }
     const hasEsvNarration = scripture.translation.trim().toUpperCase() === 'ESV' && !scripture.isManual && !scripture.audioId
     const canUseKokoro = allowKokoro && speechEngine === 'kokoro' && kokoroRuntimeRef.current !== null
     if (kokoroActiveRef.current && !canUseKokoro) kokoroRuntimeRef.current?.stop()
@@ -2389,6 +2444,7 @@ function App() {
       playerSettingsButtonRef.current?.focus()
     }
     if (dialog?.open) {
+      dialog.classList.add('is-closing')
       playerSettingsAnimationRef.current = animatePanel(dialog, false, playerSettingsAnimationRef.current, finishClosing)
     } else {
       finishClosing()
@@ -2651,6 +2707,20 @@ function App() {
   }
 
   function renderLibrarySearch(className: string) {
+    if (isMobileLibrary && mobileLibraryView === 'playlists') {
+      return (
+        <label className={`search-field ${className}`}>
+          <span className="visually-hidden">Search folders</span>
+          <span aria-hidden="true" className="search-icon">⌕</span>
+          <input
+            type="search"
+            value={folderQuery}
+            onChange={(event) => setFolderQuery(event.target.value)}
+            placeholder="Find a folder..."
+          />
+        </label>
+      )
+    }
     return (
       <label className={`search-field ${className}`}>
         <span className="visually-hidden">Search verses, folders, and tags</span>
@@ -3174,6 +3244,7 @@ function App() {
             </div>
             <div className="library-mobile-switch" role="group" aria-label="Browse library">
               <button type="button" aria-pressed={mobileLibraryView === 'verses'} onClick={() => {
+                setFolderQuery('')
                 if (activeFolderId || activeTag) stopPlaylist(true)
                 setIsFavoritesView(false)
                 setActiveFolderId(null)
@@ -3217,7 +3288,7 @@ function App() {
                   <span className="all-verses-count-label"> {scriptures.length === 1 ? 'verse' : 'verses'}</span>
                 </span>
               </button>
-              <button className={`folder-filter${isFavoritesView ? ' is-active' : ''}`} type="button" aria-pressed={isFavoritesView} onClick={() => {
+              {(!mobileFolderSearch || 'favorites'.includes(mobileFolderSearch)) && <button className={`folder-filter${isFavoritesView ? ' is-active' : ''}`} type="button" aria-pressed={isFavoritesView} onClick={() => {
                 setIsFavoritesView(true)
                 setActiveFolderId(null)
                 setActiveTag(null)
@@ -3225,8 +3296,8 @@ function App() {
               }}>
                 <span className="folder-label"><FolderIcon name="folder" className="folder-icon" /><span>Favorites</span></span>
                 <span className="folder-count">{favoriteVerses.length}</span>
-              </button>
-              {folders.map((folder) => {
+              </button>}
+              {folders.filter((folder) => !mobileFolderSearch || folder.name.toLocaleLowerCase().includes(mobileFolderSearch)).map((folder) => {
                 const verseCount = scriptures.filter((scripture) => scripture.folderId === folder.id).length
                 return (
                   <div className="folder-row" key={folder.id}>
@@ -3263,6 +3334,9 @@ function App() {
                   </div>
                 )
               })}
+              {mobileFolderSearch && !'favorites'.includes(mobileFolderSearch) && !folders.some((folder) => folder.name.toLocaleLowerCase().includes(mobileFolderSearch)) && (
+                <p className="tag-empty">No folders match.</p>
+              )}
             </nav>
             <div className="library-section tag-section">
               <p className="sidebar-section-title">TAGS</p>

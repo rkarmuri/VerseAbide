@@ -96,8 +96,17 @@ function setupAudioPlayback(
     ondurationchange: (() => void) | null = null
     play = vi.fn(playImplementation)
     pause = vi.fn()
+    private source = ''
 
-    constructor(public src: string) {
+    // Playback unlocks the shared element with a silent clip, so only count plays of real audio.
+    get src() { return this.source }
+    set src(value: string) {
+      this.source = value
+      if (!value.startsWith('data:')) this.play.mockClear()
+    }
+
+    constructor(src = '') {
+      this.src = src
       instances.push(this)
     }
   }
@@ -356,6 +365,7 @@ describe('VerseAbide application', () => {
     expect(lastUtterance(speech.synthesis).rate).toBe(1.5)
     expect(fetch).not.toHaveBeenCalled()
     act(() => lastUtterance(speech.synthesis).onend?.())
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
     await waitFor(() => expect(audio.instances[0]?.play).toHaveBeenCalled())
     expect(audio.instances[0].playbackRate).toBe(1.5)
     expect(fetch.mock.calls[0][0]).toContain('resource=audio')
@@ -368,9 +378,10 @@ describe('VerseAbide application', () => {
     expect(speech.synthesis.speak).toHaveBeenCalledTimes(2)
     expect(lastUtterance(speech.synthesis).text).toBe('John chapter 3 verse 16')
     act(() => lastUtterance(speech.synthesis).onend?.())
-    await waitFor(() => expect(audio.instances[1]?.play).toHaveBeenCalledOnce())
+    await waitFor(() => expect(audio.instances[0].src).toBe('blob:verseabide-2'))
+    expect(audio.instances[0].play).toHaveBeenCalledOnce()
     expect(fetch).toHaveBeenCalledTimes(1)
-    act(() => audio.instances[1].onended?.())
+    act(() => audio.instances[0].onended?.())
     expect(within(player).getByText('Ready')).toBeInTheDocument()
     expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:verseabide-2')
   })
@@ -401,7 +412,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Stop listening' }))
     await act(async () => resolveAudio({ ok: true, blob: async () => new Blob(['narration'], { type: 'audio/mpeg' }) }))
 
-    expect(audio.instances).toHaveLength(0)
+    expect(audio.instances.filter((instance) => instance.src.startsWith('blob:'))).toHaveLength(0)
   })
 
   it('keeps ESV audio paused when the playlist is paused at the handoff', async () => {
@@ -417,7 +428,7 @@ describe('VerseAbide application', () => {
     await user.click(within(player).getByRole('button', { name: 'Play verses' }))
     await user.click(within(player).getByRole('button', { name: 'Pause playlist' }))
     act(() => lastUtterance(speech.synthesis).onend?.())
-    await waitFor(() => expect(audio.instances).toHaveLength(1))
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
     expect(audio.instances[0].play).not.toHaveBeenCalled()
     await user.click(within(player).getByRole('button', { name: 'Resume playlist' }))
     expect(audio.instances[0].play).toHaveBeenCalledOnce()
@@ -438,6 +449,7 @@ describe('VerseAbide application', () => {
 
     await user.click(within(player).getByRole('button', { name: 'Play verses' }))
     act(() => lastUtterance(speech.synthesis).onend?.())
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
     await waitFor(() => expect(audio.instances[0]?.play).toHaveBeenCalledOnce())
     act(() => audio.instances[0].onended?.())
     expect(lastUtterance(speech.synthesis).text).toContain('Psalm chapter 23 verse 1')
@@ -454,6 +466,7 @@ describe('VerseAbide application', () => {
     renderApp()
 
     await user.click(screen.getByRole('button', { name: 'Listen' }))
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
     await waitFor(() => expect(audio.instances[0]?.play).toHaveBeenCalledOnce())
     expect(screen.getByText('Device speech is unavailable. Playing ESV audio without the reference.')).toBeInTheDocument()
   })
@@ -1192,7 +1205,7 @@ describe('VerseAbide application', () => {
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
     act(() => lastUtterance(speech.synthesis).onend?.())
-    await waitFor(() => expect(audio.instances).toHaveLength(1))
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
     await user.click(screen.getByRole('link', { name: 'Settings' }))
     expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
     expect(audio.instances).toHaveLength(1)
@@ -2134,6 +2147,7 @@ describe('VerseAbide application', () => {
     expect(within(screen.getByRole('navigation', { name: 'Verse selection steps' })).getByRole('button', { name: 'Verse' })).toHaveAttribute('aria-current', 'step')
     expect(screen.getByRole('button', { name: 'Listen to ESV audio' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Listen to ESV audio' }))
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
     await waitFor(() => expect(audio.instances[0]?.play).toHaveBeenCalled())
     await user.click(screen.getByRole('button', { name: 'Go back to verses' }))
     expect(audio.instances[0].pause).toHaveBeenCalled()
@@ -2473,7 +2487,7 @@ describe('VerseAbide application', () => {
     act(() => {
       referenceUtterance.onend?.()
     })
-    await waitFor(() => expect(audio.instances).toHaveLength(1))
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
     expect(audio.instances[0].play).toHaveBeenCalledOnce()
     act(() => {
       audio.instances[0].duration = 34
@@ -2497,20 +2511,21 @@ describe('VerseAbide application', () => {
     await user.selectOptions(screen.getByLabelText('Plays per verse'), '2')
     await user.click(screen.getByRole('button', { name: 'Play verses' }))
     act(() => lastUtterance(speech.synthesis).onend?.())
-    await waitFor(() => expect(audio.instances).toHaveLength(2))
-    expect(audio.instances[1].volume).toBe(0.5)
+    await waitFor(() => expect(audio.instances[0].src).toBe('blob:verseabide-2'))
+    expect(audio.instances).toHaveLength(1)
+    expect(audio.instances[0].volume).toBe(0.5)
     await user.click(screen.getByRole('button', { name: 'Pause playlist' }))
-    expect(audio.instances[1].pause).toHaveBeenCalled()
+    expect(audio.instances[0].pause).toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Resume playlist' }))
-    expect(audio.instances[1].play).toHaveBeenCalledTimes(2)
+    expect(audio.instances[0].play).toHaveBeenCalledTimes(2)
 
     const callsBeforeRepeat = speech.synthesis.speak.mock.calls.length
-    act(() => audio.instances[1].onended?.())
+    act(() => audio.instances[0].onended?.())
     expect(speech.synthesis.speak).toHaveBeenCalledTimes(callsBeforeRepeat + 1)
     expect(lastUtterance(speech.synthesis).text).toBe('Romans chapter 12 verse 12')
     act(() => lastUtterance(speech.synthesis).onend?.())
-    await waitFor(() => expect(audio.instances[2]?.play).toHaveBeenCalledOnce())
-    act(() => audio.instances[2].onended?.())
+    await waitFor(() => expect(audio.instances[0].src).toBe('blob:verseabide-3'))
+    act(() => audio.instances[0].onended?.())
     await waitFor(() => expect(screen.getByText('Ready')).toBeInTheDocument())
     expect(audio.url.revokeObjectURL).toHaveBeenLastCalledWith('blob:verseabide-3')
   })
@@ -2765,7 +2780,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Listen' }))
 
     act(() => lastUtterance(speech.synthesis).onend?.())
-    await waitFor(() => expect(audio.instances).toHaveLength(1))
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
     act(() => audio.instances[0].onerror?.())
 
     expect(
@@ -2781,7 +2796,7 @@ describe('VerseAbide application', () => {
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Play verses' }))
     act(() => lastUtterance(speech.synthesis).onend?.())
-    await waitFor(() => expect(audio.instances).toHaveLength(1))
+    await waitFor(() => expect(audio.instances[0]?.src).toMatch(/^blob:/))
 
     await user.click(screen.getByRole('button', { name: 'Pause playlist' }))
     audio.instances[0].play.mockRejectedValueOnce(new Error('Playback failed'))
@@ -3249,7 +3264,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Options for Marriage folder' }))
     await user.click(screen.getByRole('button', { name: 'Delete Marriage folder' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
-    expect(screen.queryByRole('button', { name: 'Options for Marriage folder' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Options for Marriage folder' })).not.toBeInTheDocument())
     expect(readStoredScriptures().map((verse) => verse.id)).toEqual(['outside'])
     expect(screen.getByRole('heading', { name: 'Outside 1:1' })).toBeInTheDocument()
   })
@@ -4133,6 +4148,26 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('button', { name: 'Prayer 1' })).toBeInTheDocument()
   })
 
+  it('searches folders instead of verses in the mobile Playlists tab', async () => {
+    useMobileViewport()
+    seedLibrary([
+      makeScripture({ id: 'one', reference: 'First 1:1', folderId: 'prayer' }),
+      makeScripture({ id: 'two', reference: 'Second 2:2', folderId: 'faith' }),
+    ], [{ id: 'prayer', name: 'Prayer' }, { id: 'faith', name: 'Faith' }])
+    renderApp()
+    expect(screen.getByPlaceholderText('Find a verse...')).toBeInTheDocument()
+
+    await user.click(within(screen.getByRole('group', { name: 'Browse library' })).getByRole('button', { name: 'Playlists' }))
+    expect(screen.queryByPlaceholderText('Find a verse...')).not.toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox', { name: 'Search folders' }), 'fai')
+    expect(screen.getByRole('button', { name: 'Faith 1' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Prayer 1' })).not.toBeInTheDocument()
+
+    await user.clear(screen.getByRole('searchbox', { name: 'Search folders' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search folders' }), 'zzz')
+    expect(screen.getByText('No folders match.')).toBeInTheDocument()
+  })
+
   it('keeps All verses available when creating a mobile playlist', async () => {
     const matchMedia = window.matchMedia
     vi.stubGlobal('matchMedia', (query: string) => ({
@@ -4598,11 +4633,11 @@ describe('VerseAbide application', () => {
     await user.click(within(screen.getByRole('dialog', { name: 'Delete playlist?' })).getByRole('button', { name: 'Delete playlist' }))
 
     expect(
-      screen.getByText(
+      await screen.findByText(
         'The folder and verses were removed for now, but could not be saved to browser storage. They may return after reload.',
       ),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Options for Prayer folder' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Options for Prayer folder' })).not.toBeInTheDocument())
   })
 
   describe('folder playlist verses', () => {
