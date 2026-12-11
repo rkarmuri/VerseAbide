@@ -103,6 +103,23 @@ function animatePanel(
   return animation
 }
 
+// Fades and lowers a centered dialog; the caller removes it once the animation finishes.
+function animateDialogClose(dialog: HTMLElement, onFinish: () => void) {
+  dialog.classList.add('is-closing')
+  if (
+    typeof dialog.animate !== 'function' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    onFinish()
+    return
+  }
+  const animation = dialog.animate(
+    [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: 'translateY(12px) scale(0.98)' }],
+    { duration: 180, easing: 'ease-in', fill: 'forwards' },
+  )
+  animation.onfinish = onFinish
+}
+
 function formatNkjvBookNumber(value: string, translation: string) {
   if (translation.trim().toUpperCase() !== 'NKJV') return value
   return value.replace(
@@ -701,6 +718,7 @@ function App() {
   const preparedQueueRef = useRef(false)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const voiceSetupDialogRef = useRef<HTMLDialogElement | null>(null)
+  const voiceSetupClosingRef = useRef(false)
   const voiceSetupButtonRef = useRef<HTMLButtonElement | null>(null)
   const aboutDialogRef = useRef<HTMLDialogElement | null>(null)
   const aboutButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -1108,9 +1126,19 @@ function App() {
 
   function closeVoiceSetup() {
     const dialog = voiceSetupDialogRef.current
-    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
-    setIsVoiceSetupOpen(false)
-    voiceSetupButtonRef.current?.focus()
+    if (voiceSetupClosingRef.current) return
+    function finishClosing() {
+      voiceSetupClosingRef.current = false
+      if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+      setIsVoiceSetupOpen(false)
+      voiceSetupButtonRef.current?.focus()
+    }
+    if (dialog?.open) {
+      voiceSetupClosingRef.current = true
+      animateDialogClose(dialog, finishClosing)
+    } else {
+      finishClosing()
+    }
   }
 
   function closeAbout() {
@@ -2416,6 +2444,7 @@ function App() {
       playerSettingsButtonRef.current?.focus()
     }
     if (dialog?.open) {
+      dialog.classList.add('is-closing')
       playerSettingsAnimationRef.current = animatePanel(dialog, false, playerSettingsAnimationRef.current, finishClosing)
     } else {
       finishClosing()
