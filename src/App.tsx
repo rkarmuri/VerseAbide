@@ -655,7 +655,7 @@ function App() {
   const [isRevealed, setIsRevealed] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [versePlayCount, setVersePlayCount] = useState(1)
-  const [recordingVolume, setRecordingVolume] = useState(1)
+  const [playbackVolume, setPlaybackVolume] = useState(1)
   const [recordingProgress, setRecordingProgress] = useState<{
     audioId: string
     currentTime: number
@@ -727,7 +727,7 @@ function App() {
   const uploadedAudioUrlRef = useRef<string | null>(null)
   const versePlayCountRef = useRef(versePlayCount)
   const currentPlayRef = useRef(1)
-  const recordingVolumeRef = useRef(recordingVolume)
+  const playbackVolumeRef = useRef(playbackVolume)
   scripturesRef.current = scriptures
 
   useEffect(() => {
@@ -785,6 +785,9 @@ function App() {
         }
       })
       runtime.setPlaybackRate(playbackSpeed)
+      if (!runtime.setVolume(playbackVolumeRef.current)) {
+        setAudioMessage('This browser cannot adjust playback volume. Use your device volume controls.')
+      }
       kokoroRuntimeRef.current = runtime
       setKokoroRuntimeReady(true)
     }).catch((error: unknown) => {
@@ -1025,6 +1028,16 @@ function App() {
   const hasCollection = scriptures.length > 0
   const hasLibraryContent = hasCollection || folders.length > 0
   const hasPlayer = hasCollection || Boolean(playingScripture)
+  const userAgent = navigator.userAgent
+  const isTablet = /iPad|Android(?!.*Mobile)/i.test(userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const isPhone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(userAgent) ||
+    (!isTablet && /\bMobile\b/i.test(userAgent))
+  const showVolumeControl = !isPhone && (!isMobileLibrary || isTablet)
+  const kokoroNeedsSetup = speechEngine === 'kokoro' && !kokoroModelPrepared
+  const kokoroSetupWarning = kokoroReleaseConfigured()
+    ? 'AI voice not ready. Download if needed and prepare it in Settings.'
+    : 'AI voice is unavailable in this build. Choose a device voice in Settings.'
   const isPreparingAiVoice = kokoroActiveRef.current && kokoroPlaybackStatus.mode === 'playing' && kokoroPlaybackStatus.buffering
   const allTags = [
     ...new Map(
@@ -1340,7 +1353,10 @@ function App() {
       uploadedAudioUrlRef.current = audioUrl
       const audio = new Audio(audioUrl)
       uploadedAudioRef.current = audio
-      audio.volume = recordingVolumeRef.current
+      audio.volume = playbackVolumeRef.current
+      if (audio.volume !== playbackVolumeRef.current) {
+        setAudioMessage('This browser cannot adjust playback volume. Use your device volume controls.')
+      }
       audio.playbackRate = playbackSpeed
       const updateRecordingProgress = () => {
         if (uploadedAudioRef.current !== audio) return
@@ -1475,6 +1491,7 @@ function App() {
       speechText,
     )
     utterance.rate = playbackSpeed
+    utterance.volume = playbackVolumeRef.current
     utterance.voice =
       availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
     if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
@@ -2358,6 +2375,14 @@ function App() {
     playerSettingsButtonRef.current?.focus()
   }
 
+  function openAiVoiceSetupFromPlayer() {
+    setIsPlayerSettingsOpen(false)
+    setIsPlayerOpen(false)
+    setIsPlayerMaximized(false)
+    navigate('/settings')
+    setIsVoiceSetupOpen(true)
+  }
+
   function startPlayerGesture(event: ReactPointerEvent<HTMLElement>, direction: PlayerGesture['direction']) {
     if (
       event.pointerType !== 'touch' ||
@@ -2629,6 +2654,38 @@ function App() {
     setActiveFolderId(null)
     setActiveTag(null)
     setQuery('')
+  }
+
+  function changePlaybackVolume(volume: number) {
+    playbackVolumeRef.current = volume
+    setPlaybackVolume(volume)
+    const kokoroVolumeApplied = kokoroRuntimeRef.current?.setVolume(volume) ?? true
+    const audio = uploadedAudioRef.current
+    if (audio) audio.volume = volume
+    if (!kokoroVolumeApplied || (audio && audio.volume !== volume)) {
+      setAudioMessage('This browser cannot adjust playback volume. Use your device volume controls.')
+    }
+  }
+
+  function renderVolumeControl(className: string) {
+    return (
+      <label className={className}>
+        <span className="visually-hidden">Playback volume</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />
+        </svg>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={playbackVolume}
+          aria-valuetext={`${Math.round(playbackVolume * 100)}%`}
+          title="Playback volume; device voice changes apply to the next verse"
+          onChange={(event) => changePlaybackVolume(Number(event.target.value))}
+        />
+      </label>
+    )
   }
 
   function renderPlayerControls(expanded: boolean) {
@@ -3027,7 +3084,7 @@ function App() {
                     <h3>How to use VerseAbide</h3>
                     <ul>
                       <li><strong>Collect and organize.</strong> Add your own verses or save ESV verses, then use folders and tags to make them easy to find.</li>
-                      <li><strong>Listen.</strong> Play verses or folders, adjust the speed, and repeat as you learn. Choose a listening voice in Settings.</li>
+                      <li><strong>Listen.</strong> Play verses or folders, adjust the speed, and repeat as you learn. Choose a listening voice in Settings. On laptops and tablets, adjust playback volume in the player; device voices use the new volume on the next verse.</li>
                       <li><strong>Practice.</strong> Recite verses, record your attempts, and track your recall.</li>
                       <li><strong>Explore weekly verses.</strong> Listen to the church&apos;s weekly collection and filter by level, promises, or commands.</li>
                       <li><strong>Read in context.</strong> Use Reference to read and highlight chapters in available translations.</li>
@@ -3613,7 +3670,7 @@ function App() {
             className="bottom-player-track"
             type="button"
             aria-label={`Open player for ${playerScripture.reference}${playingWeeklyScripture ? `, ${playingWeeklyScripture.schedule.audience}, ${formatScheduleDate(playingWeeklyScripture.schedule.date)}` : ''}`}
-            aria-describedby="bottom-player-status"
+            aria-describedby={kokoroNeedsSetup ? 'bottom-player-status kokoro-dock-warning' : 'bottom-player-status'}
             aria-haspopup="dialog"
             onPointerDown={(event) => startPlayerGesture(event, 'open')}
           >
@@ -3629,6 +3686,7 @@ function App() {
               </span>
               <span className="playlist-title">{playerScripture.reference}</span>
               <span className="desktop-player-translation">{playerScripture.translation}</span>
+              {kokoroNeedsSetup && <span className="kokoro-dock-warning" id="kokoro-dock-warning">AI voice not ready</span>}
               {playingWeeklyScripture && (
                 <span className="weekly-player-meta">{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</span>
               )}
@@ -3648,38 +3706,19 @@ function App() {
           <div className="bottom-player-controls" onClick={(event) => event.stopPropagation()}>
             {renderPlayerControls(false)}
           </div>
+          {!isPlayerOpen && showVolumeControl && isMobileLibrary && (
+            <div className="tablet-player-volume" onClick={(event) => event.stopPropagation()}>
+              {renderVolumeControl('player-volume')}
+            </div>
+          )}
           {!isPlayerOpen && (
             <div className="desktop-player-settings" onClick={(event) => event.stopPropagation()}>
-              {playerScripture.audioId && (
-                <>
-                  {activeRecording && (
-                    <span className="desktop-player-time" aria-label="Recording playback time">
-                      {`${formatTime(activeRecording.currentTime)} / ${activeRecording.duration === null ? '--:--' : formatTime(activeRecording.duration)}`}
-                    </span>
-                  )}
-                  <label className="desktop-player-volume">
-                    <span className="visually-hidden">Recording volume</span>
-                    <svg aria-hidden="true" viewBox="0 0 24 24">
-                      <path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />
-                    </svg>
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={recordingVolume}
-                      disabled={!activeRecording}
-                      title={activeRecording ? 'Recording volume' : 'Volume available during recordings'}
-                      onChange={(event) => {
-                        const volume = Number(event.target.value)
-                        recordingVolumeRef.current = volume
-                        setRecordingVolume(volume)
-                        if (uploadedAudioRef.current) uploadedAudioRef.current.volume = volume
-                      }}
-                    />
-                  </label>
-                </>
+              {playerScripture.audioId && activeRecording && (
+                <span className="desktop-player-time" aria-label="Recording playback time">
+                  {`${formatTime(activeRecording.currentTime)} / ${activeRecording.duration === null ? '--:--' : formatTime(activeRecording.duration)}`}
+                </span>
               )}
+              {showVolumeControl && !isMobileLibrary && renderVolumeControl('player-volume')}
               <label className="desktop-player-count">
                 <span className="visually-hidden">Plays per verse</span>
                 <RepeatIcon />
@@ -3918,6 +3957,15 @@ function App() {
               </div>
               <p className="expanded-count-hint" id="verse-play-count-hint">Plays each verse before moving on</p>
               {renderPlayerControls(true)}
+              {showVolumeControl && (
+                <>
+                  {renderVolumeControl('player-volume expanded-player-volume')}
+                  <p className="expanded-volume-hint">
+                    Device voice volume changes apply to the next verse.
+                    {isTablet && ' Some tablet browsers require the device volume controls.'}
+                  </p>
+                </>
+              )}
               <p className="expanded-status" role="status" aria-live={isPlayerSettingsOpen ? 'off' : 'polite'}>
                 {isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
                   ? player.isPaused
@@ -3925,6 +3973,7 @@ function App() {
                     : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
                   : 'Ready'}
               </p>
+              {kokoroNeedsSetup && <p className="kokoro-player-warning" role="status" aria-live={isPlayerSettingsOpen ? 'off' : 'polite'}>{kokoroSetupWarning}</p>}
               {audioMessage && <p className="expanded-audio-error" role="status">{audioMessage}</p>}
               {storageMessage && <p className="expanded-audio-error" role="status">{storageMessage}</p>}
               <PlayerQueue
@@ -3958,8 +4007,13 @@ function App() {
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg>
                   {favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} <span aria-hidden="true">›</span>
                 </button>
+                <button type="button" onClick={openAiVoiceSetupFromPlayer}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>
+                  AI voice setup <span aria-hidden="true">›</span>
+                </button>
               </div>
               <p className="player-settings-favorites-hint">Find favorites in My Treasures playlists and Practice.</p>
+              {kokoroNeedsSetup && <p className="kokoro-settings-warning" role="status">{kokoroSetupWarning}</p>}
               <div className="player-settings-row player-settings-voice-row">
                 <div><h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>Voice</h3><p>{speechEngine === 'kokoro' ? 'Device voice is used as a fallback for Kokoro.' : 'Changes apply on the next listen.'}</p></div>
                 <VoiceSelector id="player-settings-voice" label="Player settings voice" hint="next listen"

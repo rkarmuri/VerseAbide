@@ -1,7 +1,7 @@
 import { type MouseEvent } from 'react'
 import './HomeDashboard.css'
 
-type HomePath = '/verses' | '/my-verses' | '/practice' | '/reference'
+type HomePath = '/verses' | '/my-verses' | '/practice' | '/reference' | '/settings'
 
 type Props = {
   onNavigate: (event: MouseEvent<HTMLAnchorElement>, path: HomePath) => void
@@ -90,6 +90,13 @@ function HomeDashboard({ onNavigate }: Props) {
           Begin your journey <span aria-hidden="true">→</span>
         </a>
       </section>
+
+      <aside className="home-reference-guide home-ai-guide" aria-labelledby="home-ai-title">
+        <h2 id="home-ai-title">About the optional AI voice</h2>
+        <p>When available, open <a href="/settings" aria-label="Open AI voice settings" onClick={(event) => onNavigate(event, '/settings')}>Settings</a> → Open voice setup, choose Kokoro and a voice, download the model once, and prepare it each time you open VerseAbide.</p>
+        <p>Play a verse or playlist to listen. For ESV audio and uploaded recordings, AI reads the reference; the recording reads the verse.</p>
+        <p>AI may mispronounce words. Audio can take time to generate and use battery or warm your device; check the written verse.</p>
+      </aside>
 
       <section className="home-section home-foundations" aria-labelledby="home-foundations-title">
         <p className="home-kicker">The heart of VerseAbide</p>

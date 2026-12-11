@@ -61,6 +61,16 @@ it('applies playback speed and rejects unsupported rates', () => {
   expect(() => player.setPlaybackRate(Number.NaN)).toThrow('Playback rate must be between 0.5 and 2.')
 })
 
+it('applies volume to the Kokoro audio element', () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  const runtime = new KokoroAppRuntime(() => {})
+  const runtimeAudio = document.body.querySelector('audio')
+  expect(runtimeAudio).not.toBeNull()
+  expect(runtime.setVolume(0.4)).toBe(true)
+  expect(runtimeAudio?.volume).toBe(0.4)
+  runtime.dispose()
+})
+
 it('reports buffering until generated audio starts, but not during pause or preparation alone', async () => {
   vi.mocked(audio.play).mockImplementation(async () => {})
   player.prewarm('Example verse.', 'af_heart')

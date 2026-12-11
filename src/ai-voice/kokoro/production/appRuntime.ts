@@ -165,6 +165,11 @@ export class KokoroAppRuntime {
     this.playback.setPlaybackRate(rate)
   }
 
+  setVolume(volume: number): boolean {
+    this.audio.volume = volume
+    return this.audio.volume === volume
+  }
+
   stop(): void {
     this.callbacks = null
     this.playback.stop()

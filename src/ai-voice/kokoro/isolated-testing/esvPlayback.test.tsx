@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../../../App'
@@ -21,6 +21,7 @@ const kokoro = vi.hoisted(() => ({
   stop: vi.fn(),
   dispose: vi.fn(),
   setPlaybackRate: vi.fn(),
+  setVolume: vi.fn(() => true),
 }))
 
 vi.mock('../production/releaseConfig', () => ({ kokoroReleaseConfigured: () => true }))
@@ -40,6 +41,7 @@ vi.mock('../production/appRuntime', () => ({
     stop = kokoro.stop
     dispose = kokoro.dispose
     setPlaybackRate = kokoro.setPlaybackRate
+    setVolume = kokoro.setVolume
     activeVersion = kokoro.activeVersion
   },
 }))
@@ -113,6 +115,56 @@ it('shows instructions outside the voice setup dialog and preserves the selected
   expect(openButton).toHaveFocus()
   await user.click(openButton)
   expect(screen.getByLabelText('Kokoro voice')).toHaveValue('am_michael')
+})
+
+it('warns when selected AI voice needs setup and opens voice setup from the player', async () => {
+  kokoro.download.mockResolvedValueOnce('test-version')
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await closeVoiceSetup(user)
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+  expect(within(dock).getByText('AI voice not ready')).toBeInTheDocument()
+  await user.click(within(dock).getByRole('button', { name: /Open player for/ }))
+  const player = screen.getByRole('dialog', { name: 'Verse Player' })
+  expect(within(player).getByText(/AI voice not ready\. Download/)).toBeInTheDocument()
+  await user.click(within(player).getByRole('button', { name: 'Player settings' }))
+  const options = screen.getByRole('dialog', { name: 'Player Settings' })
+  expect(within(options).getByText(/AI voice not ready\. Download/)).toBeInTheDocument()
+  await user.click(within(options).getByRole('button', { name: /AI voice setup/ }))
+  expect(screen.queryByRole('dialog', { name: 'Verse Player' })).not.toBeInTheDocument()
+  const setup = await screen.findByRole('dialog', { name: 'Voice setup' })
+  await user.click(within(setup).getByRole('button', { name: 'Download model' }))
+  await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  await closeVoiceSetup(user)
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  const downloadedDock = screen.getByRole('region', { name: 'Verse playlist player' })
+  expect(within(downloadedDock).getByText('AI voice not ready')).toBeInTheDocument()
+  await user.click(within(downloadedDock).getByRole('button', { name: /Open player for/ }))
+  await user.click(screen.getByRole('button', { name: 'Player settings' }))
+  await user.click(screen.getByRole('button', { name: /AI voice setup/ }))
+  await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
+  await waitFor(() => expect(kokoro.prepare).toHaveBeenCalled())
+  await closeVoiceSetup(user)
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  expect(within(screen.getByRole('region', { name: 'Verse playlist player' })).queryByText('AI voice not ready')).not.toBeInTheDocument()
+})
+
+it('warns for a saved AI preference before Settings is opened but not for device voice', async () => {
+  window.history.replaceState(null, '', '/my-verses')
+  window.localStorage.setItem('verseabide.speech-engine.v1', 'kokoro')
+  const user = userEvent.setup()
+  render(<App />)
+  expect(screen.getByText('AI voice not ready')).toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Settings' }))
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'native')
+  await closeVoiceSetup(user)
+  expect(screen.queryByText('AI voice not ready')).not.toBeInTheDocument()
 })
 
 it('reports a download failure when the voice setup dialog was closed', async () => {
@@ -241,6 +293,31 @@ it('combines the reference and text for a weekly verse', async () => {
   await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
   await user.click(screen.getByRole('button', { name: `Play ${verse.reference}, week 1, Adults & Youth` }))
   expect(kokoro.play).toHaveBeenCalledWith(verse.text, 'af_heart', expect.any(Object), 'Deuteronomy chapter 30 verse 11')
+})
+
+it('applies player volume to Kokoro before and during playback', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setVolume).toHaveBeenCalledWith(1))
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+  fireEvent.change(within(dock).getByLabelText('Playback volume'), { target: { value: '0.4' } })
+  expect(kokoro.setVolume).toHaveBeenLastCalledWith(0.4)
+  await user.click(within(dock).getByRole('button', { name: /Open player for/ }))
+  const player = screen.getByRole('dialog', { name: 'Verse Player' })
+  expect(within(player).getByLabelText('Playback volume')).toHaveValue('0.4')
+  fireEvent.change(within(player).getByLabelText('Playback volume'), { target: { value: '0.7' } })
+  expect(kokoro.setVolume).toHaveBeenLastCalledWith(0.7)
+})
+
+it('explains when the browser rejects a playback volume change', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setVolume).toHaveBeenCalled())
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  kokoro.setVolume.mockReturnValueOnce(false)
+  fireEvent.change(screen.getByLabelText('Playback volume'), { target: { value: '0.5' } })
+  expect(screen.getByText('This browser cannot adjust playback volume. Use your device volume controls.')).toBeInTheDocument()
 })
 
 it('shows AI preparation in the player only while Kokoro playback is waiting', async () => {

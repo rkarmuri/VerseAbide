@@ -1736,6 +1736,17 @@ button.verse-list-item:hover {
   line-height: 1.3;
 }
 
+.kokoro-dock-warning {
+  width: fit-content;
+  margin-top: 3px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #ffe4e1;
+  color: #861a13;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .weekly-player-meta {
   margin-top: 3px;
   color: var(--muted);
@@ -1747,6 +1758,55 @@ button.verse-list-item:hover {
 .bottom-player-controls {
   display: flex;
   align-items: center;
+}
+
+.player-volume {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+}
+
+.player-volume svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.player-volume input {
+  width: 75px;
+  accent-color: var(--green);
+}
+
+.expanded-player-volume {
+  justify-content: center;
+  margin-top: 12px;
+  color: #f5f3ea;
+}
+
+.expanded-player-volume input {
+  width: min(160px, 60%);
+  accent-color: #c6dc93;
+}
+
+.expanded-volume-hint {
+  margin: 4px 0 0;
+  color: #d6ddd1;
+  font-size: 11px;
+  text-align: center;
+}
+
+.tablet-player-volume {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+
+.tablet-player-volume .player-volume {
+  color: #fff;
 }
 
 .desktop-player-mode,
@@ -2260,6 +2320,18 @@ body:has(.expanded-player[open]) {
 
 .expanded-audio-error {
   color: #ffbeb5;
+}
+
+.kokoro-player-warning,
+.kokoro-settings-warning {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #d96860;
+  border-radius: 8px;
+  background: #ffe4e1;
+  color: #861a13;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .expanded-settings {
@@ -3628,7 +3700,7 @@ body:has(.expanded-player[open]) {
   .desktop-player-mode svg,
   .desktop-player-count svg,
   .desktop-player-voice > svg,
-  .desktop-player-volume svg {
+  .player-volume svg {
     width: 18px;
     height: 18px;
     fill: none;
@@ -3651,18 +3723,6 @@ body:has(.expanded-player[open]) {
     font-size: 10px;
     text-align: right;
     white-space: nowrap;
-  }
-
-  .desktop-player-volume {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--ink);
-  }
-
-  .desktop-player-volume input {
-    width: 65px;
-    accent-color: var(--green);
   }
 
   .desktop-player-count {

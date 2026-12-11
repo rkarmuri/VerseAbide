@@ -49,6 +49,7 @@ type TestScripture = {
 type MockUtterance = {
   text: string
   rate: number
+  volume: number
   lang: string
   voice: SpeechSynthesisVoice | null
   onend: (() => void) | null
@@ -57,6 +58,7 @@ type MockUtterance = {
 
 class TestUtterance implements MockUtterance {
   rate = 1
+  volume = 1
   lang = ''
   voice: SpeechSynthesisVoice | null = null
   onend: (() => void) | null = null
@@ -511,6 +513,11 @@ describe('VerseAbide application', () => {
       screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Explore VerseAbide' })).toBeInTheDocument()
+    const aiGuide = screen.getByRole('complementary', { name: 'About the optional AI voice' })
+    expect(within(aiGuide).getByRole('link', { name: 'Open AI voice settings' })).toHaveAttribute('href', '/settings')
+    expect(aiGuide).toHaveTextContent('download the model once')
+    expect(aiGuide).toHaveTextContent('AI may mispronounce words')
+    expect(aiGuide).toHaveTextContent('ESV audio and uploaded recordings')
     expect(screen.getByRole('heading', { name: 'Listen. Reflect. Keep Close. Live It.' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'More than remembering words. Living by them.' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Listen' })).toBeInTheDocument()
@@ -1413,7 +1420,7 @@ describe('VerseAbide application', () => {
     expect(within(player).getByRole('combobox', { name: 'Plays per verse' })).toBeInTheDocument()
     expect(within(player).getByRole('combobox', { name: 'Player voice' })).toBeInTheDocument()
     expect(within(player).queryByRole('button', { name: 'Open expanded player' })).not.toBeInTheDocument()
-    expect(within(player).queryByRole('slider', { name: 'Recording volume' })).not.toBeInTheDocument()
+    expect(within(player).getByRole('slider', { name: 'Playback volume' })).toBeEnabled()
     expect(within(player).getByRole('button', { name: 'Shuffle verses' })).toBeInTheDocument()
     expect(within(player).getByRole('button', { name: 'Repeat playlist' })).toBeInTheDocument()
 
@@ -1521,18 +1528,47 @@ describe('VerseAbide application', () => {
     expect(options()).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('only shows the volume control for the current verse with a recording', async () => {
+  it('shares volume between both players and applies device-voice changes to the next utterance', async () => {
     seedLibrary([
       makeScripture({ id: 'speech', reference: 'First 1:1' }),
       makeScripture({ id: 'recorded', reference: 'Second 2:2', audioId: 'recorded' }),
     ])
     renderApp()
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
-    expect(within(dock).queryByLabelText('Recording volume')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Second 2:2/ }))
-    expect(within(dock).getByLabelText('Recording volume')).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: /First 1:1/ }))
-    expect(within(dock).queryByLabelText('Recording volume')).not.toBeInTheDocument()
+    const volume = within(dock).getByLabelText('Playback volume')
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    expect(lastUtterance(speech.synthesis).volume).toBe(1)
+    fireEvent.change(volume, { target: { value: '0.5' } })
+    expect(lastUtterance(speech.synthesis).volume).toBe(1)
+    await user.click(within(dock).getByRole('button', { name: 'Next verse' }))
+    expect(lastUtterance(speech.synthesis).volume).toBe(0.5)
+    const player = await openPlayer(user)
+    const expandedVolume = within(player).getByLabelText('Playback volume')
+    expect(expandedVolume).toHaveValue('0.5')
+    fireEvent.change(expandedVolume, { target: { value: '0.25' } })
+    await user.click(within(player).getByRole('button', { name: 'Previous verse' }))
+    expect(lastUtterance(speech.synthesis).volume).toBe(0.25)
+  })
+
+  it('does not render volume controls on phones, including landscape layouts', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')
+    seedLibrary([makeScripture()])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    expect(within(dock).queryByLabelText('Playback volume')).not.toBeInTheDocument()
+    const player = await openPlayer(user)
+    expect(within(player).queryByLabelText('Playback volume')).not.toBeInTheDocument()
+  })
+
+  it('renders volume controls on a tablet using the narrow layout', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)')
+    useMobileViewport()
+    seedLibrary([makeScripture()])
+    renderApp()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    expect(within(dock).getByLabelText('Playback volume')).toBeInTheDocument()
+    const player = await openPlayer(user)
+    expect(within(player).getByLabelText('Playback volume')).toBeInTheDocument()
   })
 
   it('keeps playback options in the expanded player and playback continues after closing', async () => {
@@ -2395,7 +2431,7 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     const referenceUtterance = lastUtterance(speech.synthesis)
     expect(referenceUtterance.text).toBe('Romans chapter 12 verse 12')
-    expect(screen.getByRole('slider', { name: 'Recording volume' })).toBeDisabled()
+    expect(screen.getByRole('slider', { name: 'Playback volume' })).toBeEnabled()
     expect(screen.queryByLabelText('Recording playback time')).not.toBeInTheDocument()
 
     act(() => {
@@ -2410,7 +2446,7 @@ describe('VerseAbide application', () => {
       audio.instances[0].ontimeupdate?.()
     })
     expect(screen.getByText('0:12 / 0:34')).toBeInTheDocument()
-    const volume = screen.getByRole('slider', { name: 'Recording volume' })
+    const volume = screen.getByRole('slider', { name: 'Playback volume' })
     expect(volume).toBeEnabled()
     fireEvent.change(volume, { target: { value: '0.5' } })
     expect(audio.instances[0].volume).toBe(0.5)
@@ -2418,7 +2454,7 @@ describe('VerseAbide application', () => {
     expect(audio.instances[0].play).toHaveBeenCalledOnce()
 
     await user.click(screen.getByRole('button', { name: 'Stop listening' }))
-    expect(volume).toBeDisabled()
+    expect(volume).toBeEnabled()
     expect(audio.instances[0].pause).toHaveBeenCalled()
     expect(audio.url.revokeObjectURL).toHaveBeenCalledWith('blob:verseabide-1')
 
