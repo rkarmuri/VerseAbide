@@ -1,0 +1,10 @@
+{
+  "name": "verseabide-experimental-kokoro-tts",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dependencies": {
+    "misaki-js": "0.2.0",
+    "onnxruntime-web": "1.31.1"
+  }
+}

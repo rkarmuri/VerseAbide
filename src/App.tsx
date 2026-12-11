@@ -28,6 +28,7 @@ import WeeklyVerses from './WeeklyVerses'
 import Practice from './Practice'
 import { deleteExpiredPracticeRecordings, deleteTreasurePracticeHistory } from './practiceStorage'
 import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
+import weeklySchedule from './weeklySchedule.json'
 import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
 import PlayerQueue from './PlayerQueue'
 import { moveInOrder } from './playlistOrder'
@@ -35,8 +36,13 @@ import { manualAttribution, manualTranslationTag, weeklyAttribution } from './sc
 import { ManualAttribution, ManualTranslationTag } from './ManualAttribution'
 import WeeklyAttribution from './WeeklyAttribution'
 import ReferencePage from './ReferencePage'
-import { bookAbbreviation, bookTestament, parseReference, type ReferenceTarget } from './referenceUtils'
-import versewellIcon from './assets/VerseWell Favicon.png'
+import { bookAbbreviation, bookTestament, formatSpokenReference, parseReference, type ReferenceTarget } from './referenceUtils'
+import type { KokoroAppRuntime } from './ai-voice/kokoro/production/appRuntime'
+import type { PlaybackStatus, Voice as KokoroVoice } from './ai-voice/kokoro/production/controller'
+import type { DownloadProgress } from './ai-voice/kokoro/production/protocol'
+import { kokoroReleaseConfigured } from './ai-voice/kokoro/production/releaseConfig'
+import { readRenamedPreference } from './legacyStorage'
+import verseAbideIcon from './assets/VerseAbide Favicon.png'
 import './App.css'
 
 const destinations = [
@@ -153,6 +159,10 @@ type WeeklyPlayerScripture = Scripture & {
   schedule: Pick<WeeklyVerse, 'audience' | 'date' | 'week' | 'type'>
 }
 
+function isWeeklyPlayerScripture(scripture: Scripture): scripture is WeeklyPlayerScripture {
+  return 'schedule' in scripture
+}
+
 const folderIcons = [
   { id: 'folder', label: 'Folder', category: 'Objects', path: 'M3 6h7l2 2h9v10H3z', popular: true },
   { id: 'layers', label: 'Layers', category: 'Objects', path: 'm12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5', popular: true },
@@ -239,8 +249,19 @@ type ThemeMode = 'system' | 'light' | 'dark'
 const SCRIPTURES_KEY = 'scripture-memory.scriptures.v1'
 const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
-const THEME_KEY = 'versewell.theme.v1'
+const SPEECH_ENGINE_KEY = 'verseabide.speech-engine.v1'
+const KOKORO_VOICE_KEY = 'verseabide.kokoro-voice.v1'
+const PLAYBACK_SPEED_KEY = 'verseabide.playback-speed.v1'
+const FAVORITES_KEY = 'verseabide.favorites.v1'
+const THEME_KEY = 'verseabide.theme.v1'
 const MAX_AUDIO_FILE_SIZE = 25 * 1024 * 1024
+type SpeechEngine = 'native' | 'kokoro'
+const playbackSpeeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const
+type PlaybackSpeed = (typeof playbackSpeeds)[number]
+
+function isPlaybackSpeed(value: number): value is PlaybackSpeed {
+  return playbackSpeeds.some((speed) => speed === value)
+}
 const esvBible = {
   code: 'ESV',
   label: 'English Standard Version',
@@ -387,9 +408,35 @@ function readVoicePreference(): { voiceURI: string; error: string | null } {
   }
 }
 
+function readSpeechEnginePreference(): SpeechEngine {
+  try {
+    return readRenamedPreference(SPEECH_ENGINE_KEY, 'speech-engine.v1') === 'kokoro' ? 'kokoro' : 'native'
+  } catch {
+    return 'native'
+  }
+}
+
+function readKokoroVoicePreference(): KokoroVoice {
+  try {
+    const saved = readRenamedPreference(KOKORO_VOICE_KEY, 'kokoro-voice.v1')
+    return saved === 'am_michael' ? 'am_michael' : 'af_heart'
+  } catch {
+    return 'af_heart'
+  }
+}
+
+function readPlaybackSpeedPreference(): PlaybackSpeed {
+  try {
+    const saved = Number(readRenamedPreference(PLAYBACK_SPEED_KEY, 'playback-speed.v1'))
+    return isPlaybackSpeed(saved) ? saved : 1
+  } catch {
+    return 1
+  }
+}
+
 function readThemePreference(): { mode: ThemeMode; error: string | null } {
   try {
-    const saved = window.localStorage.getItem(THEME_KEY)
+    const saved = readRenamedPreference(THEME_KEY, 'theme.v1')
     return {
       mode: saved === 'light' || saved === 'dark' ? saved : 'system',
       error: null,
@@ -503,6 +550,46 @@ function shuffle<T>(items: T[]): T[] {
   return shuffled
 }
 
+function parseWeeklyReference(reference: string): { reference: string; translation: string } {
+  const match = /,\s*(NASB|NLT|ESV)\s*$/i.exec(reference)
+  return {
+    reference: match ? reference.slice(0, match.index) : reference,
+    translation: match?.[1] ?? '',
+  }
+}
+
+function weeklyPlayerScripture(item: WeeklyVerse): WeeklyPlayerScripture {
+  const { reference, translation } = parseWeeklyReference(item.reference)
+  return {
+    id: `weekly:${item.id}`,
+    reference,
+    translation,
+    text: item.text,
+    folderId: null,
+    tags: [],
+    audioId: null,
+    isManual: true,
+    practiceCount: 0,
+    rememberedCount: 0,
+    lastPracticedAt: null,
+    schedule: { audience: item.audience, date: item.date, week: item.week, type: item.type },
+  }
+}
+
+function readFavorites(): { ids: string[]; error: string | null } {
+  try {
+    const saved = window.localStorage.getItem(FAVORITES_KEY)
+    if (!saved) return { ids: [], error: null }
+    const parsed: unknown = JSON.parse(saved)
+    if (!Array.isArray(parsed) || !parsed.every((id) => typeof id === 'string')) {
+      return { ids: [], error: 'Your favorites could not be read from browser storage.' }
+    }
+    return { ids: [...new Set(parsed)], error: null }
+  } catch {
+    return { ids: [], error: 'Your favorites could not be read from browser storage.' }
+  }
+}
+
 function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
   const [referenceOpened, setReferenceOpened] = useState(() => window.location.pathname === '/reference')
@@ -513,19 +600,26 @@ function App() {
     const folderData = readFolders()
     const voicePreference = readVoicePreference()
     const themePreference = readThemePreference()
+    const favorites = readFavorites()
     return {
       scriptures: scriptureData.scriptures,
       folders: folderData.folders,
       voiceURI: voicePreference.voiceURI,
       themeMode: themePreference.mode,
+      favorites: favorites.ids,
+      favoritesError: favorites.error,
       error:
         scriptureData.error ??
         folderData.error ??
         voicePreference.error ??
-        themePreference.error,
+        themePreference.error ??
+        favorites.error,
     }
   })
   const [scriptures, setScriptures] = useState(initialData.scriptures)
+  const [favoriteIds, setFavoriteIds] = useState(initialData.favorites)
+  const [isFavoritesView, setIsFavoritesView] = useState(false)
+  const [isBrowsingEmptyLibrary, setIsBrowsingEmptyLibrary] = useState(false)
   const [folders, setFolders] = useState(initialData.folders)
   const [storageMessage, setStorageMessage] = useState(initialData.error)
   const [query, setQuery] = useState('')
@@ -544,6 +638,7 @@ function App() {
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [isAdding, setIsAdding] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
+  const [isPlayerSettingsOpen, setIsPlayerSettingsOpen] = useState(false)
   const [referenceRequest, setReferenceRequest] = useState<{ target: ReferenceTarget | null; translation?: string; notice?: string; id: number }>({ target: null, id: 0 })
   const [isPlayerMaximized, setIsPlayerMaximized] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
@@ -560,7 +655,7 @@ function App() {
   const [isRevealed, setIsRevealed] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [versePlayCount, setVersePlayCount] = useState(1)
-  const [recordingVolume, setRecordingVolume] = useState(1)
+  const [playbackVolume, setPlaybackVolume] = useState(1)
   const [recordingProgress, setRecordingProgress] = useState<{
     audioId: string
     currentTime: number
@@ -568,6 +663,23 @@ function App() {
   } | null>(null)
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
   const [selectedVoiceURI, setSelectedVoiceURI] = useState(initialData.voiceURI)
+  const [speechEngine, setSpeechEngine] = useState<SpeechEngine>(readSpeechEnginePreference)
+  const [kokoroVoice, setKokoroVoice] = useState<KokoroVoice>(readKokoroVoicePreference)
+  const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(readPlaybackSpeedPreference)
+  const [isVoiceSetupOpen, setIsVoiceSetupOpen] = useState(false)
+  const [isAboutOpen, setIsAboutOpen] = useState(false)
+  const [kokoroAction, setKokoroAction] = useState<'idle' | 'downloading' | 'preparing' | 'removing'>('idle')
+  const [kokoroStatusMessage, setKokoroStatusMessage] = useState('')
+  const [kokoroDownloadProgress, setKokoroDownloadProgress] = useState<DownloadProgress | null>(null)
+  const [activeKokoroVersion, setActiveKokoroVersion] = useState<string | null>(null)
+  const [kokoroRuntimeReady, setKokoroRuntimeReady] = useState(false)
+  const [kokoroModelPrepared, setKokoroModelPrepared] = useState(false)
+  const [weeklyPrewarm, setWeeklyPrewarm] = useState<WeeklyVerse | null>(null)
+  const [pageVisible, setPageVisible] = useState(() => document.visibilityState === 'visible')
+  const [kokoroPlaybackStatus, setKokoroPlaybackStatus] = useState<PlaybackStatus>({
+    mode: 'idle', sequence: 0, total: 0, ready: 0, inFlight: false,
+    buffering: false, ttfaMs: null,
+  })
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialData.themeMode)
   const [audioMessage, setAudioMessage] = useState<string | null>(null)
   const [player, setPlayer] = useState<PlaylistState>({
@@ -582,11 +694,20 @@ function App() {
   const playerRef = useRef(player)
   const scripturesRef = useRef(scriptures)
   const weeklyQueueRef = useRef<WeeklyPlayerScripture[]>([])
+  const favoriteQueueRef = useRef<string[]>([])
   const weeklyAlbumQueueRef = useRef<number | null>(null)
   const preparedQueueRef = useRef(false)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
+  const voiceSetupDialogRef = useRef<HTMLDialogElement | null>(null)
+  const voiceSetupButtonRef = useRef<HTMLButtonElement | null>(null)
+  const aboutDialogRef = useRef<HTMLDialogElement | null>(null)
+  const aboutButtonRef = useRef<HTMLButtonElement | null>(null)
   const playerDialogRef = useRef<HTMLDialogElement | null>(null)
+  const playerSettingsDialogRef = useRef<HTMLDialogElement | null>(null)
+  const playerSettingsButtonRef = useRef<HTMLButtonElement | null>(null)
   const playerAnimationRef = useRef<Animation | null>(null)
+  const playerSettingsAnimationRef = useRef<Animation | null>(null)
+  const playerSettingsClosingRef = useRef(false)
   const playerClosingRef = useRef(false)
   const playerGestureRef = useRef<PlayerGesture | null>(null)
   const playerCardTouchRef = useRef<{ x: number; y: number; axis: 'pending' | 'horizontal' | 'vertical' } | null>(null)
@@ -602,11 +723,13 @@ function App() {
   const verseEditOpenerRef = useRef<HTMLElement | null>(null)
   const speechRequestRef = useRef(0)
   const activeSpeechRef = useRef<{ scripture: Scripture; continuePlaylist: boolean } | null>(null)
+  const kokoroRuntimeRef = useRef<KokoroAppRuntime | null>(null)
+  const kokoroActiveRef = useRef(false)
   const uploadedAudioRef = useRef<HTMLAudioElement | null>(null)
   const uploadedAudioUrlRef = useRef<string | null>(null)
   const versePlayCountRef = useRef(versePlayCount)
   const currentPlayRef = useRef(1)
-  const recordingVolumeRef = useRef(recordingVolume)
+  const playbackVolumeRef = useRef(playbackVolume)
   scripturesRef.current = scriptures
 
   useEffect(() => {
@@ -617,6 +740,12 @@ function App() {
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => {
+    const updateVisibility = () => setPageVisible(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', updateVisibility)
+    return () => document.removeEventListener('visibilitychange', updateVisibility)
   }, [])
 
   useLayoutEffect(() => {
@@ -642,6 +771,53 @@ function App() {
     const timer = window.setInterval(clean, 60 * 60 * 1000)
     return () => { active = false; window.clearInterval(timer) }
   }, [])
+
+  useEffect(() => {
+    if (!kokoroReleaseConfigured() || pathname !== '/settings' || kokoroRuntimeRef.current) return
+    let active = true
+    void import('./ai-voice/kokoro/production/appRuntime').then(({ KokoroAppRuntime: Runtime }) => {
+      if (!active || kokoroRuntimeRef.current) return
+      const runtime = new Runtime((status) => {
+        setKokoroPlaybackStatus(status)
+        if (status.mode === 'playing') setIsSpeaking(true)
+        if (status.mode === 'idle' || status.mode === 'ended' || status.mode === 'error') setIsSpeaking(false)
+        if (status.message) setAudioMessage(status.message)
+        if (status.mode === 'paused' && status.message && !playerRef.current.isPaused) {
+          updatePlayer((current) => ({ ...current, isPaused: true }))
+        }
+      })
+      runtime.setPlaybackRate(playbackSpeed)
+      if (!runtime.setVolume(playbackVolumeRef.current)) {
+        setAudioMessage('This browser cannot adjust playback volume. Use your device volume controls.')
+      }
+      kokoroRuntimeRef.current = runtime
+      setKokoroRuntimeReady(true)
+    }).catch((error: unknown) => {
+      if (active) setKokoroStatusMessage(`Kokoro could not be loaded: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    return () => { active = false }
+  }, [pathname, playbackSpeed])
+
+  useEffect(() => {
+    kokoroRuntimeRef.current?.setPlaybackRate(playbackSpeed)
+    if (uploadedAudioRef.current) uploadedAudioRef.current.playbackRate = playbackSpeed
+  }, [playbackSpeed])
+
+  useEffect(() => () => {
+    kokoroRuntimeRef.current?.dispose()
+    kokoroRuntimeRef.current = null
+  }, [])
+
+  useEffect(() => {
+    if (pathname !== '/settings' || !kokoroRuntimeReady) return
+    let active = true
+    void kokoroRuntimeRef.current?.activeVersion().then((version) => {
+      if (active) setActiveKokoroVersion(version)
+    }).catch((error: unknown) => {
+      if (active) setKokoroStatusMessage(error instanceof Error ? error.message : String(error))
+    })
+    return () => { active = false }
+  }, [pathname, kokoroRuntimeReady])
 
   useEffect(() => () => playerGestureCleanupRef.current?.(), [])
 
@@ -758,6 +934,26 @@ function App() {
   const selectedScripture =
     filteredScriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0]
+  const prewarmPathname = pathname === '/settings' ? window.history.state?.settingsReturnTo : pathname
+  const prewarmScripture = prewarmPathname === '/my-verses' && selectedScripture && !selectedScripture.audioId &&
+    (selectedScripture.isManual || selectedScripture.translation.trim().toUpperCase() !== 'ESV')
+    ? selectedScripture : null
+  const prewarmWeekly = prewarmPathname === '/verses' ? weeklyPrewarm : null
+  const prewarmText = prewarmScripture?.text ?? prewarmWeekly?.text
+  const prewarmReference = prewarmScripture?.reference ??
+    (prewarmWeekly ? parseWeeklyReference(prewarmWeekly.reference).reference : undefined)
+  useEffect(() => {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !kokoroModelPrepared || speechEngine !== 'kokoro' ||
+        !pageVisible || player.isPlaying || isSpeaking ||
+        prewarmText === undefined || prewarmReference === undefined) return
+    try {
+      runtime.prewarm(prewarmText, kokoroVoice, formatSpokenReference(prewarmReference))
+    } catch (error) {
+      setAudioMessage(`Kokoro could not prepare this verse: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return () => runtime.cancelPrewarm()
+  }, [prewarmText, prewarmReference, kokoroModelPrepared, kokoroVoice, speechEngine, pageVisible, player.isPlaying, isSpeaking])
   const editingScripture = scriptures.find((scripture) => scripture.id === libraryEditingId)
   const playingWeeklyScripture = weeklyQueueRef.current.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],
@@ -765,11 +961,45 @@ function App() {
   const playingScripture = scriptures.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],
   ) ?? playingWeeklyScripture
+  useEffect(() => {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !kokoroModelPrepared || speechEngine !== 'kokoro' ||
+        !player.isPlaying || player.isPaused || !isSpeaking || !kokoroActiveRef.current) return
+    const nextIndex = player.index + 1 < player.scriptureIds.length
+      ? player.index + 1
+      : player.isLoop && player.scriptureIds.length > 1 ? 0 : -1
+    const nextId = player.scriptureIds[nextIndex]
+    const next = scripturesRef.current.find(scripture => scripture.id === nextId) ??
+      weeklyQueueRef.current.find(scripture => scripture.id === nextId)
+    if (!next) return
+    const spokenReference = formatSpokenReference(next.reference)
+    const usesNarration = next.audioId || (next.translation.trim().toUpperCase() === 'ESV' && !next.isManual)
+    try {
+      runtime.prepareUpcoming(usesNarration ? spokenReference : next.text, kokoroVoice, usesNarration ? undefined : spokenReference)
+    } catch (error) {
+      setAudioMessage(`Kokoro could not prepare the next verse: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return () => runtime.cancelUpcoming()
+  }, [player, scriptures, speechEngine, kokoroModelPrepared, kokoroVoice, isSpeaking])
   const playerScripture =
     playingScripture ??
     scriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0] ??
     scriptures[0]
+  const favoriteVerses = favoriteIds.flatMap((id) => {
+    if (id.startsWith('weekly:')) {
+      const verse = weeklySchedule.find((item) => item.id === id.slice(7))
+      return verse ? [weeklyPlayerScripture(verse)] : []
+    }
+    if (id.startsWith('treasure:')) {
+      const verse = scriptures.find((item) => item.id === id.slice(9))
+      return verse ? [verse] : []
+    }
+    return []
+  })
+  const playerFavoriteId = playerScripture
+    ? playingWeeklyScripture ? playerScripture.id : `treasure:${playerScripture.id}`
+    : ''
   const queueIds = player.scriptureIds.length
     ? player.scriptureIds
     : playerScripture && filteredScriptures.some((scripture) => scripture.id === playerScripture.id)
@@ -800,6 +1030,17 @@ function App() {
   const hasCollection = scriptures.length > 0
   const hasLibraryContent = hasCollection || folders.length > 0
   const hasPlayer = hasCollection || Boolean(playingScripture)
+  const userAgent = navigator.userAgent
+  const isTablet = /iPad|Android(?!.*Mobile)/i.test(userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const isPhone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(userAgent) ||
+    (!isTablet && /\bMobile\b/i.test(userAgent))
+  const showVolumeControl = !isPhone && (!isMobileLibrary || isTablet)
+  const kokoroNeedsSetup = speechEngine === 'kokoro' && !kokoroModelPrepared
+  const kokoroSetupWarning = kokoroReleaseConfigured()
+    ? 'AI voice not ready. Download if needed and prepare it in Settings.'
+    : 'AI voice is unavailable in this build. Choose a device voice in Settings.'
+  const isPreparingAiVoice = kokoroActiveRef.current && kokoroPlaybackStatus.mode === 'playing' && kokoroPlaybackStatus.buffering
   const allTags = [
     ...new Map(
       scriptures
@@ -836,6 +1077,44 @@ function App() {
       document.removeEventListener('visibilitychange', updateVisibleVoices)
     }
   }, [updateVoices])
+
+  useEffect(() => {
+    if (!isVoiceSetupOpen || pathname !== '/settings') return
+    const dialog = voiceSetupDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+  }, [isVoiceSetupOpen, pathname])
+
+  useEffect(() => {
+    if (pathname !== '/settings') {
+      setIsVoiceSetupOpen(false)
+      setIsAboutOpen(false)
+    }
+  }, [pathname])
+
+  useEffect(() => {
+    if (!isAboutOpen || pathname !== '/settings') return
+    const dialog = aboutDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    dialog.querySelector<HTMLButtonElement>('[aria-label="Close About"]')?.focus()
+  }, [isAboutOpen, pathname])
+
+  function closeVoiceSetup() {
+    const dialog = voiceSetupDialogRef.current
+    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+    setIsVoiceSetupOpen(false)
+    voiceSetupButtonRef.current?.focus()
+  }
+
+  function closeAbout() {
+    const dialog = aboutDialogRef.current
+    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+    setIsAboutOpen(false)
+    aboutButtonRef.current?.focus()
+  }
 
   useEffect(() => {
     if (!isAdding) return
@@ -893,6 +1172,24 @@ function App() {
       playerAnimationRef.current = null
       playerClosingRef.current = false
     }
+  }, [hasPlayer, isPlayerOpen])
+
+  useEffect(() => {
+    if (!isPlayerSettingsOpen || !isPlayerOpen || !hasPlayer) return
+    const dialog = playerSettingsDialogRef.current
+    if (!dialog || dialog.open) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    dialog.querySelector<HTMLButtonElement>('[data-player-settings-close]')?.focus()
+    return () => {
+      playerSettingsAnimationRef.current?.cancel()
+      playerSettingsAnimationRef.current = null
+      playerSettingsClosingRef.current = false
+    }
+  }, [hasPlayer, isPlayerOpen, isPlayerSettingsOpen])
+
+  useEffect(() => {
+    if (!isPlayerOpen || !hasPlayer) setIsPlayerSettingsOpen(false)
   }, [hasPlayer, isPlayerOpen])
 
   useEffect(() => {
@@ -959,6 +1256,21 @@ function App() {
     }
   }
 
+  function toggleFavorite(id: string) {
+    if (initialData.favoritesError) {
+      setStorageMessage('Favorites could not be loaded. Check your browser storage before changing them.')
+      return
+    }
+    const next = favoriteIds.includes(id) ? favoriteIds.filter((item) => item !== id) : [...favoriteIds, id]
+    try {
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next))
+      setFavoriteIds(next)
+      setStorageMessage(null)
+    } catch {
+      setStorageMessage('Could not save your favorites. Check your browser storage settings.')
+    }
+  }
+
   function saveFolders(nextFolders: ScriptureFolder[], applyOnFailure = true): boolean {
     try {
       window.localStorage.setItem(FOLDERS_KEY, JSON.stringify(nextFolders))
@@ -978,6 +1290,8 @@ function App() {
     if (clearQueue) preparedQueueRef.current = false
     speechRequestRef.current += 1
     activeSpeechRef.current = null
+    if (kokoroActiveRef.current) kokoroRuntimeRef.current?.stop()
+    kokoroActiveRef.current = false
     window.speechSynthesis?.cancel()
     stopUploadedAudio()
     setIsSpeaking(false)
@@ -1046,7 +1360,11 @@ function App() {
       uploadedAudioUrlRef.current = audioUrl
       const audio = new Audio(audioUrl)
       uploadedAudioRef.current = audio
-      audio.volume = recordingVolumeRef.current
+      audio.volume = playbackVolumeRef.current
+      if (audio.volume !== playbackVolumeRef.current) {
+        setAudioMessage('This browser cannot adjust playback volume. Use your device volume controls.')
+      }
+      audio.playbackRate = playbackSpeed
       const updateRecordingProgress = () => {
         if (uploadedAudioRef.current !== audio) return
         setRecordingProgress({
@@ -1090,26 +1408,41 @@ function App() {
     }
   }
 
-  function speakScripture(scripture: Scripture, continuePlaylist = false, repeating = false, esvAudio?: Blob): boolean {
+  function playEsvNarration(scripture: Scripture, requestId: number, continuePlaylist: boolean, esvAudio?: Blob) {
+    setIsSpeaking(true)
+    void (esvAudio ? Promise.resolve(esvAudio) : fetchEsvAudio(scripture.reference)).then((blob) => {
+      if (requestId === speechRequestRef.current) {
+        void playAudioBlob(blob, scripture, requestId, continuePlaylist, 'ESV audio could not be played. Please try again.')
+      }
+    }).catch((reason: unknown) => {
+      failUploadedAudio(requestId, continuePlaylist, reason instanceof Error ? reason.message : 'ESV audio could not be loaded.')
+    })
+  }
+
+  function speakScripture(
+    scripture: Scripture,
+    continuePlaylist = false,
+    repeating = false,
+    esvAudio?: Blob,
+    allowKokoro = true,
+    nativeFallbackNotice?: string,
+  ): boolean {
     if (!repeating) currentPlayRef.current = 1
-    if (scripture.translation.trim().toUpperCase() === 'ESV' && !scripture.isManual && !scripture.audioId) {
+    const hasEsvNarration = scripture.translation.trim().toUpperCase() === 'ESV' && !scripture.isManual && !scripture.audioId
+    const canUseKokoro = allowKokoro && speechEngine === 'kokoro' && kokoroRuntimeRef.current !== null
+    if (kokoroActiveRef.current && !canUseKokoro) kokoroRuntimeRef.current?.stop()
+    kokoroActiveRef.current = false
+    if (typeof window.speechSynthesis === 'undefined' && hasEsvNarration && !canUseKokoro) {
       window.dispatchEvent(new Event('practice-stop-audio'))
       stopUploadedAudio()
-      window.speechSynthesis?.cancel()
       activeSpeechRef.current = null
       const requestId = ++speechRequestRef.current
-      setAudioMessage(null)
+      setAudioMessage(`${nativeFallbackNotice ? `${nativeFallbackNotice} ` : ''}Device speech is unavailable. Playing ESV audio without the reference.`)
       setIsSpeaking(true)
-      void (esvAudio ? Promise.resolve(esvAudio) : fetchEsvAudio(scripture.reference)).then((blob) => {
-        if (requestId === speechRequestRef.current) {
-          void playAudioBlob(blob, scripture, requestId, continuePlaylist, 'ESV audio could not be played. Please try again.')
-        }
-      }).catch((reason: unknown) => {
-        failUploadedAudio(requestId, continuePlaylist, reason instanceof Error ? reason.message : 'ESV audio could not be loaded.')
-      })
+      playEsvNarration(scripture, requestId, continuePlaylist, esvAudio)
       return true
     }
-    if (!('speechSynthesis' in window)) {
+    if (typeof window.speechSynthesis === 'undefined' && !canUseKokoro) {
       setAudioMessage('Audio playback is not supported in this browser.')
       return false
     }
@@ -1117,24 +1450,59 @@ function App() {
     window.dispatchEvent(new Event('practice-stop-audio'))
     stopUploadedAudio()
     const requestId = ++speechRequestRef.current
-    const utterance = new SpeechSynthesisUtterance(
-      scripture.audioId
-        ? scripture.reference
-        : `${scripture.reference}. ${scripture.text}`,
-    )
-    utterance.voice =
-      availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
-    if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
-    utterance.onend = () => {
+    const spokenReference = formatSpokenReference(scripture.reference)
+    const speechText = scripture.audioId || hasEsvNarration
+      ? spokenReference
+      : `${spokenReference}. ${scripture.text}`
+    function finishSpokenPart() {
       if (requestId !== speechRequestRef.current) return
       activeSpeechRef.current = null
       if (scripture.audioId) {
         void playUploadedAudio(scripture, scripture.audioId, requestId, continuePlaylist)
-        return
+      } else if (hasEsvNarration) {
+        playEsvNarration(scripture, requestId, continuePlaylist, esvAudio)
+      } else {
+        setIsSpeaking(false)
+        finishScripture(scripture, continuePlaylist)
       }
-      setIsSpeaking(false)
-      finishScripture(scripture, continuePlaylist)
     }
+
+    if (allowKokoro && speechEngine === 'kokoro') {
+      const runtime = kokoroRuntimeRef.current
+      if (!runtime) {
+        setAudioMessage('Kokoro is not ready. Using your device voice instead.')
+        return speakScripture(scripture, continuePlaylist, repeating, esvAudio, false, 'Kokoro is not ready. Using your device voice instead.')
+      }
+      setAudioMessage(null)
+      setIsSpeaking(true)
+      kokoroActiveRef.current = true
+      activeSpeechRef.current = { scripture, continuePlaylist }
+      runtime.play(scripture.audioId || hasEsvNarration ? speechText : scripture.text, kokoroVoice, {
+        onEnded: () => {
+          if (requestId !== speechRequestRef.current) return
+          kokoroActiveRef.current = false
+          finishSpokenPart()
+        },
+        onError: (error) => {
+          if (requestId !== speechRequestRef.current) return
+          kokoroActiveRef.current = false
+          activeSpeechRef.current = null
+          const notice = `Kokoro could not play this verse (${error.message}).${typeof window.speechSynthesis === 'undefined' ? '' : ' Using your device voice instead.'}`
+          speakScripture(scripture, continuePlaylist, repeating, esvAudio, false, notice)
+        },
+      }, scripture.audioId || hasEsvNarration ? undefined : spokenReference)
+      return true
+    }
+
+    const utterance = new SpeechSynthesisUtterance(
+      speechText,
+    )
+    utterance.rate = playbackSpeed
+    utterance.volume = playbackVolumeRef.current
+    utterance.voice =
+      availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
+    if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
+    utterance.onend = finishSpokenPart
     utterance.onerror = (event) => {
       if (requestId !== speechRequestRef.current) return
       activeSpeechRef.current = null
@@ -1154,7 +1522,7 @@ function App() {
     window.speechSynthesis?.cancel()
     activeSpeechRef.current = { scripture, continuePlaylist }
     window.speechSynthesis.speak(utterance)
-    setAudioMessage(null)
+    setAudioMessage(nativeFallbackNotice ?? null)
     setIsSpeaking(true)
     return true
   }
@@ -1213,6 +1581,35 @@ function App() {
     startPlaylist(scripture)
   }
 
+  function playFavorite(scripture: Scripture) {
+    const current = playerRef.current
+    if (current.isPlaying && current.scriptureIds[current.index] === scripture.id) {
+      togglePlaylistPlayback()
+      return
+    }
+    if (!('speechSynthesis' in window) && (scripture.translation.trim().toUpperCase() !== 'ESV' || scripture.isManual || scripture.audioId)) {
+      setAudioMessage('Audio playback is not supported in this browser.')
+      return
+    }
+    weeklyQueueRef.current = favoriteVerses.filter(isWeeklyPlayerScripture)
+    weeklyAlbumQueueRef.current = null
+    favoriteQueueRef.current = favoriteVerses.map((item) => item.id)
+    const remaining = favoriteQueueRef.current.filter((id) => id !== scripture.id)
+    preparedQueueRef.current = false
+    updatePlayer((state) => ({
+      ...state,
+      scriptureIds: [scripture.id, ...(state.isShuffle ? shuffle(remaining) : remaining)],
+      index: 0,
+      source: 'Favorites',
+      isPlaying: true,
+      isPaused: false,
+    }))
+    if (!scripture.id.startsWith('weekly:')) setSelectedId(scripture.id)
+    setIsPracticing(false)
+    setIsRevealed(false)
+    speakScripture(scripture, true)
+  }
+
   function playPracticeTreasure(id: string) {
     const scripture = scripturesRef.current.find((item) => item.id === id)
     if (!scripture) {
@@ -1243,23 +1640,7 @@ function App() {
       return
     }
     weeklyAlbumQueueRef.current = restart ? verse.year : null
-    weeklyQueueRef.current = queue.map((item) => {
-      const match = /,\s*(NASB|NLT|ESV)\s*$/i.exec(item.reference)
-      return {
-        id: `weekly:${item.id}`,
-        reference: match ? item.reference.slice(0, match.index) : item.reference,
-        translation: match?.[1] ?? '',
-        text: item.text,
-        folderId: null,
-        tags: [],
-        audioId: null,
-        isManual: true,
-        practiceCount: 0,
-        rememberedCount: 0,
-        lastPracticedAt: null,
-        schedule: { audience: item.audience, date: item.date, week: item.week, type: item.type },
-      }
-    })
+    weeklyQueueRef.current = queue.map(weeklyPlayerScripture)
     const first = weeklyQueueRef.current.find((item) => item.id === id)
     if (!first) {
       setAudioMessage('This weekly verse is no longer available.')
@@ -1286,6 +1667,8 @@ function App() {
       if (current.isPaused) {
         if (uploadedAudioRef.current) {
           void resumeUploadedAudio()
+        } else if (kokoroActiveRef.current) {
+          kokoroRuntimeRef.current?.resume()
         } else {
           window.speechSynthesis?.resume()
         }
@@ -1293,6 +1676,8 @@ function App() {
       } else {
         if (uploadedAudioRef.current) {
           uploadedAudioRef.current.pause()
+        } else if (kokoroActiveRef.current) {
+          kokoroRuntimeRef.current?.pause()
         } else {
           window.speechSynthesis?.pause()
         }
@@ -1495,8 +1880,9 @@ function App() {
         currentId,
         ...(isShuffle
           ? shuffle(remaining)
-          : (currentId.startsWith('weekly:') ? weeklyQueueRef.current : filteredScriptures)
-              .map((scripture) => scripture.id)
+          : (current.source === 'Favorites'
+            ? favoriteQueueRef.current
+            : (currentId.startsWith('weekly:') ? weeklyQueueRef.current : filteredScriptures).map((scripture) => scripture.id))
               .filter((id) => id !== currentId)),
       ]
       index = 0
@@ -1929,6 +2315,8 @@ function App() {
     if (isSpeaking) {
       speechRequestRef.current += 1
       activeSpeechRef.current = null
+      if (kokoroActiveRef.current) kokoroRuntimeRef.current?.stop()
+      kokoroActiveRef.current = false
       window.speechSynthesis?.cancel()
       stopUploadedAudio()
       setIsSpeaking(false)
@@ -1964,6 +2352,7 @@ function App() {
   }
 
   function closePlayerDialog() {
+    setIsPlayerSettingsOpen(false)
     const dialog = playerDialogRef.current
     if (playerClosingRef.current) return
     playerClosingRef.current = true
@@ -1984,6 +2373,34 @@ function App() {
     } else {
       finishClosing()
     }
+  }
+
+  function closePlayerSettings() {
+    const dialog = playerSettingsDialogRef.current
+    if (playerSettingsClosingRef.current) return
+    playerSettingsClosingRef.current = true
+    function finishClosing() {
+      if (dialog?.open) {
+        if (typeof dialog.close === 'function') dialog.close()
+        else dialog.removeAttribute('open')
+      }
+      playerSettingsClosingRef.current = false
+      setIsPlayerSettingsOpen(false)
+      playerSettingsButtonRef.current?.focus()
+    }
+    if (dialog?.open) {
+      playerSettingsAnimationRef.current = animatePanel(dialog, false, playerSettingsAnimationRef.current, finishClosing)
+    } else {
+      finishClosing()
+    }
+  }
+
+  function openAiVoiceSetupFromPlayer() {
+    setIsPlayerSettingsOpen(false)
+    setIsPlayerOpen(false)
+    setIsPlayerMaximized(false)
+    navigate('/settings')
+    setIsVoiceSetupOpen(true)
   }
 
   function startPlayerGesture(event: ReactPointerEvent<HTMLElement>, direction: PlayerGesture['direction']) {
@@ -2084,6 +2501,117 @@ function App() {
     }
   }
 
+  function chooseSpeechEngine(engine: SpeechEngine) {
+    if (engine === 'kokoro' && !kokoroReleaseConfigured()) {
+      setKokoroStatusMessage('Kokoro is not configured for this release. Device speech remains available.')
+      return
+    }
+    stopPlaylist()
+    setSpeechEngine(engine)
+    try {
+      window.localStorage.setItem(SPEECH_ENGINE_KEY, engine)
+      setStorageMessage(null)
+      setKokoroStatusMessage('')
+    } catch {
+      setStorageMessage('Could not save your preferred voice engine. Check your browser storage settings.')
+    }
+  }
+
+  function chooseKokoroVoice(voice: KokoroVoice) {
+    stopPlaylist()
+    setKokoroVoice(voice)
+    try {
+      window.localStorage.setItem(KOKORO_VOICE_KEY, voice)
+      setStorageMessage(null)
+    } catch {
+      setStorageMessage('Could not save your preferred AI voice. Check your browser storage settings.')
+    }
+  }
+
+  function choosePlaybackSpeed(speed: PlaybackSpeed) {
+    setPlaybackSpeed(speed)
+    try {
+      window.localStorage.setItem(PLAYBACK_SPEED_KEY, String(speed))
+      setStorageMessage(null)
+    } catch {
+      setStorageMessage('Could not save your playback speed. Check your browser storage settings.')
+    }
+  }
+
+  async function downloadKokoroModel() {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !kokoroReleaseConfigured()) {
+      setKokoroStatusMessage('Kokoro model delivery is not configured for this release.')
+      return
+    }
+    stopPlaylist()
+    setKokoroAction('downloading')
+    setKokoroDownloadProgress(null)
+    setKokoroStatusMessage('Downloading and verifying the Kokoro voice bundle on this device. This is about 121 MiB.')
+    try {
+      const version = await runtime.download(setKokoroDownloadProgress)
+      setKokoroModelPrepared(false)
+      setActiveKokoroVersion(version)
+      setKokoroStatusMessage(`Kokoro bundle ${version} is verified and stored on this device.`)
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error(String(error))
+      setKokoroDownloadProgress(null)
+      setKokoroStatusMessage(failure.name === 'AbortError'
+        ? 'Kokoro download cancelled.'
+        : `Kokoro download failed: ${failure.message}`)
+    } finally {
+      setKokoroAction('idle')
+    }
+  }
+
+  async function prepareKokoroModel() {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !activeKokoroVersion) {
+      setKokoroStatusMessage('Download or repair the Kokoro bundle on this device first.')
+      return
+    }
+    stopPlaylist()
+    setKokoroAction('preparing')
+    setKokoroStatusMessage('Preparing the local voice engine. Keep VerseAbide open.')
+    try {
+      await runtime.prepare()
+      setKokoroModelPrepared(true)
+      setKokoroStatusMessage(`Kokoro is ready for local playback using ${globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? 'two' : 'one'} thread(s).`)
+    } catch (error) {
+      setKokoroStatusMessage(`Kokoro could not be prepared: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setKokoroAction('idle')
+    }
+  }
+
+  function cancelKokoroDownload() {
+    kokoroRuntimeRef.current?.cancelDownload()
+    setKokoroStatusMessage('Cancelling Kokoro download…')
+  }
+
+  async function removeKokoroModel() {
+    const runtime = kokoroRuntimeRef.current
+    if (!runtime || !activeKokoroVersion ||
+        !window.confirm('Remove the downloaded Kokoro model and voice data from this device? You can download it again later.')) return
+    stopPlaylist()
+    setKokoroModelPrepared(false)
+    setKokoroAction('removing')
+    setKokoroStatusMessage('Removing Kokoro voice data from this device.')
+    try {
+      await runtime.removeModel()
+      setActiveKokoroVersion(null)
+      setKokoroPlaybackStatus({
+        mode: 'idle', sequence: 0, total: 0, ready: 0,
+        inFlight: false, buffering: false, ttfaMs: null,
+      })
+      setKokoroStatusMessage('Kokoro model and voice data were removed from this device.')
+    } catch (error) {
+      setKokoroStatusMessage(`Kokoro data could not be fully removed: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setKokoroAction('idle')
+    }
+  }
+
   function chooseTheme(mode: ThemeMode) {
     setThemeMode(mode)
     try {
@@ -2148,6 +2676,38 @@ function App() {
     setQuery('')
   }
 
+  function changePlaybackVolume(volume: number) {
+    playbackVolumeRef.current = volume
+    setPlaybackVolume(volume)
+    const kokoroVolumeApplied = kokoroRuntimeRef.current?.setVolume(volume) ?? true
+    const audio = uploadedAudioRef.current
+    if (audio) audio.volume = volume
+    if (!kokoroVolumeApplied || (audio && audio.volume !== volume)) {
+      setAudioMessage('This browser cannot adjust playback volume. Use your device volume controls.')
+    }
+  }
+
+  function renderVolumeControl(className: string) {
+    return (
+      <label className={className}>
+        <span className="visually-hidden">Playback volume</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />
+        </svg>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={playbackVolume}
+          aria-valuetext={`${Math.round(playbackVolume * 100)}%`}
+          title="Playback volume; device voice changes apply to the next verse"
+          onChange={(event) => changePlaybackVolume(Number(event.target.value))}
+        />
+      </label>
+    )
+  }
+
   function renderPlayerControls(expanded: boolean) {
     return (
       <div className={expanded ? 'expanded-player-controls' : 'playlist-controls'}>
@@ -2167,7 +2727,7 @@ function App() {
           disabled={!canAdvancePlaylist(player, -1)}
           onClick={() => advancePlaylist(-1)}
         >
-          <span aria-hidden="true">|◀</span>
+          {expanded ? <span aria-hidden="true">|◀</span> : <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h2v16H5zM20 4v16L8 12z" /></svg>}
         </button>
         <button
           className="button button-primary player-play"
@@ -2195,7 +2755,7 @@ function App() {
           disabled={!canAdvancePlaylist(player, 1)}
           onClick={() => advancePlaylist(1)}
         >
-          <span aria-hidden="true">▶|</span>
+          {expanded ? <span aria-hidden="true">▶|</span> : <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 4h2v16h-2zM4 4v16l12-8z" /></svg>}
         </button>
         <button
           className={expanded ? 'expanded-player-mode' : 'desktop-player-mode'}
@@ -2219,7 +2779,7 @@ function App() {
       <header className="topbar">
         <a className="brand" href="/" aria-label="VerseAbide home" onClick={(event) => followDestination(event, '/')}>
           <span className="brand-logo-frame">
-            <img className="brand-logo" src={versewellIcon} alt="VerseAbide logo" />
+            <img className="brand-logo" src={verseAbideIcon} alt="VerseAbide logo" />
           </span>
           <span className="brand-name">VerseAbide</span>
         </a>
@@ -2260,10 +2820,10 @@ function App() {
       </header>
 
       <main className="page-content">
-        {storageMessage && !isPlayerOpen && (
+        {storageMessage && !isPlayerOpen && !isVoiceSetupOpen && (
           <p className="notice" role="status">{storageMessage}</p>
         )}
-        {pathname === '/practice' && audioMessage && !hasPlayer && (
+        {(pathname === '/practice' || pathname === '/verses' || (pathname === '/my-verses' && isFavoritesView)) && audioMessage && !hasPlayer && (
           <p className="notice" role="status">{audioMessage}</p>
         )}
 
@@ -2272,7 +2832,7 @@ function App() {
             onNavigate={followDestination}
           />
         )}
-        {pathname === '/my-verses' && !hasLibraryContent && (
+        {pathname === '/my-verses' && !hasLibraryContent && !isBrowsingEmptyLibrary && (
           <section className="treasures-welcome" aria-labelledby="treasures-welcome-title">
             <h1 id="treasures-welcome-title">My Treasures</h1>
             <p className="treasures-welcome-intro">Your personal library of verses to keep, organize, and practice.</p>
@@ -2291,7 +2851,7 @@ function App() {
               </article>
               <article className="treasures-welcome-feature">
                 <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h13M3 11h10M3 16h8M16 12l5 3.5-5 3.5z" /></svg></span>
-                <div><h2>Playlists</h2><p>Listen in order, repeat, or shuffle as you practice and memorize.</p></div>
+                <div><h2>Playlists</h2><p>Listen in order, repeat, or shuffle as you practice and memorize.</p><button className="text-button" type="button" onClick={() => { setIsBrowsingEmptyLibrary(true); setMobileLibraryView('playlists') }}>Browse playlists</button></div>
               </article>
             </div>
             <div className="treasures-welcome-actions">
@@ -2305,6 +2865,7 @@ function App() {
         {pathname === '/verses' && (
           <WeeklyVerses
             onPlay={playWeeklyVerse}
+            onPrewarm={setWeeklyPrewarm}
             onTogglePlayback={togglePlaylistPlayback}
             activeAlbumYear={playingWeeklyScripture && player.isPlaying ? weeklyAlbumQueueRef.current : null}
             isPaused={player.isPaused}
@@ -2320,6 +2881,7 @@ function App() {
         {pathname === '/practice' && (
           <Practice
             treasures={scriptures}
+            favoriteIds={favoriteIds}
             onListenTreasure={playPracticeTreasure}
             onListenWeekly={(verse) => {
               playWeeklyVerse(verse, [verse], true)
@@ -2366,6 +2928,142 @@ function App() {
                 <div><h3>App Language</h3><p>English</p></div>
               </div>
             </div>
+            <h2 className="settings-section-title">Listening voices</h2>
+            <div className="settings-card kokoro-settings-card">
+              <div className="voice-setup-intro">
+                <h3>Set up an AI voice</h3>
+                <p>Kokoro is optional. Device voice remains the default and fallback.</p>
+                <ol>
+                  <li>Open voice setup and choose Kokoro as your voice engine.</li>
+                  <li>Download the model once on this device (about 121 MiB).</li>
+                  <li>Prepare the local voice each time you open VerseAbide.</li>
+                  <li>Choose Heart or Michael, then play a verse.</li>
+                </ol>
+                <button ref={voiceSetupButtonRef} className="button button-secondary" type="button" onClick={() => setIsVoiceSetupOpen(true)}>
+                  Open voice setup
+                </button>
+                {!isVoiceSetupOpen && kokoroStatusMessage && <p role="status">{kokoroStatusMessage}</p>}
+              </div>
+              {isVoiceSetupOpen && <dialog
+                ref={voiceSetupDialogRef}
+                className="voice-setup-dialog"
+                aria-labelledby="voice-setup-title"
+                onCancel={(event) => { event.preventDefault(); closeVoiceSetup() }}
+                onClick={(event) => { if (event.target === event.currentTarget) closeVoiceSetup() }}
+              >
+                <div className="voice-setup-heading">
+                  <div><span className="voice-setup-eyebrow">LISTENING PREFERENCES</span><h2 id="voice-setup-title">Voice setup</h2><p>Choose how you would like to listen.</p></div>
+                  <button type="button" className="voice-setup-close" aria-label="Close voice setup" onClick={closeVoiceSetup}>×</button>
+                </div>
+                <div className="voice-setup-feedback">
+                  <p className="kokoro-settings-status" role="status" aria-live="polite">
+                    {!kokoroReleaseConfigured()
+                      ? 'Kokoro is not enabled for this build; device speech is available.'
+                      : kokoroStatusMessage || (activeKokoroVersion
+                        ? `Bundle ${activeKokoroVersion} is stored on this device. Prepare it after opening VerseAbide.`
+                        : 'No Kokoro bundle is installed on this device.')}
+                  </p>
+                  {storageMessage && <p className="kokoro-settings-status" role="status">{storageMessage}</p>}
+                  {kokoroPlaybackStatus.mode === 'playing' && (
+                    <p className="kokoro-settings-status">
+                      Local AI playback · segment {kokoroPlaybackStatus.sequence + 1} of {kokoroPlaybackStatus.total}
+                      {kokoroPlaybackStatus.buffering ? ' · buffering' : ''}
+                    </p>
+                  )}
+                </div>
+                <div className="kokoro-settings-controls">
+                  <div className="voice-setup-step">
+                    <span className="voice-step-number" aria-hidden="true">1</span>
+                    <div className="voice-step-content">
+                      <label htmlFor="voice-setup-engine">Voice engine</label>
+                      <p>Choose your device voice or Kokoro AI.</p>
+                      <select id="voice-setup-engine" value={speechEngine} onChange={(event) => chooseSpeechEngine(event.target.value === 'kokoro' ? 'kokoro' : 'native')}>
+                        <option value="native">Device voice (default)</option>
+                        <option value="kokoro" disabled={!kokoroReleaseConfigured()}>Kokoro AI voice (local)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="voice-setup-step">
+                    <span className="voice-step-number" aria-hidden="true">2</span>
+                    <div className="voice-step-content">
+                      <span className="voice-step-title">Download the model</span>
+                      <p>Download once on this device · about 121 MiB.</p>
+                      <div className="kokoro-settings-actions">
+                        <button className="button button-secondary" type="button" onClick={() => void downloadKokoroModel()} disabled={!kokoroReleaseConfigured() || !kokoroRuntimeReady || kokoroAction !== 'idle'}>
+                          {activeKokoroVersion ? 'Download or repair model' : 'Download model'}
+                        </button>
+                        {kokoroAction === 'downloading' && (
+                          <button className="button button-secondary" type="button" onClick={cancelKokoroDownload}>Cancel download</button>
+                        )}
+                        {activeKokoroVersion && (
+                          <button className="button button-secondary" type="button" onClick={() => void removeKokoroModel()} disabled={!kokoroRuntimeReady || kokoroAction !== 'idle'}>
+                            {kokoroAction === 'removing' ? 'Removing local voice…' : 'Remove downloaded model'}
+                          </button>
+                        )}
+                      </div>
+                      {kokoroAction === 'downloading' && kokoroDownloadProgress && (
+                        <div className="kokoro-download-progress">
+                          <progress aria-label="Kokoro model download progress" max={kokoroDownloadProgress.totalBytes} value={kokoroDownloadProgress.completedBytes} />
+                          <p>
+                            {Math.floor(kokoroDownloadProgress.completedBytes / kokoroDownloadProgress.totalBytes * 100)}%
+                            {' · '}
+                            {(kokoroDownloadProgress.completedBytes / (1024 * 1024)).toFixed(1)}
+                            {' / '}
+                            {(kokoroDownloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MiB
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="voice-setup-step">
+                    <span className="voice-step-number" aria-hidden="true">3</span>
+                    <div className="voice-step-content">
+                      <span className="voice-step-title">Prepare the local voice</span>
+                      <p>Prepare after opening VerseAbide.</p>
+                      <div className="kokoro-settings-actions">
+                        <button className="button button-secondary" type="button" onClick={() => void prepareKokoroModel()} disabled={!activeKokoroVersion || !kokoroRuntimeReady || kokoroAction !== 'idle'}>
+                          {kokoroAction === 'preparing' ? 'Preparing local voice…' : 'Prepare local voice'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="voice-setup-step">
+                    <span className="voice-step-number" aria-hidden="true">4</span>
+                    <div className="voice-step-content">
+                      <label htmlFor="voice-setup-voice">Kokoro voice</label>
+                      <p>Both voices have an American accent.</p>
+                      <select
+                        id="voice-setup-voice"
+                        value={kokoroVoice}
+                        onChange={(event) => {
+                          if (event.target.value === 'af_heart' || event.target.value === 'am_michael') {
+                            chooseKokoroVoice(event.target.value)
+                          }
+                        }}
+                      >
+                        <option value="af_heart">Heart (female)</option>
+                        <option value="am_michael">Michael (male)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="voice-setup-speed">
+                    <label htmlFor="voice-setup-speed">Playback speed</label>
+                    <select
+                      id="voice-setup-speed"
+                      value={playbackSpeed}
+                      onChange={(event) => {
+                        const speed = Number(event.target.value)
+                        if (isPlaybackSpeed(speed)) {
+                          choosePlaybackSpeed(speed)
+                        }
+                      }}
+                    >
+                      {playbackSpeeds.map((speed) => <option key={speed} value={speed}>{speed}×{speed === 1 ? ' (normal)' : ''}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </dialog>}
+            </div>
             <div>
               <h2 className="settings-section-title">Practice &amp; Recordings</h2>
               <div className="settings-card">
@@ -2384,10 +3082,40 @@ function App() {
               </div>
               <h2 className="settings-section-title">About</h2>
               <div className="settings-card">
-                <div className="settings-row">
+                <button ref={aboutButtonRef} className="settings-row settings-row-link settings-about-button" type="button" aria-haspopup="dialog" aria-expanded={isAboutOpen} onClick={() => setIsAboutOpen(true)}>
                   <span className="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></svg></span>
-                  <div><h3>About VerseAbide</h3><p>Scripture memory at your own pace.</p></div>
-                </div>
+                  <span className="settings-about-copy"><strong>About VerseAbide</strong><span>Scripture memory at your own pace.</span></span>
+                  <span className="settings-chevron" aria-hidden="true">›</span>
+                </button>
+                {isAboutOpen && <dialog
+                  ref={aboutDialogRef}
+                  className="about-dialog"
+                  aria-labelledby="about-dialog-title"
+                  onCancel={(event) => { event.preventDefault(); closeAbout() }}
+                  onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); closeAbout() } }}
+                  onClick={(event) => { if (event.target === event.currentTarget) closeAbout() }}
+                >
+                  <div className="about-dialog-heading">
+                    <div><span className="about-dialog-eyebrow">YOUR WORDS. YOUR PACE.</span><h2 id="about-dialog-title">About VerseAbide</h2></div>
+                    <button type="button" className="voice-setup-close" aria-label="Close About" onClick={closeAbout}>×</button>
+                  </div>
+                  <div className="about-dialog-content">
+                    <p>VerseAbide helps you collect, listen to, and memorize Scripture at your own pace.</p>
+                    <h3>How to use VerseAbide</h3>
+                    <ul>
+                      <li><strong>Collect and organize.</strong> Add your own verses or save ESV verses, then use folders and tags to make them easy to find.</li>
+                      <li><strong>Listen.</strong> Play verses or folders, adjust the speed, and repeat as you learn. Choose a listening voice in Settings. On laptops and tablets, adjust playback volume in the player; device voices use the new volume on the next verse.</li>
+                      <li><strong>Practice.</strong> Recite verses, record your attempts, and track your recall.</li>
+                      <li><strong>Explore weekly verses.</strong> Listen to the church&apos;s weekly collection and filter by level, promises, or commands.</li>
+                      <li><strong>Read in context.</strong> Use Reference to read and highlight chapters in available translations.</li>
+                    </ul>
+                    <div className="about-storage-note">
+                      <h3>Your data</h3>
+                      <p>Your library and recordings are stored in this browser on this device and do not sync. Clearing browser data can remove them. Practice recordings expire after 30 days.</p>
+                    </div>
+                    <button className="button button-secondary about-done" type="button" onClick={closeAbout}>Done</button>
+                  </div>
+                </dialog>}
               </div>
             </div>
           </section>
@@ -2398,8 +3126,8 @@ function App() {
             <a href="/" onClick={(event) => followDestination(event, '/')}>Go to Home</a>
           </section>
         )}
-        {pathname === '/my-verses' && hasLibraryContent && (
-        <div className={`workspace is-mobile-${mobileLibraryView}`}>
+        {pathname === '/my-verses' && (hasLibraryContent || isBrowsingEmptyLibrary) && (
+        <div className={`workspace is-mobile-${mobileLibraryView}${isFavoritesView ? ' is-favorites' : ''}`}>
           <aside className="library-panel" aria-label="Your scripture library">
             <div className="library-header">
               <div className="panel-heading">
@@ -2408,7 +3136,7 @@ function App() {
                   <h1 className="visually-hidden">My Treasures</h1>
                   <h2>My Treasures <span className="count-pill">{scriptures.length}</span></h2>
                   <p className="library-description">Your collection of verses, organized in folders.</p>
-                  <p className="library-count-summary">{scriptures.length} {scriptures.length === 1 ? 'verse' : 'verses'} · {folders.length} {folders.length === 1 ? 'playlist' : 'playlists'}</p>
+                  <p className="library-count-summary">{scriptures.length} {scriptures.length === 1 ? 'verse' : 'verses'} · {folders.length + 1} {folders.length === 0 ? 'playlist' : 'playlists'}</p>
                   <p className="library-practice-summary">{totalPractices} practice {totalPractices === 1 ? 'session' : 'sessions'}</p>
                 </div>
                 <button
@@ -2447,6 +3175,7 @@ function App() {
             <div className="library-mobile-switch" role="group" aria-label="Browse library">
               <button type="button" aria-pressed={mobileLibraryView === 'verses'} onClick={() => {
                 if (activeFolderId || activeTag) stopPlaylist(true)
+                setIsFavoritesView(false)
                 setActiveFolderId(null)
                 setActiveTag(null)
                 setMobileLibraryView('verses')
@@ -2461,16 +3190,17 @@ function App() {
                 Playlists
               </button>
             </div>
-            {renderLibrarySearch('library-list-search')}
+            {!isFavoritesView && renderLibrarySearch('library-list-search')}
             <div className="library-sidebar">
             <h2 className="library-sidebar-title">Playlists</h2>
             <nav className="folder-list" aria-label="Filter by folder">
               <button
-                className={`folder-filter all-verses-filter${activeFolderId === null && activeTag === null ? ' is-active' : ''}`}
+                className={`folder-filter all-verses-filter${!isFavoritesView && activeFolderId === null && activeTag === null ? ' is-active' : ''}`}
                 type="button"
-                aria-pressed={activeFolderId === null && activeTag === null}
+                aria-pressed={!isFavoritesView && activeFolderId === null && activeTag === null}
                 onClick={() => {
                   stopPlaylist(true)
+                  setIsFavoritesView(false)
                   setActiveFolderId(null)
                   setActiveTag(null)
                   setMobileLibraryView('verses')
@@ -2487,7 +3217,15 @@ function App() {
                   <span className="all-verses-count-label"> {scriptures.length === 1 ? 'verse' : 'verses'}</span>
                 </span>
               </button>
-              {folders.length === 0 && <p className="mobile-empty-playlists">No playlists yet. Create a folder to get started.</p>}
+              <button className={`folder-filter${isFavoritesView ? ' is-active' : ''}`} type="button" aria-pressed={isFavoritesView} onClick={() => {
+                setIsFavoritesView(true)
+                setActiveFolderId(null)
+                setActiveTag(null)
+                setMobileLibraryView('folder')
+              }}>
+                <span className="folder-label"><FolderIcon name="folder" className="folder-icon" /><span>Favorites</span></span>
+                <span className="folder-count">{favoriteVerses.length}</span>
+              </button>
               {folders.map((folder) => {
                 const verseCount = scriptures.filter((scripture) => scripture.folderId === folder.id).length
                 return (
@@ -2498,6 +3236,7 @@ function App() {
                       aria-pressed={activeFolderId === folder.id}
                       onClick={() => {
                         stopPlaylist(true)
+                        setIsFavoritesView(false)
                         setActiveFolderId(folder.id)
                         setActiveTag(null)
                         setMobileLibraryView('folder')
@@ -2537,6 +3276,7 @@ function App() {
                       aria-pressed={activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase()}
                       onClick={() => {
                         stopPlaylist(true)
+                        setIsFavoritesView(false)
                         setActiveTag(
                           activeTag?.toLocaleLowerCase() === tag.toLocaleLowerCase()
                             ? null
@@ -2566,6 +3306,39 @@ function App() {
             }}>
               <span aria-hidden="true">←</span> Back to playlists
             </button>
+            {isFavoritesView ? (
+              <section className="favorites-view" aria-labelledby="favorites-title">
+                <h2 id="favorites-title">Favorites</h2>
+                <p>Verses you have saved from your treasures and weekly collections.</p>
+                {favoriteVerses.length === 0 ? <p>No favorites yet. Use the heart in the player to add a verse.</p> : (
+                  <ul className="favorites-list">
+                    {favoriteVerses.map((verse) => {
+                      const weekly = isWeeklyPlayerScripture(verse) ? verse : null
+                      const favoriteId = weekly ? verse.id : `treasure:${verse.id}`
+                      return (
+                        <li key={favoriteId} className="favorite-card">
+                          <div>
+                            <h3>{verse.reference} <span>{verse.translation}</span></h3>
+                            {weekly && <p className="favorite-meta">Week {weekly.schedule.week} · {formatScheduleDate(weekly.schedule.date)} · {weekly.schedule.audience}</p>}
+                            <p>{verse.text}</p>
+                            {weekly && <p className="favorite-attribution"><WeeklyAttribution reference={`${verse.reference}, ${verse.translation}`} /></p>}
+                            {!weekly && verse.copyright && <p className="favorite-attribution">{verse.copyright}</p>}
+                            {!weekly && isEsvTranslation(verse.translation) && <EsvAttribution className="favorite-attribution" />}
+                            {!weekly && verse.isManual && manualAttribution(verse.translation) && <p className="favorite-attribution"><ManualAttribution translation={verse.translation} /></p>}
+                          </div>
+                          <div className="favorite-actions">
+                            <button className="button button-secondary" type="button" onClick={() => playFavorite(verse)}>
+                              {player.isPlaying && playingScripture?.id === verse.id && !player.isPaused ? 'Pause' : 'Play'} {verse.reference}
+                            </button>
+                            <button className="button button-secondary" type="button" onClick={() => toggleFavorite(favoriteId)} aria-label={`Remove ${verse.reference} from favorites`}>Remove</button>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </section>
+            ) : <>
             <div className="verse-list-heading">
               <p className="sidebar-section-title">
                 {activeTag
@@ -2728,10 +3501,11 @@ function App() {
             <p className="local-note">
               <span aria-hidden="true">⌂</span> Saved privately on this device
             </p>
+            </>}
             </div>
           </aside>
 
-          <section className="study-panel" aria-label="Verse study">
+          {!isFavoritesView && <section className="study-panel" aria-label="Verse study">
             {selectedScripture ? (
               <>
                 <div className="study-topline">
@@ -2901,7 +3675,7 @@ function App() {
                 </button>
               </div>
             )}
-          </section>
+          </section>}
         </div>
         )}
       </main>
@@ -2916,22 +3690,27 @@ function App() {
             className="bottom-player-track"
             type="button"
             aria-label={`Open player for ${playerScripture.reference}${playingWeeklyScripture ? `, ${playingWeeklyScripture.schedule.audience}, ${formatScheduleDate(playingWeeklyScripture.schedule.date)}` : ''}`}
-            aria-describedby="bottom-player-status"
+            aria-describedby={kokoroNeedsSetup ? 'bottom-player-status kokoro-dock-warning' : 'bottom-player-status'}
             aria-haspopup="dialog"
             onPointerDown={(event) => startPlayerGesture(event, 'open')}
           >
-            <span className="bottom-player-now-playing" id="bottom-player-status">
-              {player.isPlaying
-                ? (player.isPaused ? 'Playback paused' : 'Now playing')
-                : isSpeaking && activeSpeechRef.current?.scripture.id === playerScripture.id
-                  ? 'Now playing'
-                  : 'Ready to play'}
+            <svg className="bottom-player-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></svg>
+            <span className="bottom-player-track-copy">
+              <span className="bottom-player-now-playing" id="bottom-player-status">
+                <span>{isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
+                  ? (player.isPaused ? 'Playback paused' : 'Now playing')
+                  : isSpeaking && activeSpeechRef.current?.scripture.id === playerScripture.id
+                    ? 'Now playing'
+                    : 'Ready to play'}</span>
+                <span className="bottom-player-mobile-details"> · {playerScripture.translation}</span>
+              </span>
+              <span className="playlist-title">{playerScripture.reference}</span>
+              <span className="desktop-player-translation">{playerScripture.translation}</span>
+              {kokoroNeedsSetup && <span className="kokoro-dock-warning" id="kokoro-dock-warning">AI voice not ready</span>}
+              {playingWeeklyScripture && (
+                <span className="weekly-player-meta">{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</span>
+              )}
             </span>
-            <span className="playlist-title">{playerScripture.reference}</span>
-            <span className="desktop-player-translation">{playerScripture.translation}</span>
-            {playingWeeklyScripture && (
-              <span className="weekly-player-meta">{playingWeeklyScripture.schedule.audience} · {formatScheduleDate(playingWeeklyScripture.schedule.date)}</span>
-            )}
           </button>
           {!isPlayerOpen && (
             <p className="visually-hidden">
@@ -2947,38 +3726,19 @@ function App() {
           <div className="bottom-player-controls" onClick={(event) => event.stopPropagation()}>
             {renderPlayerControls(false)}
           </div>
+          {!isPlayerOpen && showVolumeControl && isMobileLibrary && (
+            <div className="tablet-player-volume" onClick={(event) => event.stopPropagation()}>
+              {renderVolumeControl('player-volume')}
+            </div>
+          )}
           {!isPlayerOpen && (
             <div className="desktop-player-settings" onClick={(event) => event.stopPropagation()}>
-              {playerScripture.audioId && (
-                <>
-                  {activeRecording && (
-                    <span className="desktop-player-time" aria-label="Recording playback time">
-                      {`${formatTime(activeRecording.currentTime)} / ${activeRecording.duration === null ? '--:--' : formatTime(activeRecording.duration)}`}
-                    </span>
-                  )}
-                  <label className="desktop-player-volume">
-                    <span className="visually-hidden">Recording volume</span>
-                    <svg aria-hidden="true" viewBox="0 0 24 24">
-                      <path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />
-                    </svg>
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={recordingVolume}
-                      disabled={!activeRecording}
-                      title={activeRecording ? 'Recording volume' : 'Volume available during recordings'}
-                      onChange={(event) => {
-                        const volume = Number(event.target.value)
-                        recordingVolumeRef.current = volume
-                        setRecordingVolume(volume)
-                        if (uploadedAudioRef.current) uploadedAudioRef.current.volume = volume
-                      }}
-                    />
-                  </label>
-                </>
+              {playerScripture.audioId && activeRecording && (
+                <span className="desktop-player-time" aria-label="Recording playback time">
+                  {`${formatTime(activeRecording.currentTime)} / ${activeRecording.duration === null ? '--:--' : formatTime(activeRecording.duration)}`}
+                </span>
               )}
+              {showVolumeControl && !isMobileLibrary && renderVolumeControl('player-volume')}
               <label className="desktop-player-count">
                 <span className="visually-hidden">Plays per verse</span>
                 <RepeatIcon />
@@ -3011,8 +3771,8 @@ function App() {
             </div>
           )}
           {!isPlayerOpen && (
-            <p className="visually-hidden" role="status" aria-live="polite">
-              {player.isPlaying
+            <p className="visually-hidden" role="status" aria-live={isPlayerOpen ? 'off' : 'polite'}>
+              {isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
                 ? player.isPaused
                   ? 'Paused'
                   : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
@@ -3052,6 +3812,17 @@ function App() {
               <h2 id="expanded-player-title">Verse Player</h2>
               <p>{playingScripture?.id.startsWith('weekly:') ? player.source : folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}</p>
             </div>
+            <button
+              ref={playerSettingsButtonRef}
+              className="player-settings-trigger"
+              type="button"
+              aria-label="Player settings"
+              aria-haspopup="dialog"
+              aria-expanded={isPlayerSettingsOpen}
+              onClick={() => setIsPlayerSettingsOpen(true)}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+            </button>
             <div className="expanded-player-window-actions">
               <button type="button" aria-label="Minimize player" onClick={closePlayerDialog}>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
@@ -3166,6 +3937,9 @@ function App() {
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
                   Go to reference
                 </button>
+                <button type="button" className="player-favorite" aria-label={favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} aria-pressed={favoriteIds.includes(playerFavoriteId)} onClick={() => toggleFavorite(playerFavoriteId)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg>
+                </button>
               </div>
               <div className="expanded-player-options">
                 <div className="expanded-settings">
@@ -3203,13 +3977,23 @@ function App() {
               </div>
               <p className="expanded-count-hint" id="verse-play-count-hint">Plays each verse before moving on</p>
               {renderPlayerControls(true)}
-              <p className="expanded-status" role="status" aria-live="polite">
-                {player.isPlaying
+              {showVolumeControl && (
+                <>
+                  {renderVolumeControl('player-volume expanded-player-volume')}
+                  <p className="expanded-volume-hint">
+                    Device voice volume changes apply to the next verse.
+                    {isTablet && ' Some tablet browsers require the device volume controls.'}
+                  </p>
+                </>
+              )}
+              <p className="expanded-status" role="status" aria-live={isPlayerSettingsOpen ? 'off' : 'polite'}>
+                {isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
                   ? player.isPaused
                     ? 'Paused'
                     : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
                   : 'Ready'}
               </p>
+              {kokoroNeedsSetup && <p className="kokoro-player-warning" role="status" aria-live={isPlayerSettingsOpen ? 'off' : 'polite'}>{kokoroSetupWarning}</p>}
               {audioMessage && <p className="expanded-audio-error" role="status">{audioMessage}</p>}
               {storageMessage && <p className="expanded-audio-error" role="status">{storageMessage}</p>}
               <PlayerQueue
@@ -3220,6 +4004,63 @@ function App() {
               />
             </div>
           </div>
+          {isPlayerSettingsOpen && <dialog
+            ref={playerSettingsDialogRef}
+            className="player-settings-dialog"
+            aria-labelledby="player-settings-title"
+            onCancel={(event) => { event.preventDefault(); closePlayerSettings() }}
+            onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); closePlayerSettings() } }}
+            onClick={(event) => { if (event.target === event.currentTarget) closePlayerSettings() }}
+          >
+            <div className="player-settings-heading">
+              <span className="player-settings-handle" aria-hidden="true" />
+              <h2 id="player-settings-title">Player Settings</h2>
+              <button type="button" className="player-settings-close" data-player-settings-close aria-label="Close player settings" onClick={closePlayerSettings}>×</button>
+            </div>
+            <div className="player-settings-content">
+              <div className="player-settings-links">
+                <button type="button" onClick={() => openPlayerReference(playerScripture)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
+                  Go to reference <span aria-hidden="true">›</span>
+                </button>
+                <button type="button" onClick={() => toggleFavorite(playerFavoriteId)} aria-pressed={favoriteIds.includes(playerFavoriteId)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg>
+                  {favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} <span aria-hidden="true">›</span>
+                </button>
+                <button type="button" onClick={openAiVoiceSetupFromPlayer}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>
+                  AI voice setup <span aria-hidden="true">›</span>
+                </button>
+              </div>
+              <p className="player-settings-favorites-hint">Find favorites in My Treasures playlists and Practice.</p>
+              {kokoroNeedsSetup && <p className="kokoro-settings-warning" role="status">{kokoroSetupWarning}</p>}
+              <div className="player-settings-row player-settings-voice-row">
+                <div><h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>Voice</h3><p>{speechEngine === 'kokoro' ? 'Device voice is used as a fallback for Kokoro.' : 'Changes apply on the next listen.'}</p></div>
+                <VoiceSelector id="player-settings-voice" label="Player settings voice" hint="next listen"
+                  availableVoices={availableVoices} selectedVoiceURI={selectedVoiceURI}
+                  disabled={!('speechSynthesis' in window)} onChange={chooseVoice} onRefresh={updateVoices} compact showCompactHelp />
+              </div>
+              <div className="player-settings-speed">
+                <label htmlFor="player-settings-speed"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 12l4-4M12 4v2M5 10l2 1m12-1-2 1" /><circle cx="12" cy="13" r="1" /></svg>Playback Speed</span><strong>{playbackSpeed}×</strong></label>
+                <input id="player-settings-speed" type="range" min="0.5" max="2" step="0.25" value={playbackSpeed}
+                  aria-valuetext={`${playbackSpeed} times`}
+                  onChange={(event) => { const speed = Number(event.target.value); if (isPlaybackSpeed(speed)) choosePlaybackSpeed(speed) }} />
+                <div aria-hidden="true"><span>0.5×</span><span>1×</span><span>1.5×</span><span>2×</span></div>
+              </div>
+              <div className="player-settings-row">
+                <div><h3><RepeatIcon />Play Count</h3><p>How many times to play each verse</p></div>
+                <label>
+                  <span className="visually-hidden">Player settings plays per verse</span>
+                  <select value={versePlayCount} onChange={(event) => changeVersePlayCount(Number(event.target.value))}>
+                    {versePlayCounts.map((count) => <option key={count} value={count}>{count} {count === 1 ? 'play' : 'plays'}</option>)}
+                  </select>
+                </label>
+              </div>
+              {audioMessage && <p className="player-settings-message" role="status">{audioMessage}</p>}
+              {storageMessage && <p className="player-settings-message" role="status">{storageMessage}</p>}
+              {isPreparingAiVoice && <p className="player-settings-message" role="status">Preparing AI voice…</p>}
+            </div>
+          </dialog>}
         </dialog>
       )}
       {organizingScripture && (
@@ -3459,7 +4300,7 @@ function AddScriptureForm({
   const previewText =
     entryMode === 'manual' ? text.trim() : selectedVerse?.content ?? ''
   const previewSpeech =
-    previewReference && previewText ? `${previewReference}. ${previewText}` : ''
+    previewReference && previewText ? `${formatSpokenReference(previewReference)}. ${previewText}` : ''
   const selectedVerseContent = selectedVerse && (
     <div className="selected-verse-preview">
       <strong>{selectedVerse.reference} — {selectedBible?.code}</strong>
@@ -3888,7 +4729,7 @@ function AddScriptureForm({
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10H4m6-6-6 6 6 6" /></svg>
           </button>
         )}
-        <img src={versewellIcon} alt="" />
+        <img src={verseAbideIcon} alt="" />
         <span aria-hidden="true">VerseAbide</span>
       </div>
       <div className="add-form-heading">

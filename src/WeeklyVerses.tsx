@@ -20,6 +20,7 @@ function localDateKey() {
 
 type Props = {
   onPlay: (verse: WeeklyVerse, queue: WeeklyVerse[], restart?: boolean) => void
+  onPrewarm: (verse: WeeklyVerse | null) => void
   onTogglePlayback: () => void
   activeAlbumYear: number | null
   isPaused: boolean
@@ -32,7 +33,7 @@ type Props = {
   onToggleLoop: () => void
 }
 
-function WeeklyVerses({ onPlay, onTogglePlayback, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
+function WeeklyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
   const [direction, setDirection] = useState<'next' | 'prev'>('next')
   const [paused, setPaused] = useState(false)
   const [touchStart, setTouchStart] = useState<number | null>(null)
@@ -55,6 +56,10 @@ function WeeklyVerses({ onPlay, onTogglePlayback, activeAlbumYear, isPaused, pla
   const albums = albumYears
   const index = Math.min(slide, Math.max(visible.length - 1, 0))
   const current = visible[index]
+
+  useEffect(() => {
+    if (albumYear === null) onPrewarm(current ?? null)
+  }, [albumYear, current, onPrewarm])
 
   function go(step: 1 | -1) {
     if (visible.length < 2) return
@@ -83,6 +88,7 @@ function WeeklyVerses({ onPlay, onTogglePlayback, activeAlbumYear, isPaused, pla
         verses={weeklySchedule.filter((verse) => verse.year === albumYear)}
         onBack={() => setAlbumYear(null)}
         onPlay={onPlay}
+        onPrewarm={onPrewarm}
         onTogglePlayback={onTogglePlayback}
         activeAlbumYear={activeAlbumYear}
         isPaused={isPaused}

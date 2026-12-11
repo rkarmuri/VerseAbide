@@ -1,4 +1,6 @@
-const DATABASE_NAME = 'versewell-audio'
+import { LEGACY_AUDIO_DATABASE } from './legacyStorage'
+
+const DATABASE_NAME = LEGACY_AUDIO_DATABASE
 const DATABASE_VERSION = 1
 const RECORDINGS_STORE = 'recordings'
 

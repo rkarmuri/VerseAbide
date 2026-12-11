@@ -372,6 +372,10 @@
   font-size: 20px;
 }
 
+.home-ai-guide h2 {
+  font-size: 20px;
+}
+
 .home-reference-guide p {
   color: var(--home-muted);
   font-size: 14px;

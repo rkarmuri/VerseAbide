@@ -1,0 +1,7 @@
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #233127; background: #f4f8f1; }
+main { max-width: 860px; margin: auto; padding: 24px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0; }
+button, select { font: inherit; padding: 8px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; }
+dd { margin: 0; overflow-wrap: anywhere; }
+li { overflow-wrap: anywhere; }

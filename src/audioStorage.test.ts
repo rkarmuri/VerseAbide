@@ -4,8 +4,9 @@ import {
   readVerseAudio,
   saveVerseAudio,
 } from './audioStorage'
+import { LEGACY_AUDIO_DATABASE } from './legacyStorage'
 
-const DATABASE_NAME = 'versewell-audio'
+const DATABASE_NAME = LEGACY_AUDIO_DATABASE
 
 function readBlobText(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -41,6 +42,34 @@ describe('local verse audio storage', () => {
     expect(stored?.type).toBe('audio/mpeg')
     if (!stored) throw new Error('The saved recording was not returned.')
     expect(await readBlobText(stored)).toBe('recorded verse')
+  })
+
+  it('reads recordings already stored under the previous database identity', async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(DATABASE_NAME, 1)
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore('recordings', { keyPath: 'id' })
+      }
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        const database = request.result
+        const transaction = database.transaction('recordings', 'readwrite')
+        transaction.objectStore('recordings').put({
+          id: 'existing',
+          bytes: new TextEncoder().encode('saved audio').buffer,
+          type: 'audio/mpeg',
+        })
+        transaction.oncomplete = () => {
+          database.close()
+          resolve()
+        }
+        transaction.onerror = () => reject(transaction.error)
+      }
+    })
+
+    const stored = await readVerseAudio('existing')
+    if (!stored) throw new Error('The existing recording was not returned.')
+    expect(await readBlobText(stored)).toBe('saved audio')
   })
 
   it('returns null for a missing recording', async () => {

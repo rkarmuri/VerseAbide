@@ -65,6 +65,20 @@ export function parseReference(reference: string): ReferenceTarget | null {
   }
 }
 
+// A lone letter followed by a period is treated as an initial and its pause is dropped, so spell the letter out.
+const spokenPartLetters: Record<string, string> = {
+  a: 'ay', b: 'bee', c: 'see', d: 'dee', e: 'ee', f: 'eff', g: 'gee', h: 'aitch',
+}
+
+export function formatSpokenReference(reference: string): string {
+  if (!parseReference(reference)) return reference
+  return reference
+    .replace(/\s*[-–—]\s*/g, ' through ')
+    .replace(/(\d+)\s*:\s*(\d+)([a-z]?)/gi, (_match, chapter: string, verse: string, part: string) =>
+      `chapter ${chapter} verse ${verse}${part ? ` ${spokenPartLetters[part.toLowerCase()] ?? part}` : ''}`,
+    )
+}
+
 export type ReadingBlock = {
   heading: boolean
   parts: Array<{ verse: string | null; text: string; number?: string }>

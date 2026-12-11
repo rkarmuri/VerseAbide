@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Practice from './Practice'
 import { readPracticeRecording, readPracticeRecalls, savePracticeRecording } from './practiceStorage'
 import * as practiceStorage from './practiceStorage'
+import weeklySchedule from './weeklySchedule.json'
 
 const treasure = { id: 'one', reference: 'Psalm 23:1', translation: 'ESV', text: 'The Lord is my shepherd.', rememberedCount: 1 }
 const stopTrack = vi.fn()
@@ -29,7 +30,7 @@ function renderPractice() {
   const onListenTreasure = vi.fn()
   const onListenWeekly = vi.fn()
   const onStartRecording = vi.fn()
-  const view = render(<Practice treasures={[treasure]} onListenTreasure={onListenTreasure} onListenWeekly={onListenWeekly} onStartRecording={onStartRecording} />)
+  const view = render(<Practice treasures={[treasure]} favoriteIds={[]} onListenTreasure={onListenTreasure} onListenWeekly={onListenWeekly} onStartRecording={onStartRecording} />)
   return { ...view, onListenTreasure, onListenWeekly, onStartRecording }
 }
 
@@ -154,9 +155,33 @@ describe('practice and recall', () => {
     expect(await screen.findByText(/Microphone access was denied/)).toBeInTheDocument()
   })
 
+  it('practices mixed favorites using their original sources even when IDs match', async () => {
+    const weekly = weeklySchedule.find((item) => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
+    if (!weekly) throw new Error('Expected the first weekly verse.')
+    const user = userEvent.setup()
+    const onListenTreasure = vi.fn()
+    const onListenWeekly = vi.fn()
+    render(<Practice treasures={[{ ...treasure, id: weekly.id }]} favoriteIds={[`treasure:${weekly.id}`, `weekly:${weekly.id}`]} onListenTreasure={onListenTreasure} onListenWeekly={onListenWeekly} onStartRecording={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /From Favorites/ }))
+    await user.click(screen.getByRole('button', { name: 'Select all' }))
+    await user.click(screen.getByRole('button', { name: 'Practice 2 verses' }))
+    await user.click(screen.getByRole('button', { name: /Listen to verse/ }))
+    expect(onListenTreasure).toHaveBeenCalledWith(weekly.id)
+    await user.click(screen.getByRole('button', { name: 'Next ›' }))
+    await user.click(screen.getByRole('button', { name: /Listen to verse/ }))
+    expect(onListenWeekly).toHaveBeenCalledWith(expect.objectContaining({ id: weekly.id }))
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    await user.click(screen.getByRole('button', { name: 'Stop recording' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Save & Mark/ })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: /Save & Mark/ }))
+    await screen.findByText(/Saved and marked as recalled/)
+    expect(await readPracticeRecording('weekly', weekly.id)).not.toBeNull()
+    expect(await readPracticeRecording('treasures', weekly.id)).toBeNull()
+  })
+
   it('shows NET attribution and recording guidance for a manual verse', async () => {
     const user = userEvent.setup()
-    render(<Practice treasures={[{ ...treasure, translation: 'NET', isManual: true }]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
+    render(<Practice treasures={[{ ...treasure, translation: 'NET', isManual: true }]} favoriteIds={[]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
     await selectTreasure(user)
     expect(screen.getByText(/NET Bible, copyright/)).toHaveTextContent('1996, 2019')
     expect(screen.getByText(/include a spoken credit to Biblical Studies Press/)).toBeInTheDocument()
@@ -167,7 +192,7 @@ describe('practice and recall', () => {
 
   it('searches treasures and keeps hidden selections when selecting and clearing matches', async () => {
     const user = userEvent.setup()
-    render(<Practice treasures={[treasure, { id: 'two', reference: 'John 3:16', translation: 'NIV', text: 'For God so loved the world.', rememberedCount: 0 }]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
+    render(<Practice treasures={[treasure, { id: 'two', reference: 'John 3:16', translation: 'NIV', text: 'For God so loved the world.', rememberedCount: 0 }]} favoriteIds={[]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: /From My Treasures/ }))
     await user.click(screen.getByRole('checkbox', { name: /Psalm 23:1/ }))
     const search = screen.getByRole('searchbox', { name: 'Search verses' })
@@ -187,7 +212,7 @@ describe('practice and recall', () => {
 
   it('starts each selected verse and new session hidden', async () => {
     const user = userEvent.setup()
-    render(<Practice treasures={[treasure, { id: 'two', reference: 'John 3:16', translation: 'NIV', text: 'For God so loved the world.', rememberedCount: 0 }]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
+    render(<Practice treasures={[treasure, { id: 'two', reference: 'John 3:16', translation: 'NIV', text: 'For God so loved the world.', rememberedCount: 0 }]} favoriteIds={[]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: /From My Treasures/ }))
     await user.click(screen.getByRole('button', { name: 'Select all' }))
     await user.click(screen.getByRole('button', { name: 'Practice 2 verses' }))
