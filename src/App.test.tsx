@@ -1620,6 +1620,42 @@ describe('VerseAbide application', () => {
     expect(lastUtterance(speech.synthesis).voice?.voiceURI).toBe('voice-us')
   })
 
+  it('keeps player settings open until the closing animation finishes', async () => {
+    seedLibrary([makeScripture()])
+    renderApp('/my-verses')
+    const player = await openPlayer(user)
+    const trigger = within(player).getByRole('button', { name: 'Player settings' })
+    await user.click(trigger)
+    const settings = screen.getByRole('dialog', { name: 'Player Settings' })
+    const animation = { cancel: vi.fn(), onfinish: null as (() => void) | null }
+    const animate = vi.fn(() => animation)
+    Object.defineProperty(settings, 'animate', { value: animate, configurable: true })
+    await user.click(within(settings).getByRole('button', { name: 'Close player settings' }))
+    expect(settings).toBeInTheDocument()
+    expect(animate).toHaveBeenCalledOnce()
+    act(() => animation.onfinish?.())
+    expect(settings).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
+  it('closes player settings immediately with reduced motion', async () => {
+    const matchMedia = window.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      ...matchMedia(query),
+      matches: query === '(prefers-reduced-motion: reduce)',
+    }))
+    seedLibrary([makeScripture()])
+    renderApp('/my-verses')
+    const player = await openPlayer(user)
+    await user.click(within(player).getByRole('button', { name: 'Player settings' }))
+    const settings = screen.getByRole('dialog', { name: 'Player Settings' })
+    const animate = vi.fn()
+    Object.defineProperty(settings, 'animate', { value: animate, configurable: true })
+    await user.keyboard('{Escape}')
+    expect(settings).not.toBeInTheDocument()
+    expect(animate).not.toHaveBeenCalled()
+  })
+
   it('persists saved and weekly favorites and plays them as one queue', async () => {
     const weekly = weeklySchedule.find((item) => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
     if (!weekly) throw new Error('Expected the first weekly verse.')

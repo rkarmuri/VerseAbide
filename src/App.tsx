@@ -706,6 +706,8 @@ function App() {
   const playerSettingsDialogRef = useRef<HTMLDialogElement | null>(null)
   const playerSettingsButtonRef = useRef<HTMLButtonElement | null>(null)
   const playerAnimationRef = useRef<Animation | null>(null)
+  const playerSettingsAnimationRef = useRef<Animation | null>(null)
+  const playerSettingsClosingRef = useRef(false)
   const playerClosingRef = useRef(false)
   const playerGestureRef = useRef<PlayerGesture | null>(null)
   const playerCardTouchRef = useRef<{ x: number; y: number; axis: 'pending' | 'horizontal' | 'vertical' } | null>(null)
@@ -1179,6 +1181,11 @@ function App() {
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
     dialog.querySelector<HTMLButtonElement>('[data-player-settings-close]')?.focus()
+    return () => {
+      playerSettingsAnimationRef.current?.cancel()
+      playerSettingsAnimationRef.current = null
+      playerSettingsClosingRef.current = false
+    }
   }, [hasPlayer, isPlayerOpen, isPlayerSettingsOpen])
 
   useEffect(() => {
@@ -2370,9 +2377,22 @@ function App() {
 
   function closePlayerSettings() {
     const dialog = playerSettingsDialogRef.current
-    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
-    setIsPlayerSettingsOpen(false)
-    playerSettingsButtonRef.current?.focus()
+    if (playerSettingsClosingRef.current) return
+    playerSettingsClosingRef.current = true
+    function finishClosing() {
+      if (dialog?.open) {
+        if (typeof dialog.close === 'function') dialog.close()
+        else dialog.removeAttribute('open')
+      }
+      playerSettingsClosingRef.current = false
+      setIsPlayerSettingsOpen(false)
+      playerSettingsButtonRef.current?.focus()
+    }
+    if (dialog?.open) {
+      playerSettingsAnimationRef.current = animatePanel(dialog, false, playerSettingsAnimationRef.current, finishClosing)
+    } else {
+      finishClosing()
+    }
   }
 
   function openAiVoiceSetupFromPlayer() {
