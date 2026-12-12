@@ -44,6 +44,7 @@ import type { DownloadProgress } from './ai-voice/kokoro/production/protocol'
 import { kokoroReleaseConfigured } from './ai-voice/kokoro/production/releaseConfig'
 import { readRenamedPreference } from './legacyStorage'
 import verseAbideIcon from './assets/VerseAbide Favicon.png'
+import { closeDialogElement, slideDialogIn, slideDialogOut } from './dialogMotion'
 import './App.css'
 
 const destinations = [
@@ -101,23 +102,6 @@ function animatePanel(
   )
   if (onFinish) animation.onfinish = onFinish
   return animation
-}
-
-// Fades and lowers a centered dialog; the caller removes it once the animation finishes.
-function animateDialogClose(dialog: HTMLElement, onFinish: () => void) {
-  dialog.classList.add('is-closing')
-  if (
-    typeof dialog.animate !== 'function' ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  ) {
-    onFinish()
-    return
-  }
-  const animation = dialog.animate(
-    [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: 'translateY(12px) scale(0.98)' }],
-    { duration: 180, easing: 'ease-in', fill: 'forwards' },
-  )
-  animation.onfinish = onFinish
 }
 
 function formatNkjvBookNumber(value: string, translation: string) {
@@ -718,7 +702,6 @@ function App() {
   const preparedQueueRef = useRef(false)
   const addDialogRef = useRef<HTMLDialogElement | null>(null)
   const voiceSetupDialogRef = useRef<HTMLDialogElement | null>(null)
-  const voiceSetupClosingRef = useRef(false)
   const voiceSetupButtonRef = useRef<HTMLButtonElement | null>(null)
   const aboutDialogRef = useRef<HTMLDialogElement | null>(null)
   const aboutButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -1106,6 +1089,7 @@ function App() {
     if (!dialog || dialog.open) return
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
+    slideDialogIn(dialog)
   }, [isVoiceSetupOpen, pathname])
 
   useEffect(() => {
@@ -1121,31 +1105,30 @@ function App() {
     if (!dialog || dialog.open) return
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
+    slideDialogIn(dialog)
     dialog.querySelector<HTMLButtonElement>('[aria-label="Close About"]')?.focus()
   }, [isAboutOpen, pathname])
 
   function closeVoiceSetup() {
     const dialog = voiceSetupDialogRef.current
-    if (voiceSetupClosingRef.current) return
     function finishClosing() {
-      voiceSetupClosingRef.current = false
-      if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+      closeDialogElement(dialog)
       setIsVoiceSetupOpen(false)
       voiceSetupButtonRef.current?.focus()
     }
-    if (dialog?.open) {
-      voiceSetupClosingRef.current = true
-      animateDialogClose(dialog, finishClosing)
-    } else {
-      finishClosing()
-    }
+    if (dialog?.open) slideDialogOut(dialog, finishClosing)
+    else finishClosing()
   }
 
   function closeAbout() {
     const dialog = aboutDialogRef.current
-    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
-    setIsAboutOpen(false)
-    aboutButtonRef.current?.focus()
+    function finishClosing() {
+      closeDialogElement(dialog)
+      setIsAboutOpen(false)
+      aboutButtonRef.current?.focus()
+    }
+    if (dialog?.open) slideDialogOut(dialog, finishClosing)
+    else finishClosing()
   }
 
   useEffect(() => {
@@ -1157,6 +1140,7 @@ function App() {
     } else {
       dialog.setAttribute('open', '')
     }
+    slideDialogIn(dialog)
     dialog.querySelector<HTMLElement>('#bible-book')?.focus()
   }, [isAdding])
 
@@ -1169,6 +1153,7 @@ function App() {
     } else {
       dialog.setAttribute('open', '')
     }
+    slideDialogIn(dialog)
     dialog.querySelector<HTMLInputElement>('#new-folder-name')?.focus()
   }, [isCreatingFolder])
 
@@ -1181,6 +1166,7 @@ function App() {
     } else {
       dialog.setAttribute('open', '')
     }
+    slideDialogIn(dialog)
     dialog.querySelector<HTMLButtonElement>('[data-confirm-cancel]')?.focus()
   }, [verseConfirmation])
 
@@ -2165,16 +2151,14 @@ function App() {
 
   function closeVerseConfirmation() {
     const dialog = confirmationDialogRef.current
-    if (dialog?.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close()
-      } else {
-        dialog.removeAttribute('open')
-      }
+    function finishClosing() {
+      closeDialogElement(dialog)
+      setVerseConfirmation(null)
+      confirmationOpenerRef.current?.focus()
+      confirmationOpenerRef.current = null
     }
-    setVerseConfirmation(null)
-    confirmationOpenerRef.current?.focus()
-    confirmationOpenerRef.current = null
+    if (dialog?.open) slideDialogOut(dialog, finishClosing)
+    else finishClosing()
   }
 
   function confirmVerseAction() {
@@ -2382,28 +2366,24 @@ function App() {
 
   function closeAddDialog() {
     const dialog = addDialogRef.current
-    if (dialog?.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close()
-      } else {
-        dialog.removeAttribute('open')
-      }
+    function finishClosing() {
+      closeDialogElement(dialog)
+      setIsAdding(false)
     }
-    setIsAdding(false)
+    if (dialog?.open) slideDialogOut(dialog, finishClosing)
+    else finishClosing()
   }
 
   function closeFolderDialog() {
     const dialog = folderDialogRef.current
-    if (dialog?.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close()
-      } else {
-        dialog.removeAttribute('open')
-      }
+    function finishClosing() {
+      closeDialogElement(dialog)
+      setIsCreatingFolder(false)
+      setFolderError('')
+      folderButtonRef.current?.focus()
     }
-    setIsCreatingFolder(false)
-    setFolderError('')
-    folderButtonRef.current?.focus()
+    if (dialog?.open) slideDialogOut(dialog, finishClosing)
+    else finishClosing()
   }
 
   function closePlayerDialog() {
@@ -5453,15 +5433,17 @@ function VerseEditForm({ scripture, onSave, onClose, onNotice }: {
     if (!dialog || dialog.open) return
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
+    slideDialogIn(dialog)
     dialog.querySelector<HTMLInputElement>('input')?.focus()
   }, [])
   function close() {
     const dialog = dialogRef.current
-    if (dialog?.open) {
-      if (typeof dialog.close === 'function') dialog.close()
-      else dialog.removeAttribute('open')
+    function finishClosing() {
+      closeDialogElement(dialog)
+      onClose()
     }
-    onClose()
+    if (dialog?.open) slideDialogOut(dialog, finishClosing)
+    else finishClosing()
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -5731,19 +5713,18 @@ function FolderDetailsDialog({
     } else {
       dialog.setAttribute('open', '')
     }
+    slideDialogIn(dialog)
     dialog.querySelector<HTMLInputElement>('#edit-folder-name')?.focus()
   }, [])
 
   function close() {
     const dialog = dialogRef.current
-    if (dialog?.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close()
-      } else {
-        dialog.removeAttribute('open')
-      }
+    function finishClosing() {
+      closeDialogElement(dialog)
+      onClose()
     }
-    onClose()
+    if (dialog?.open) slideDialogOut(dialog, finishClosing)
+    else finishClosing()
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -5985,19 +5966,18 @@ function OrganizeScriptureForm({
     } else {
       dialog.setAttribute('open', '')
     }
+    slideDialogIn(dialog)
     dialog.querySelector<HTMLSelectElement>('select')?.focus()
   }, [])
 
   function close() {
     const dialog = dialogRef.current
-    if (dialog?.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close()
-      } else {
-        dialog.removeAttribute('open')
-      }
+    function finishClosing() {
+      closeDialogElement(dialog)
+      onCancel()
     }
-    onCancel()
+    if (dialog?.open) slideDialogOut(dialog, finishClosing)
+    else finishClosing()
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {

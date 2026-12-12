@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { slideDialogIn, slideDialogOut } from './dialogMotion'
 import weeklySchedule from './weeklySchedule.json'
 import { formatScheduleDate } from './weeklySchedule'
 import {
@@ -105,8 +106,15 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
     const dialog = dialogRef.current
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
+    slideDialogIn(dialog)
     return () => { if (dialog.open && typeof dialog.close === 'function') dialog.close() }
   }, [selected])
+
+  function closeSelected() {
+    const dialog = dialogRef.current
+    if (dialog?.open) slideDialogOut(dialog, () => setSelected(null))
+    else setSelected(null)
+  }
 
   async function play(item: PracticeRecordingSummary) {
     if (playingId === item.id) { stopAudio(); return }
@@ -150,7 +158,7 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
       await renamePracticeRecording(selected.source, selected.verseId, name)
       if (!mountedRef.current) return
       setRecordings((items) => items.map((item) => item.id === selected.id ? { ...item, name: name.trim() } : item))
-      setSelected(null)
+      closeSelected()
       setMessage('Recording renamed.')
     } catch {
       if (mountedRef.current) setMessage('The recording could not be renamed. It may have expired.')
@@ -165,7 +173,7 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
       if (!mountedRef.current) return
       if (playingId === selected.id) stopAudio()
       setRecordings((items) => items.filter((item) => item.id !== selected.id))
-      setSelected(null)
+      closeSelected()
       setMessage('Recording deleted. The verse remains marked as recalled.')
     } catch {
       if (mountedRef.current) setMessage('The recording could not be deleted. Please try again.')
@@ -187,7 +195,7 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
       link.click()
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      setSelected(null)
+      closeSelected()
       setMessage('Download requested. Downloaded copies are not automatically deleted by VerseAbide.')
     } catch {
       if (mountedRef.current) setMessage('The recording could not be downloaded. It may have expired.')
@@ -214,8 +222,8 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
       ) : <p className="practice-empty">No recordings {filter === 'all' ? 'saved yet' : filter === 'week' ? 'this week' : 'this month'}.</p>}
       <p className="practice-retention">Recordings expire after <strong>30 days</strong> and are deleted while the app is open or the next time it opens. Recall marks remain.</p>
       {selected && (
-        <dialog ref={dialogRef} className="practice-actions-dialog" aria-labelledby="practice-actions-title" onCancel={(event) => { event.preventDefault(); if (!busy) setSelected(null) }}>
-          <div className="practice-actions-header"><div><h2 id="practice-actions-title">{selected.name || reference(selected)}</h2><p>{detail(selected)} · {formatTime(selected.duration)}</p></div><button type="button" aria-label="Close recording options" disabled={busy} onClick={() => setSelected(null)}>×</button></div>
+        <dialog ref={dialogRef} className="practice-actions-dialog" aria-labelledby="practice-actions-title" onCancel={(event) => { event.preventDefault(); if (!busy) closeSelected() }}>
+          <div className="practice-actions-header"><div><h2 id="practice-actions-title">{selected.name || reference(selected)}</h2><p>{detail(selected)} · {formatTime(selected.duration)}</p></div><button type="button" aria-label="Close recording options" disabled={busy} onClick={() => closeSelected()}>×</button></div>
           {renaming ? (
             <form onSubmit={(event) => void rename(event)} className="practice-rename">
               <label htmlFor="practice-recording-name">Recording name</label>
@@ -225,7 +233,7 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
             </form>
           ) : (
             <div className="practice-actions">
-              <button type="button" disabled={busy} onClick={() => { void play(selected); setSelected(null) }}>{playingId === selected.id ? '■ Stop Recording' : '▶ Play Recording'}</button>
+              <button type="button" disabled={busy} onClick={() => { void play(selected); closeSelected() }}>{playingId === selected.id ? '■ Stop Recording' : '▶ Play Recording'}</button>
               <button type="button" disabled={busy} onClick={() => { setName(selected.name || reference(selected)); setRenaming(true) }}>✎ Rename</button>
               <button type="button" disabled={busy} onClick={() => void download()}>↓ Save to Device</button>
               <button type="button" className="practice-delete" disabled={busy} onClick={() => void remove()}>× Delete Recording</button>

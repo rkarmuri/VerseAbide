@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
+import { closeDialogElement, slideDialogIn, slideDialogOut } from './dialogMotion'
 
 export function useReferenceDialog(open: boolean, onClose: () => void) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const animationRef = useRef<Animation | null>(null)
   const closingRef = useRef(false)
 
   useEffect(() => {
@@ -15,19 +15,9 @@ export function useReferenceDialog(open: boolean, onClose: () => void) {
       dialog.setAttribute('open', '')
       dialog.querySelector<HTMLElement>('[autofocus]')?.focus()
     }
-    if (typeof dialog.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      animationRef.current = dialog.animate(
-        [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
-        { duration: 200, easing: 'ease-out', fill: 'both' },
-      )
-    }
+    slideDialogIn(dialog)
     return () => {
-      animationRef.current?.cancel()
-      animationRef.current = null
-      if (dialog.open) {
-        if (typeof dialog.close === 'function') dialog.close()
-        else dialog.removeAttribute('open')
-      }
+      closeDialogElement(dialog)
     }
   }, [open])
 
@@ -36,25 +26,12 @@ export function useReferenceDialog(open: boolean, onClose: () => void) {
     closingRef.current = true
     const dialog = dialogRef.current
     const finish = () => {
-      if (dialog?.open) {
-        if (typeof dialog.close === 'function') dialog.close()
-        else dialog.removeAttribute('open')
-      }
+      closeDialogElement(dialog)
       onClose()
       afterClose?.()
     }
-    if (!dialog || typeof dialog.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      finish()
-      return
-    }
-    const { opacity, transform } = getComputedStyle(dialog)
-    animationRef.current?.cancel()
-    dialog.classList.add('is-closing')
-    animationRef.current = dialog.animate(
-      [{ opacity, transform }, { opacity: 0, transform: 'translateY(12px)' }],
-      { duration: 180, easing: 'ease-in', fill: 'both' },
-    )
-    animationRef.current.onfinish = finish
+    if (dialog?.open) slideDialogOut(dialog, finish)
+    else finish()
   }
 
   return { dialogRef, close }

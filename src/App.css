@@ -4996,7 +4996,9 @@ body:has(.expanded-player[open]) {
   }
 
   :root[data-theme='dark'] .bottom-player {
-    background: #255635;
+    border: 1px solid #3f5742;
+    background: linear-gradient(135deg, #2d4231, #243528);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
   }
 
   .bottom-player-track {
@@ -5237,19 +5239,12 @@ body:has(.expanded-player[open]) {
   color: var(--ink);
   box-shadow: 0 18px 60px rgb(0 0 0 / 20%);
 }
-.voice-setup-dialog[open] { display: flex; flex-direction: column; animation: dialog-enter 220ms ease-out; }
+.voice-setup-dialog[open] { display: flex; flex-direction: column; }
 .voice-setup-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .voice-setup-dialog[open]::backdrop { animation: dialog-backdrop-enter 220ms ease-out; }
 .voice-setup-dialog.is-closing::backdrop { animation: dialog-backdrop-exit 180ms ease-in forwards; }
-@keyframes dialog-enter {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
 @keyframes dialog-backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dialog-backdrop-exit { from { opacity: 1; } to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .voice-setup-dialog[open], .voice-setup-dialog[open]::backdrop { animation: none; }
-}
 .voice-setup-heading { display: flex; flex: none; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 24px 24px 16px; }
 .voice-setup-eyebrow { color: var(--green-dark); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
 .voice-setup-heading h2 { margin: 0; font-family: var(--serif); font-size: 22px; }
@@ -5695,4 +5690,11 @@ body:has(.expanded-player[open]) {
   .library-content .folder-select-item { padding-left: 58px; cursor: pointer; }
   .folder-list-handle { top: 26px; left: 7px; width: 44px; height: 44px; }
   .folder-select-checkbox { top: 26px; left: 20px; }
+}
+
+dialog[open]:not(.expanded-player)::backdrop { animation: dialog-backdrop-enter 240ms ease-out; }
+dialog[open].is-closing:not(.expanded-player)::backdrop { animation: dialog-backdrop-exit 220ms ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  dialog[open]:not(.expanded-player)::backdrop,
+  dialog[open].is-closing:not(.expanded-player)::backdrop { animation: none; }
 }
