@@ -45,6 +45,8 @@ import { kokoroReleaseConfigured } from './ai-voice/kokoro/production/releaseCon
 import { readRenamedPreference } from './legacyStorage'
 import verseAbideIcon from './assets/VerseAbide Favicon.png'
 import { closeDialogElement, slideDialogIn, slideDialogOut } from './dialogMotion'
+import AiVoiceFactDialog from './AiVoiceFactDialog'
+import { loadRandomBibleFact, type BibleFact } from './bibleFacts'
 import './App.css'
 
 const destinations = [
@@ -656,6 +658,8 @@ function App() {
   const [isPlayerMaximized, setIsPlayerMaximized] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('app')
+  const [aiVoiceFact, setAiVoiceFact] = useState<BibleFact | null>(null)
+  const aiVoicePromptHandledRef = useRef(false)
   const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
   const [verseConfirmation, setVerseConfirmation] = useState<
     | { action: 'remove-folder' | 'delete'; scripture: Scripture }
@@ -1056,6 +1060,7 @@ function App() {
   const kokoroSetupWarning = kokoroReleaseConfigured()
     ? 'AI voice not ready. Download if needed and prepare it in Settings.'
     : 'AI voice is unavailable in this build. Choose a device voice in Settings.'
+  const aiVoicePromptNeeded = kokoroNeedsSetup && kokoroReleaseConfigured()
   const isPreparingAiVoice = kokoroActiveRef.current && kokoroPlaybackStatus.mode === 'playing' && kokoroPlaybackStatus.buffering
   const allTags = [
     ...new Map(
@@ -1119,6 +1124,29 @@ function App() {
     slideDialogIn(dialog)
     dialog.querySelector<HTMLButtonElement>('[aria-label="Close About"]')?.focus()
   }, [isAboutOpen, pathname])
+
+  // The "Did You Know?" prompt appears at most once per app launch, and not when already in Settings.
+  useEffect(() => {
+    if (!aiVoicePromptNeeded || aiVoicePromptHandledRef.current) return
+    if (window.location.pathname === '/settings') {
+      aiVoicePromptHandledRef.current = true
+      return
+    }
+    let active = true
+    void loadRandomBibleFact().then((fact) => {
+      if (!active || !fact) return
+      aiVoicePromptHandledRef.current = true
+      setAiVoiceFact(fact)
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [aiVoicePromptNeeded])
+
+  function openAiVoiceSetupFromPrompt() {
+    setAiVoiceFact(null)
+    navigate('/settings')
+    setSettingsCategory('voices')
+    setIsVoiceSetupOpen(true)
+  }
 
   function closeVoiceSetup() {
     const dialog = voiceSetupDialogRef.current
@@ -4295,6 +4323,9 @@ function App() {
             onCancel={closeAddDialog}
           />
         </dialog>
+      )}
+      {aiVoiceFact && (
+        <AiVoiceFactDialog fact={aiVoiceFact} onSetup={openAiVoiceSetupFromPrompt} onDismiss={() => setAiVoiceFact(null)} />
       )}
       <footer className="page-footer">
         <span>YOUR WORDS. YOUR PACE.</span>
