@@ -45,6 +45,8 @@ import { kokoroReleaseConfigured } from './ai-voice/kokoro/production/releaseCon
 import { readRenamedPreference } from './legacyStorage'
 import verseAbideIcon from './assets/VerseAbide Favicon.png'
 import { closeDialogElement, slideDialogIn, slideDialogOut } from './dialogMotion'
+import AiVoiceFactDialog from './AiVoiceFactDialog'
+import { loadRandomBibleFact, type BibleFact } from './bibleFacts'
 import './App.css'
 
 const destinations = [
@@ -56,6 +58,8 @@ const destinations = [
 ] as const
 
 const versePlayCounts = [1, 2, 3, 4]
+
+type AiVoiceTone = 'ready' | 'needed' | 'busy' | 'off'
 
 type SettingsCategory = 'app' | 'voices' | 'practice' | 'data' | 'about'
 
@@ -656,6 +660,8 @@ function App() {
   const [isPlayerMaximized, setIsPlayerMaximized] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('app')
+  const [aiVoiceFact, setAiVoiceFact] = useState<BibleFact | null>(null)
+  const aiVoicePromptHandledRef = useRef(false)
   const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
   const [verseConfirmation, setVerseConfirmation] = useState<
     | { action: 'remove-folder' | 'delete'; scripture: Scripture }
@@ -1056,6 +1062,30 @@ function App() {
   const kokoroSetupWarning = kokoroReleaseConfigured()
     ? 'AI voice not ready. Download if needed and prepare it in Settings.'
     : 'AI voice is unavailable in this build. Choose a device voice in Settings.'
+  const aiVoicePromptNeeded = kokoroNeedsSetup && kokoroReleaseConfigured()
+  const downloadStatus: { tone: AiVoiceTone; label: string } = kokoroAction === 'downloading'
+    ? { tone: 'busy', label: 'Downloading…' }
+    : kokoroAction === 'removing'
+      ? { tone: 'busy', label: 'Removing…' }
+      : activeKokoroVersion
+        ? { tone: 'ready', label: 'Downloaded' }
+        : { tone: 'needed', label: 'Not downloaded' }
+  const prepareStatus: { tone: AiVoiceTone; label: string } = kokoroAction === 'preparing'
+    ? { tone: 'busy', label: 'Preparing…' }
+    : kokoroModelPrepared
+      ? { tone: 'ready', label: 'Ready' }
+      : { tone: 'needed', label: 'Not prepared' }
+  const aiVoiceSummary: { tone: AiVoiceTone; title: string; detail: string } = speechEngine !== 'kokoro'
+    ? { tone: 'off', title: 'Using device voice', detail: 'Choose Kokoro AI voice in step 1 to use the AI voice.' }
+    : !kokoroReleaseConfigured()
+      ? { tone: 'off', title: 'AI voice unavailable', detail: 'Kokoro is not enabled for this build.' }
+      : kokoroAction !== 'idle'
+        ? { tone: 'busy', title: kokoroAction === 'downloading' ? 'Downloading AI voice' : kokoroAction === 'preparing' ? 'Preparing AI voice' : 'Removing AI voice', detail: 'Keep VerseAbide open.' }
+        : kokoroModelPrepared
+          ? { tone: 'ready', title: 'AI voice is ready', detail: 'You can play verses with the AI voice now.' }
+          : activeKokoroVersion
+            ? { tone: 'needed', title: 'Downloaded, but not prepared', detail: 'Prepare the voice (step 3) each time you open VerseAbide.' }
+            : { tone: 'needed', title: 'AI voice needs setup', detail: 'Download the model (step 2), then prepare it (step 3).' }
   const isPreparingAiVoice = kokoroActiveRef.current && kokoroPlaybackStatus.mode === 'playing' && kokoroPlaybackStatus.buffering
   const allTags = [
     ...new Map(
@@ -1119,6 +1149,29 @@ function App() {
     slideDialogIn(dialog)
     dialog.querySelector<HTMLButtonElement>('[aria-label="Close About"]')?.focus()
   }, [isAboutOpen, pathname])
+
+  // The "Did You Know?" prompt appears at most once per app launch, and not when already in Settings.
+  useEffect(() => {
+    if (!aiVoicePromptNeeded || aiVoicePromptHandledRef.current) return
+    if (window.location.pathname === '/settings') {
+      aiVoicePromptHandledRef.current = true
+      return
+    }
+    let active = true
+    void loadRandomBibleFact().then((fact) => {
+      if (!active || !fact) return
+      aiVoicePromptHandledRef.current = true
+      setAiVoiceFact(fact)
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [aiVoicePromptNeeded])
+
+  function openAiVoiceSetupFromPrompt() {
+    setAiVoiceFact(null)
+    navigate('/settings')
+    setSettingsCategory('voices')
+    setIsVoiceSetupOpen(true)
+  }
 
   function closeVoiceSetup() {
     const dialog = voiceSetupDialogRef.current
@@ -3040,6 +3093,16 @@ function App() {
                   <div><span className="voice-setup-eyebrow">LISTENING PREFERENCES</span><h2 id="voice-setup-title">Voice setup</h2><p>Choose how you would like to listen.</p></div>
                   <button type="button" className="voice-setup-close" aria-label="Close voice setup" onClick={closeVoiceSetup}>×</button>
                 </div>
+                <div className={`voice-setup-summary is-${aiVoiceSummary.tone}`} aria-label="AI voice status">
+                  <div className="voice-setup-summary-main">
+                    <span className="voice-setup-summary-icon" aria-hidden="true">{aiVoiceSummary.tone === 'ready' ? '✓' : aiVoiceSummary.tone === 'busy' ? '…' : aiVoiceSummary.tone === 'off' ? '–' : '!'}</span>
+                    <div><strong>{aiVoiceSummary.title}</strong><span>{aiVoiceSummary.detail}</span></div>
+                  </div>
+                  <ul className="voice-setup-pills">
+                    <li className={`voice-pill is-${downloadStatus.tone}`}><span aria-hidden="true" className="voice-pill-dot" />Model: {downloadStatus.label}</li>
+                    <li className={`voice-pill is-${prepareStatus.tone}`}><span aria-hidden="true" className="voice-pill-dot" />Voice: {prepareStatus.label}</li>
+                  </ul>
+                </div>
                 <div className="voice-setup-feedback">
                   <p className="kokoro-settings-status" role="status" aria-live="polite">
                     {!kokoroReleaseConfigured()
@@ -3069,9 +3132,9 @@ function App() {
                     </div>
                   </div>
                   <div className="voice-setup-step">
-                    <span className="voice-step-number" aria-hidden="true">2</span>
+                    <span className={`voice-step-number is-${downloadStatus.tone}`} aria-hidden="true">{downloadStatus.tone === 'ready' ? '✓' : '2'}</span>
                     <div className="voice-step-content">
-                      <span className="voice-step-title">Download the model</span>
+                      <span className="voice-step-title">Download the model <span className={`voice-step-badge is-${downloadStatus.tone}`}>{downloadStatus.label}</span></span>
                       <p>Download once on this device · about 121 MiB.</p>
                       <div className="kokoro-settings-actions">
                         <button className="button button-secondary" type="button" onClick={() => void downloadKokoroModel()} disabled={!kokoroReleaseConfigured() || !kokoroRuntimeReady || kokoroAction !== 'idle'}>
@@ -3101,9 +3164,9 @@ function App() {
                     </div>
                   </div>
                   <div className="voice-setup-step">
-                    <span className="voice-step-number" aria-hidden="true">3</span>
+                    <span className={`voice-step-number is-${prepareStatus.tone}`} aria-hidden="true">{prepareStatus.tone === 'ready' ? '✓' : '3'}</span>
                     <div className="voice-step-content">
-                      <span className="voice-step-title">Prepare the local voice</span>
+                      <span className="voice-step-title">Prepare the local voice <span className={`voice-step-badge is-${prepareStatus.tone}`}>{prepareStatus.label}</span></span>
                       <p>Prepare after opening VerseAbide.</p>
                       <div className="kokoro-settings-actions">
                         <button className="button button-secondary" type="button" onClick={() => void prepareKokoroModel()} disabled={!activeKokoroVersion || !kokoroRuntimeReady || kokoroAction !== 'idle'}>
@@ -4295,6 +4358,9 @@ function App() {
             onCancel={closeAddDialog}
           />
         </dialog>
+      )}
+      {aiVoiceFact && (
+        <AiVoiceFactDialog fact={aiVoiceFact} onSetup={openAiVoiceSetupFromPrompt} onDismiss={() => setAiVoiceFact(null)} />
       )}
       <footer className="page-footer">
         <span>YOUR WORDS. YOUR PACE.</span>
