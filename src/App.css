@@ -2010,8 +2010,9 @@ body:has(.expanded-player[open]) {
 .player-settings-speed input { width: 100%; margin: 0; accent-color: var(--green-dark); }
 .player-settings-speed > div { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
 .player-settings-message { color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+/* These controls live in the player settings dialog. */
+.expanded-track-info .expanded-reference-link, .expanded-player .expanded-player-options, .expanded-player .expanded-count-hint { display: none; }
 @media (max-width: 760px) {
-  .expanded-track-info .expanded-reference-link, .expanded-player .expanded-player-options, .expanded-player .expanded-count-hint { display: none; }
   .player-settings-dialog { inset: auto 0 0; width: 100%; max-height: 90dvh; margin: 0; border-radius: 22px 22px 0 0; }
   .player-settings-heading { padding-top: 30px; }
   .player-settings-handle { position: absolute; top: 10px; left: 50%; display: block; width: 42px; height: 4px; border-radius: 999px; background: var(--muted); transform: translateX(-50%); }
@@ -2498,9 +2499,9 @@ body:has(.expanded-player[open]) {
 
 @media (min-width: 761px) {
   .expanded-player {
-    width: min(1180px, calc(100% - 64px));
-    height: min(920px, calc(100dvh - 64px));
-    padding: 20px;
+    width: min(980px, calc(100% - 64px));
+    height: min(740px, calc(100dvh - 64px));
+    padding: 18px;
     border: 1px solid rgb(245 243 234 / 65%);
     background: #0e2b1a;
   }
@@ -2515,9 +2516,9 @@ body:has(.expanded-player[open]) {
   }
 
   .expanded-verse-column { display: flex; flex-direction: column; min-width: 0; }
-  .expanded-verse-card { flex: 1; min-height: 450px; padding: 36px; }
-  .expanded-card-reference { font-size: clamp(19px, 2vw, 23px); letter-spacing: 4px; }
-  .expanded-verse-text { font-size: clamp(28px, 3.2vw, 40px); }
+  .expanded-verse-card { flex: 1; min-height: 340px; padding: 28px; }
+  .expanded-card-reference { font-size: clamp(17px, 1.8vw, 20px); letter-spacing: 3px; }
+  .expanded-verse-text { font-size: clamp(22px, 2.6vw, 30px); }
   .expanded-translation { font-size: 14px; }
   :root[data-theme='dark'] .expanded-verse-card { background: #f4f0e5; color: #1b2c21; }
   :root[data-theme='dark'] .expanded-card-ornament { color: #788e6b; }
