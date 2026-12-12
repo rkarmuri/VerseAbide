@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ReferencePage from './ReferencePage'
+import weeklySchedule from './weeklySchedule.json'
 import { formatSpokenReference, parseChapterContent, parseReference } from './referenceUtils'
 import * as localBible from './localBible'
 
@@ -601,10 +602,21 @@ describe('Reference parsing', () => {
     ['John 3:16–4:2', 'John chapter 3 verse 16 through chapter 4 verse 2'],
     ['Romans 8:9a', 'Romans chapter 8 verse 9 ay'],
     ['Romans 8:9b', 'Romans chapter 8 verse 9 bee'],
-    ['I Corinthians 13 : 12 (b)', 'I Corinthians chapter 13 verse 12 (b)'],
+    ['Matthew 25:21 A', 'Matthew chapter 25 verse 21 ay'],
+    ['1 Corinthians 13:3 (b)', '1 Corinthians chapter 13 verse 3 bee'],
+    ['I Corinthians 13 : 12 (b)', 'I Corinthians chapter 13 verse 12 bee'],
     ['A personal note at 10:30', 'A personal note at 10:30'],
   ])('formats %s for speech without changing the displayed reference', (reference, expected) => {
     expect(formatSpokenReference(reference)).toBe(expected)
+  })
+
+  it('keeps weekly verse references in a consistent format', () => {
+    for (const { reference } of weeklySchedule) {
+      expect(reference).not.toMatch(/^(?:I{1,3})\s/)
+      expect(reference).not.toMatch(/\d\s+\(?[A-Za-z]\)?,|\d\([A-Za-z]\),/)
+      expect(reference).not.toMatch(/:\d+[A-Z],/)
+      expect(reference).toMatch(/^[A-Z0-9]/)
+    }
   })
 
   it('maps supported references and rejects unrecognized or partial input', () => {
