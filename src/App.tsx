@@ -57,6 +57,16 @@ const destinations = [
 
 const versePlayCounts = [1, 2, 3, 4]
 
+type SettingsCategory = 'app' | 'voices' | 'practice' | 'data' | 'about'
+
+const settingsCategories: Array<{ id: SettingsCategory; label: string; icon: string }> = [
+  { id: 'app', label: 'App Experience', icon: 'M4 13v-2a8 8 0 0 1 16 0v2M4 12h3v7H5a1 1 0 0 1-1-1zm16 0h-3v7h2a1 1 0 0 0 1-1z' },
+  { id: 'voices', label: 'Listening Voices', icon: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6' },
+  { id: 'practice', label: 'Practice & Recordings', icon: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01' },
+  { id: 'data', label: 'Data & Sync', icon: 'M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5' },
+  { id: 'about', label: 'About', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 8v5m0-8h.01' },
+]
+
 type Destination = (typeof destinations)[number]['path'] | '/settings'
 
 type PlayerGesture = {
@@ -645,6 +655,7 @@ function App() {
   const [referenceRequest, setReferenceRequest] = useState<{ target: ReferenceTarget | null; translation?: string; notice?: string; id: number }>({ target: null, id: 0 })
   const [isPlayerMaximized, setIsPlayerMaximized] = useState(false)
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('app')
   const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
   const [verseConfirmation, setVerseConfirmation] = useState<
     | { action: 'remove-folder' | 'delete'; scripture: Scripture }
@@ -2439,6 +2450,7 @@ function App() {
     setIsPlayerOpen(false)
     setIsPlayerMaximized(false)
     navigate('/settings')
+    setSettingsCategory('voices')
     setIsVoiceSetupOpen(true)
   }
 
@@ -2961,6 +2973,24 @@ function App() {
               <span aria-hidden="true">←</span> Back
             </a>
             <h1>Settings</h1>
+            <p className="settings-subtitle">Customize your VerseAbide experience</p>
+            <div className="settings-layout">
+            <nav className="settings-categories" aria-label="Settings categories">
+              <h2>Categories</h2>
+              {settingsCategories.map((category) => (
+                <button
+                  key={category.id}
+                  type="button"
+                  aria-current={settingsCategory === category.id ? 'true' : undefined}
+                  onClick={() => setSettingsCategory(category.id)}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d={category.icon} /></svg>
+                  {category.label}
+                </button>
+              ))}
+            </nav>
+            <div className="settings-content">
+            <div className={`settings-panel${settingsCategory === 'app' ? ' is-active' : ''}`}>
             <h2 className="settings-section-title">App Experience</h2>
             <div className="settings-experience">
               <div className="settings-row">
@@ -2981,6 +3011,8 @@ function App() {
                 <div><h3>App Language</h3><p>English</p></div>
               </div>
             </div>
+            </div>
+            <div className={`settings-panel${settingsCategory === 'voices' ? ' is-active' : ''}`}>
             <h2 className="settings-section-title">Listening voices</h2>
             <div className="settings-card kokoro-settings-card">
               <div className="voice-setup-intro">
@@ -3117,7 +3149,8 @@ function App() {
                 </div>
               </dialog>}
             </div>
-            <div>
+            </div>
+            <div className={`settings-panel${settingsCategory === 'practice' ? ' is-active' : ''}`}>
               <h2 className="settings-section-title">Practice &amp; Recordings</h2>
               <div className="settings-card">
                 <a className="settings-row settings-row-link" href="/practice" onClick={(event) => followDestination(event, '/practice')}>
@@ -3126,6 +3159,8 @@ function App() {
                   <span className="settings-chevron" aria-hidden="true">›</span>
                 </a>
               </div>
+            </div>
+            <div className={`settings-panel${settingsCategory === 'data' ? ' is-active' : ''}`}>
               <h2 className="settings-section-title">Data &amp; Sync</h2>
               <div className="settings-card">
                 <div className="settings-row">
@@ -3133,6 +3168,8 @@ function App() {
                   <div><h3>Stored on this device</h3><p>Your data is not synced between devices.</p></div>
                 </div>
               </div>
+            </div>
+            <div className={`settings-panel${settingsCategory === 'about' ? ' is-active' : ''}`}>
               <h2 className="settings-section-title">About</h2>
               <div className="settings-card">
                 <button ref={aboutButtonRef} className="settings-row settings-row-link settings-about-button" type="button" aria-haspopup="dialog" aria-expanded={isAboutOpen} onClick={() => setIsAboutOpen(true)}>
@@ -3170,6 +3207,8 @@ function App() {
                   </div>
                 </dialog>}
               </div>
+            </div>
+            </div>
             </div>
           </section>
         )}
