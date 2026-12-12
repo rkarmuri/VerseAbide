@@ -1895,6 +1895,17 @@ describe('VerseAbide application', () => {
     expect(readStoredScriptures()).toEqual([])
   })
 
+  it('queues the verses after the played album verse, then the earlier ones', async () => {
+    renderApp('/verses')
+    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'Play Psalm 66:18, NASB, week 2, Adults & Youth' }))
+    const expanded = await openPlayer(user)
+    const upcoming = within(within(expanded).getByRole('list', { name: 'Upcoming verses' })).getAllByRole('listitem')
+    expect(within(expanded).getByRole('heading', { name: 'Up Next (151)' })).toBeVisible()
+    expect(upcoming[0]).toHaveTextContent('Romans 8:9a')
+    expect(upcoming[upcoming.length - 1]).toHaveTextContent('Matthew 6:34')
+  })
+
   it('opens the player from the dock without opening it from playback controls', async () => {
     seedLibrary([makeScripture()])
     renderApp()
