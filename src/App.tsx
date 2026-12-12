@@ -1687,7 +1687,10 @@ function App() {
       setAudioMessage('This weekly verse is no longer available.')
       return
     }
-    const remaining = weeklyQueueRef.current.filter((item) => item.id !== id).map((item) => item.id)
+    const albumIds = weeklyQueueRef.current.map((item) => item.id)
+    const position = albumIds.indexOf(id)
+    // Continue with the verses after the played one, then wrap to the earlier verses.
+    const remaining = [...albumIds.slice(position + 1), ...albumIds.slice(0, position)]
     preparedQueueRef.current = false
     updatePlayer((state) => ({
       ...state,

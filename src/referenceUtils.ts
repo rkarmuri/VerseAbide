@@ -43,7 +43,7 @@ export type ReferenceTarget = {
 }
 
 export function parseReference(reference: string): ReferenceTarget | null {
-  const text = reference.trim().replace(/\s*\([a-z]\)\s*$/i, '')
+  const text = reference.trim().replace(/(\d)\s*(?:\([a-z]\)|[a-d])\s*$/i, '$1')
   parser.parse(text)
   const parsed = parser.osis_and_indices()
   if (parsed.length !== 1 || parsed[0].indices[0] !== 0 || parsed[0].indices[1] !== text.length) return null
@@ -74,7 +74,7 @@ export function formatSpokenReference(reference: string): string {
   if (!parseReference(reference)) return reference
   return reference
     .replace(/\s*[-–—]\s*/g, ' through ')
-    .replace(/(\d+)\s*:\s*(\d+)([a-z]?)/gi, (_match, chapter: string, verse: string, part: string) =>
+    .replace(/(\d+)\s*:\s*(\d+)(?:\s*\(?([a-h])\)?(?![a-z]))?/gi, (_match, chapter: string, verse: string, part?: string) =>
       `chapter ${chapter} verse ${verse}${part ? ` ${spokenPartLetters[part.toLowerCase()] ?? part}` : ''}`,
     )
 }
