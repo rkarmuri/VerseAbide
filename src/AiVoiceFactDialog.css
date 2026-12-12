@@ -36,38 +36,37 @@
 .ai-fact-heading h2 { margin: 0; padding: 6px 22px; border-radius: 999px; background: var(--surface-selected); color: var(--green-dark); font-family: var(--serif); font-size: 34px; line-height: 1.2; }
 .ai-fact-heading p { grid-column: 1 / -1; margin: 10px 0 0; color: var(--muted); font-family: var(--serif); font-size: 20px; }
 
-.ai-fact-card, .ai-fact-setup { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 22px; }
-.ai-fact-card { margin-top: 22px; padding: 22px 26px; border: 1px solid var(--surface-border); border-radius: 22px; background: var(--surface-alt); }
+.ai-fact-card { position: relative; display: grid; justify-items: center; gap: 14px; margin-top: 22px; padding: 30px 40px 26px; overflow: hidden; border: 1px solid var(--surface-border); border-radius: 24px; background: linear-gradient(160deg, var(--surface-selected), var(--surface-alt) 70%); text-align: center; }
+.ai-fact-mark { position: absolute; top: -6px; left: 18px; color: var(--green); font-family: var(--serif); font-size: 110px; line-height: 1; opacity: .22; pointer-events: none; }
+.ai-fact-text { position: relative; margin: 0; color: var(--green-dark); font-family: var(--serif); font-size: 27px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.ai-fact-reference { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 16px; border: 1px solid var(--surface-border); border-radius: 999px; background: var(--surface); color: var(--green-dark); font-size: 14px; font-weight: 650; }
+.ai-fact-reference svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ai-fact-icon { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 16px; background: var(--surface-selected); color: var(--green-dark); }
 .ai-fact-icon svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.ai-fact-text { margin: 0; padding-left: 22px; border-left: 1px solid var(--surface-border); color: var(--green-dark); font-family: var(--serif); font-size: 26px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
-.ai-fact-reference { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0 22px; padding: 6px 14px; border-radius: 999px; background: var(--surface-selected); color: var(--green-dark); font-size: 15px; font-weight: 650; }
-.ai-fact-reference svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-.ai-fact-setup { grid-template-columns: 62px minmax(0, 1fr) auto; margin-top: 22px; padding: 20px 0; border-block: 1px solid var(--line); }
+
+.ai-fact-setup { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 22px; margin-top: 22px; padding: 20px 0; border-block: 1px solid var(--line); }
 .ai-fact-setup h3 { margin: 0; font-family: var(--serif); font-size: 22px; }
 .ai-fact-setup p { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.45; }
 .ai-fact-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--green-dark); color: var(--surface); font: inherit; font-size: 16px; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .ai-fact-primary svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-.ai-fact-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 24px; margin-top: 22px; }
+.ai-fact-actions { display: flex; justify-content: center; margin-top: 14px; }
 .ai-fact-not-now { padding: 8px 4px; border: 0; background: transparent; color: var(--green-dark); font: inherit; font-size: 18px; font-weight: 600; text-decoration: underline; cursor: pointer; }
-.ai-fact-continue { min-height: 54px; border: 0; border-radius: 999px; background: var(--surface-selected); color: var(--green-dark); font: inherit; font-size: 18px; font-weight: 650; cursor: pointer; }
-.ai-fact-continue:hover { background: var(--surface-hover); }
 .ai-fact-dialog :is(button):focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 
 @media (max-width: 1023px) {
   .ai-fact-dialog { width: min(640px, calc(100vw - 32px)); padding: 24px 26px 22px; }
   .ai-fact-heading h2 { font-size: 28px; }
   .ai-fact-heading p { font-size: 17px; }
-  .ai-fact-card, .ai-fact-setup { grid-template-columns: 52px minmax(0, 1fr); gap: 16px; }
-  .ai-fact-setup { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  .ai-fact-card { padding: 26px 28px 22px; }
+  .ai-fact-setup { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 16px; }
   .ai-fact-icon { width: 52px; height: 52px; }
-  .ai-fact-text { font-size: 21px; }
+  .ai-fact-text { font-size: 22px; }
   .ai-fact-setup h3 { font-size: 18px; }
   .ai-fact-setup p { font-size: 13px; }
   .ai-fact-primary { min-height: 46px; padding: 0 16px; font-size: 14px; }
-  .ai-fact-not-now, .ai-fact-continue { font-size: 16px; }
+  .ai-fact-not-now { font-size: 16px; }
 }
 
 @media (max-width: 760px) {
@@ -84,14 +83,14 @@
   .ai-fact-book { width: 56px; height: 42px; }
   .ai-fact-heading h2 { font-size: 24px; }
   .ai-fact-heading p { margin-top: 6px; font-size: 14px; }
-  .ai-fact-card { grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 16px; }
+  .ai-fact-card { gap: 12px; padding: 24px 18px 18px; }
+  .ai-fact-mark { left: 10px; font-size: 90px; }
+  .ai-fact-text { font-size: 19px; }
+  .ai-fact-reference { font-size: 13px; }
   .ai-fact-icon { width: 44px; height: 44px; border-radius: 12px; }
   .ai-fact-icon svg { width: 26px; height: 26px; }
-  .ai-fact-text { padding-left: 0; border-left: 0; font-size: 18px; }
-  .ai-fact-reference { margin-left: 0; font-size: 13px; }
   .ai-fact-setup { grid-template-columns: 44px minmax(0, 1fr); align-items: start; gap: 12px; border-bottom: 0; }
   .ai-fact-primary { grid-column: 1 / -1; width: 100%; min-height: 52px; font-size: 16px; }
-  .ai-fact-actions { grid-template-columns: 1fr; justify-items: center; gap: 8px; margin-top: 12px; }
-  .ai-fact-continue { order: 2; width: 100%; min-height: 50px; }
-  .ai-fact-not-now { order: 1; font-size: 16px; }
+  .ai-fact-actions { margin-top: 6px; }
+  .ai-fact-not-now { font-size: 16px; }
 }

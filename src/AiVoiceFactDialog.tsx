@@ -53,18 +53,14 @@ export default function AiVoiceFactDialog({ fact, onSetup, onDismiss }: Props) {
         <p>A little discovery from God’s Word.</p>
       </header>
       <section className="ai-fact-card" aria-label="Bible fact">
-        <span className="ai-fact-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M7 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 9h7M9 13h7M9 17h4" /></svg>
-        </span>
-        <div>
-          <p id="ai-fact-text" className="ai-fact-text">{fact.text}</p>
-          {fact.reference && (
-            <span className="ai-fact-reference">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
-              {fact.reference}
-            </span>
-          )}
-        </div>
+        <span className="ai-fact-mark" aria-hidden="true">“</span>
+        <p id="ai-fact-text" className="ai-fact-text">{fact.text}</p>
+        {fact.reference && (
+          <span className="ai-fact-reference">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
+            {fact.reference}
+          </span>
+        )}
       </section>
       <section className="ai-fact-setup">
         <span className="ai-fact-icon" aria-hidden="true">
@@ -82,7 +78,6 @@ export default function AiVoiceFactDialog({ fact, onSetup, onDismiss }: Props) {
       </section>
       <footer className="ai-fact-actions">
         <button type="button" className="ai-fact-not-now" onClick={() => close(onDismiss)}>Not now</button>
-        <button type="button" className="ai-fact-continue" onClick={() => close(onDismiss)}>Continue to VerseAbide</button>
       </footer>
     </dialog>
   )

@@ -33,7 +33,7 @@ describe('AiVoiceFactDialog', () => {
     expect(onDismiss).not.toHaveBeenCalled()
   })
 
-  it.each(['Not now', 'Continue to VerseAbide', 'Close'])('dismisses with %s', (name) => {
+  it.each(['Not now', 'Close'])('dismisses with %s', (name) => {
     const onSetup = vi.fn()
     const onDismiss = vi.fn()
     render(<AiVoiceFactDialog fact={fact} onSetup={onSetup} onDismiss={onDismiss} />)
