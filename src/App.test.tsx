@@ -253,7 +253,22 @@ function lastUtterance(
 
 function renderApp(path?: string) {
   window.history.replaceState(null, '', path ?? '/my-verses')
-  return render(<App />)
+  const view = render(<App />)
+  let hasSavedLibrary = false
+  try {
+    hasSavedLibrary = [
+      window.localStorage.getItem(SCRIPTURES_KEY),
+      window.localStorage.getItem(FOLDERS_KEY),
+    ].some((value) => value !== null && value !== '[]')
+  } catch {
+    // Storage error cases should remain on the initial library screen.
+  }
+  if ((path === undefined || path === '/my-verses') && hasSavedLibrary) {
+    fireEvent.click(screen.getByRole('button', { name: 'Browse all topics' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Favorites/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /^All verses/ })[0])
+  }
+  return view
 }
 
 async function openManualAddForm(user: ReturnType<typeof userEvent.setup>) {
@@ -590,12 +605,45 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('dialog', { name: 'Add a verse' })).toBeInTheDocument()
   })
 
-  it('creates a first folder from the welcome screen and keeps it accessible after reload', async () => {
-    const app = renderApp('/my-verses')
-    for (const feature of ['Folders', 'Tags', 'Add Verses', 'Playlists']) {
-      expect(screen.getByRole('heading', { name: feature })).toBeInTheDocument()
+  it('shows empty topic collections and opens them as playlists without adding verses', async () => {
+    renderApp('/my-verses')
+    expect(screen.getByRole('heading', { name: 'Explore Scripture by Topic' })).toBeInTheDocument()
+    for (const topic of ['Faith', 'Hope', 'Forgiveness', 'Prayer', 'Anxiety', 'Wisdom', 'Favorites']) {
+      expect(screen.getByRole('button', { name: new RegExp(topic) })).toBeInTheDocument()
     }
-    const create = screen.getByRole('button', { name: 'Create Your First Folder' })
+
+    const browseAll = screen.getByRole('button', { name: /Browse all topics/ })
+    const treasuresPage = screen.getByRole('region', { name: 'My Treasures' })
+    expect(browseAll).toHaveClass('treasures-browse-all')
+    expect(within(treasuresPage).queryByText('YOUR WORDS. YOUR PACE.')).not.toBeInTheDocument()
+    expect(within(treasuresPage).queryByText('BUILD YOUR COLLECTION')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Faith/ }).compareDocumentPosition(browseAll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await user.click(browseAll)
+    expect(screen.getByRole('heading', { name: 'All folders' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Browse library' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^All verses/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Playlists' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'My Treasures' }))
+    expect(screen.getByRole('heading', { name: 'Explore Scripture by Topic' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Faith/ }))
+    expect(screen.getByRole('heading', { name: 'Faith' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Play all' })).toBeDisabled()
+    expect(screen.getByText(/ready for verses/i)).toBeInTheDocument()
+    expect(readStoredScriptures()).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: /My Treasures/ }))
+    await user.click(screen.getByRole('button', { name: /Favorites/ }))
+    expect(screen.getByRole('heading', { name: 'Favorites', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText(/No favorites yet/)).toBeInTheDocument()
+    expect(readStoredScriptures()).toEqual([])
+  })
+
+  it('creates a folder from the topic library and keeps it accessible after reload', async () => {
+    const app = renderApp('/my-verses')
+    expect(screen.getByRole('heading', { name: 'Explore Scripture by Topic' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Favorites/ })).toBeInTheDocument()
+    const create = screen.getByRole('button', { name: 'Create folder' })
     await user.click(create)
     await user.click(within(screen.getByRole('dialog', { name: 'Create New Folder' })).getByRole('button', { name: 'Cancel' }))
     expect(create).toHaveFocus()
@@ -967,7 +1015,9 @@ describe('VerseAbide application', () => {
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     await user.click(within(navigation).getByRole('link', { name: 'My Treasures' }))
     expect(screen.getByRole('heading', { name: 'My Treasures', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Psalm 23:1' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Browse all topics/ }))
+    expect(screen.getByRole('heading', { name: 'All folders' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Psalm 23:1' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1036,7 +1086,6 @@ describe('VerseAbide application', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Let His Word live in you.' })).toBeInTheDocument())
     expect(scrollY).toBe(0)
     expect(screen.queryByText('Made for slow mornings and steady hearts.')).not.toBeInTheDocument()
-    expect(screen.getByText('YOUR WORDS. YOUR PACE.')).toBeInTheDocument()
   })
 
   it('opens the current passage in Reference without stopping playback', async () => {
@@ -1705,7 +1754,7 @@ describe('VerseAbide application', () => {
     expect(within(favorites).queryByText(weekly.text)).not.toBeInTheDocument()
     cleanup()
     renderApp('/my-verses')
-    await user.click(screen.getByRole('button', { name: 'Favorites 1' }))
+    await user.click(screen.getByRole('button', { name: /^Favorites/ }))
     expect(screen.queryByText(weekly.text)).not.toBeInTheDocument()
   })
 
@@ -1714,8 +1763,8 @@ describe('VerseAbide application', () => {
     if (!weekly) throw new Error('Expected the first weekly verse.')
     window.localStorage.setItem('verseabide.favorites.v1', JSON.stringify([`weekly:${weekly.id}`]))
     renderApp('/my-verses')
-    await user.click(screen.getByRole('button', { name: 'Browse playlists' }))
-    await user.click(screen.getByRole('button', { name: 'Favorites 1' }))
+    await user.click(screen.getByRole('button', { name: /Browse all topics/ }))
+    await user.click(screen.getByRole('button', { name: /^Favorites/ }))
     const favorites = screen.getByRole('region', { name: 'Favorites' })
     await user.click(within(favorites).getByRole('button', { name: 'Play Deuteronomy 30:11' }))
     expect(lastUtterance(speech.synthesis).text).toContain(weekly.text)
@@ -1727,8 +1776,8 @@ describe('VerseAbide application', () => {
 
   it('offers the default Favorites playlist in an empty library', async () => {
     renderApp('/my-verses')
-    await user.click(screen.getByRole('button', { name: 'Browse playlists' }))
-    await user.click(screen.getByRole('button', { name: 'Favorites 0' }))
+    await user.click(screen.getByRole('button', { name: /Browse all topics/ }))
+    await user.click(screen.getByRole('button', { name: /^Favorites/ }))
     expect(within(screen.getByRole('region', { name: 'Favorites' })).getByText(/No favorites yet/)).toBeVisible()
   })
 
@@ -2958,13 +3007,13 @@ describe('VerseAbide application', () => {
       name: 'Humility',
       description: 'Verses on humility',
     })
-    expect(screen.getByText('Verses on humility', { selector: '.folder-list-description' })).toBeInTheDocument()
+    expect(screen.getByText('Verses on humility', { selector: '.treasure-album-description' })).toBeInTheDocument()
     expect(within(screen.getByRole('navigation', { name: 'Filter by folder' })).queryByText('Verses on humility')).not.toBeInTheDocument()
 
     app.unmount()
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Humility 0' }))
-    expect(screen.getByText('Verses on humility', { selector: '.folder-list-description' })).toBeInTheDocument()
+    expect(screen.getByText('Verses on humility', { selector: '.treasure-album-description' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Options for Humility folder' }))
     await user.click(screen.getByRole('button', { name: 'Rename' }))
     expect(screen.getByLabelText('Description (optional)')).toHaveValue('Verses on humility')
@@ -3182,7 +3231,7 @@ describe('VerseAbide application', () => {
 
     expect(screen.getByText('Playing Daily prayer')).toBeInTheDocument()
     expect(screen.getByText('Verses in Daily prayer')).toBeInTheDocument()
-    expect(screen.getByText('A quiet collection', { selector: '.folder-list-description' })).toBeInTheDocument()
+    expect(screen.getByText('A quiet collection', { selector: '.treasure-album-description' })).toBeInTheDocument()
     expect(within(screen.getByRole('navigation', { name: 'Filter by folder' })).queryByText('A quiet collection')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Verse list' }).querySelectorAll('.verse-list-item')).toHaveLength(2)
     expect(readStoredScriptures()).toEqual(verses)
@@ -3193,7 +3242,7 @@ describe('VerseAbide application', () => {
     renderApp()
     await user.click(screen.getByRole('button', { name: 'Daily prayer 2' }))
     expect(screen.getByText('Verses in Daily prayer')).toBeInTheDocument()
-    expect(screen.getByText('A quiet collection', { selector: '.folder-list-description' })).toBeInTheDocument()
+    expect(screen.getByText('A quiet collection', { selector: '.treasure-album-description' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Options for Daily prayer folder' }))
     await user.click(screen.getByRole('button', { name: 'Rename' }))
     expect(screen.getByLabelText('Description (optional)')).toHaveValue('A quiet collection')
@@ -3959,7 +4008,7 @@ describe('VerseAbide application', () => {
 
     await user.click(screen.getByRole('button', { name: 'Empty 0' }))
     expect(screen.getByText('Verses in Empty')).toBeInTheDocument()
-    expect(within(list).getByText('No verses match this view.')).toBeInTheDocument()
+    expect(within(list).getByText('This playlist is ready for verses. Add them whenever you are ready.')).toBeInTheDocument()
     expect(study.getByRole('heading', { name: 'Make this space yours.' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^All verses 3/ }))
     expect(list.closest('.library-content')).not.toHaveClass('is-folder-selected')
@@ -4099,7 +4148,7 @@ describe('VerseAbide application', () => {
     expect(readStoredScriptures().map((verse) => verse.id)).toEqual(['two'])
   })
 
-  it('keeps the mobile folder list free of previews and offers folder controls', async () => {
+  it('shows mobile folder playlists with verse previews and folder controls', async () => {
     const matchMedia = window.matchMedia
     vi.stubGlobal('matchMedia', (query: string) => ({
       ...matchMedia(query),
@@ -4113,27 +4162,21 @@ describe('VerseAbide application', () => {
     const browse = within(screen.getByRole('group', { name: 'Browse library' }))
     expect(browse.getByRole('button', { name: 'All verses (2)' })).toHaveAttribute('aria-pressed', 'true')
     const list = within(screen.getByRole('region', { name: 'Verse list' }))
-    const study = screen.getByRole('region', { name: 'Verse study' })
     await user.click(list.getByText('Second 2:2'))
     expect(list.getByText('Second 2:2').closest('button')).toBeNull()
-    expect(within(study).queryByRole('heading', { name: 'Second 2:2' })).not.toBeInTheDocument()
     await user.click(browse.getByRole('button', { name: 'Playlists' }))
     expect(browse.getByRole('button', { name: 'Playlists' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByRole('button', { name: 'Prayer 2' }))
-    expect(browse.getByRole('button', { name: 'All verses (2)' })).toHaveAttribute('aria-pressed', 'false')
-    expect(browse.getByRole('button', { name: 'Playlists' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Prayer' })).toBeInTheDocument()
     expect(screen.getByText('Verses in Prayer')).toBeInTheDocument()
     const second = list.getByText('Second 2:2')
     expect(second.closest('button')).toBeNull()
-    await user.click(second)
-    expect(within(study).queryByRole('button', { name: 'Collapse verse' })).not.toBeInTheDocument()
-    expect(within(study).queryByRole('heading', { name: 'Second 2:2' })).not.toBeInTheDocument()
+    expect(list.getAllByText(/The Lord is my shepherd/)).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'Manage folder & reorder' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reorder' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled()
-    await user.click(browse.getByRole('button', { name: 'All verses (2)' }))
-    expect(browse.getByRole('button', { name: 'All verses (2)' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Verses in All verses')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /My Treasures/ }))
+    expect(screen.getByRole('heading', { name: 'Explore Scripture by Topic' })).toBeInTheDocument()
   })
 
   it('bulk deletes only selected mobile folder verses after confirmation', async () => {

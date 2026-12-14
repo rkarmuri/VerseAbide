@@ -99,6 +99,16 @@ async function closeVoiceSetup(user: ReturnType<typeof userEvent.setup>) {
   }
 }
 
+async function openTreasures(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  const browseButton = screen.queryByRole('button', { name: 'Browse all topics' })
+  if (browseButton) {
+    await user.click(browseButton)
+    await user.click(screen.getByRole('button', { name: /^Favorites/ }))
+    await user.click(screen.getAllByRole('button', { name: /^All verses/ })[0])
+  }
+}
+
 it('shows instructions outside the voice setup dialog and preserves the selected voice', async () => {
   const user = userEvent.setup()
   render(<App />)
@@ -117,6 +127,18 @@ it('shows instructions outside the voice setup dialog and preserves the selected
   expect(screen.getByLabelText('Kokoro voice')).toHaveValue('am_michael')
 })
 
+it('does not repeat downloaded bundle details in a second voice status panel', async () => {
+  kokoro.activeVersion.mockResolvedValue('kokoro-20261209-v1')
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+
+  await waitFor(() => expect(screen.getByText('Downloaded, but not prepared')).toBeInTheDocument())
+  expect(screen.queryByText(/Bundle kokoro-20261209-v1 is stored on this device/)).not.toBeInTheDocument()
+})
+
 it('warns when selected AI voice needs setup and opens voice setup from the player', async () => {
   kokoro.download.mockResolvedValueOnce('test-version')
   const user = userEvent.setup()
@@ -125,7 +147,7 @@ it('warns when selected AI voice needs setup and opens voice setup from the play
   await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
   await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   const dock = screen.getByRole('region', { name: 'Verse playlist player' })
   expect(within(dock).getByText('AI voice not ready')).toBeInTheDocument()
   await user.click(within(dock).getByRole('button', { name: /Open player for/ }))
@@ -141,7 +163,7 @@ it('warns when selected AI voice needs setup and opens voice setup from the play
   await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
   kokoro.activeVersion.mockResolvedValue('test-version')
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   const downloadedDock = screen.getByRole('region', { name: 'Verse playlist player' })
   expect(within(downloadedDock).getByText('AI voice not ready')).toBeInTheDocument()
   await user.click(within(downloadedDock).getByRole('button', { name: /Open player for/ }))
@@ -150,7 +172,7 @@ it('warns when selected AI voice needs setup and opens voice setup from the play
   await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
   await waitFor(() => expect(kokoro.prepare).toHaveBeenCalled())
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   expect(within(screen.getByRole('region', { name: 'Verse playlist player' })).queryByText('AI voice not ready')).not.toBeInTheDocument()
 })
 
@@ -229,7 +251,7 @@ it.each(['kokoro', 'fallback'])('plays the ESV reference with %s before fetching
   await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
   await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   await user.click(screen.getByRole('button', { name: 'Listen' }))
 
   expect(kokoro.play).toHaveBeenCalledOnce()
@@ -275,7 +297,7 @@ it.each(['af_heart', 'am_michael'])('combines the reference and text for a manua
   await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
   await user.selectOptions(screen.getByLabelText('Kokoro voice'), voice)
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   await user.click(screen.getByRole('button', { name: 'Listen' }))
   expect(kokoro.play).toHaveBeenCalledWith('Example verse.', voice, expect.any(Object), 'John chapter 3 verse 16')
 })
@@ -299,7 +321,7 @@ it('applies player volume to Kokoro before and during playback', async () => {
   const user = userEvent.setup()
   render(<App />)
   await waitFor(() => expect(kokoro.setVolume).toHaveBeenCalledWith(1))
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   const dock = screen.getByRole('region', { name: 'Verse playlist player' })
   fireEvent.change(within(dock).getByLabelText('Playback volume'), { target: { value: '0.4' } })
   expect(kokoro.setVolume).toHaveBeenLastCalledWith(0.4)
@@ -314,7 +336,7 @@ it('explains when the browser rejects a playback volume change', async () => {
   const user = userEvent.setup()
   render(<App />)
   await waitFor(() => expect(kokoro.setVolume).toHaveBeenCalled())
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   kokoro.setVolume.mockReturnValueOnce(false)
   fireEvent.change(screen.getByLabelText('Playback volume'), { target: { value: '0.5' } })
   expect(screen.getByText('This browser cannot adjust playback volume. Use your device volume controls.')).toBeInTheDocument()
@@ -327,7 +349,7 @@ it('shows AI preparation in the player only while Kokoro playback is waiting', a
   await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
   await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   const dock = screen.getByRole('region', { name: 'Verse playlist player' })
   act(() => onStatus?.({ mode: 'idle', sequence: 0, total: 1, ready: 0, inFlight: true, buffering: false, ttfaMs: null }))
   expect(within(dock).queryByText('Preparing AI voice…')).not.toBeInTheDocument()
@@ -376,7 +398,7 @@ it('prepares the selected manual and weekly verses only after the model is ready
   await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
   await waitFor(() => expect(kokoro.prepare).toHaveBeenCalledOnce())
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John chapter 3 verse 16'))
 
   const verse = weeklySchedule.find(item => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
@@ -403,7 +425,7 @@ it('keeps preparing the selected verse in settings after changing voices', async
   await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
   await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John chapter 3 verse 16'))
   kokoro.prewarm.mockClear()
   kokoro.cancelPrewarm.mockClear()
@@ -417,7 +439,7 @@ it('keeps preparing the selected verse in settings after changing voices', async
   kokoro.prewarm.mockClear()
   kokoro.cancelPrewarm.mockClear()
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   expect(kokoro.cancelPrewarm).not.toHaveBeenCalled()
   expect(kokoro.prewarm).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Play verses' }))
@@ -440,7 +462,7 @@ it.each(['manual skip', 'automatic advance'])('prepares the next playlist verse 
   await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
   await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   await user.click(screen.getByRole('button', { name: 'Play verses' }))
   await waitFor(() => expect(kokoro.prepareUpcoming).toHaveBeenCalledWith('Next verse.', 'af_heart', 'John chapter 3 verse 17'))
   kokoro.stop.mockClear()
@@ -478,7 +500,7 @@ it.each([
   await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
   await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   expect(kokoro.prewarm).not.toHaveBeenCalled()
 })
 
@@ -489,7 +511,7 @@ it('stops Kokoro when the user stops the spoken reference', async () => {
   await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
   await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   await user.click(screen.getByRole('button', { name: 'Listen' }))
   const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
   await user.click(screen.getByRole('button', { name: 'Stop listening' }))
@@ -519,7 +541,7 @@ it.each(['success', 'failure'])('handles Kokoro %s when device speech is unavail
   await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
   await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'My Treasures' }))
+  await openTreasures(user)
   await user.click(screen.getByRole('button', { name: 'Listen' }))
   expect(kokoro.play.mock.calls[0][0]).toBe('John chapter 3 verse 16')
   const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
