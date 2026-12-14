@@ -4040,7 +4040,7 @@ describe('VerseAbide application', () => {
     expect([...screen.getByRole('region', { name: 'Verse list' }).querySelectorAll('.list-reference')].map((item) => item.textContent))
       .toEqual(['Third 3:3', 'Second 2:2', 'First 1:1'])
     await user.click(screen.getByRole('button', { name: 'Prayer 3' }))
-    await user.click(screen.getByRole('button', { name: 'Play collection' }))
+    await user.click(screen.getByRole('button', { name: 'Play all' }))
     expect(lastUtterance(speech.synthesis).text).toContain('hope three')
   })
 
@@ -4728,15 +4728,14 @@ describe('VerseAbide application', () => {
       seedPlaylist()
       renderApp()
       await user.click(screen.getByRole('button', { name: 'Humility 3' }))
-      const album = within(screen.getByRole('complementary', { name: 'Your scripture library' }))
       const dock = within(screen.getByRole('region', { name: 'Verse playlist player' }))
-      await user.click(album.getByRole('button', { name: 'Shuffle playlist' }))
+      await user.click(screen.getByRole('button', { name: 'Shuffle album' }))
       expect(dock.getByRole('button', { name: 'Shuffle verses' })).toHaveAttribute('aria-pressed', 'true')
       await user.click(dock.getByRole('button', { name: 'Shuffle verses' }))
-      expect(album.getByRole('button', { name: 'Shuffle playlist' })).toHaveAttribute('aria-pressed', 'false')
-      await user.click(album.getByRole('button', { name: 'Repeat this playlist' }))
+      expect(screen.getByRole('button', { name: 'Shuffle album' })).toHaveAttribute('aria-pressed', 'false')
+      await user.click(screen.getByRole('button', { name: 'Repeat album' }))
       expect(dock.getByRole('button', { name: 'Repeat playlist' })).toHaveAttribute('aria-pressed', 'true')
-      await user.click(album.getByRole('button', { name: 'Play collection' }))
+      await user.click(screen.getByRole('button', { name: 'Play all' }))
       for (let i = 0; i < 3; i += 1) {
         act(() => lastUtterance(speech.synthesis).onend?.())
       }
@@ -4817,6 +4816,23 @@ describe('VerseAbide application', () => {
       expect(within(dialog).getByLabelText('Folder name')).toHaveValue('Humility')
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
       expect(opener).toHaveFocus()
+    })
+
+    it('offers rename, add verse, and delete from the album overflow menu', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const options = screen.getByRole('button', { name: 'Album options for Humility folder' })
+      await user.click(options)
+      const menu = options.closest('.folder-actions')?.querySelector<HTMLElement>('.folder-action-menu')
+      if (!menu) throw new Error('Album options menu is missing.')
+      expect(within(menu).getAllByRole('button').map((button) => button.textContent)).toEqual([
+        'Rename folder',
+        'Add verse',
+        'Delete folder',
+      ])
+      await user.click(within(menu).getByRole('button', { name: 'Rename folder' }))
+      expect(screen.getByRole('dialog', { name: 'Edit folder' })).toBeInTheDocument()
     })
 
     it('lists verses and plays a verse from its list control', async () => {
@@ -4906,7 +4922,7 @@ describe('VerseAbide application', () => {
 
       await user.click(within(screen.getByRole('navigation', { name: 'Filter by folder' })).getByRole('button', { name: /^All verses/ }))
       await user.click(screen.getByRole('button', { name: 'Humility 3' }))
-      await user.click(screen.getByRole('button', { name: 'Play collection' }))
+      await user.click(screen.getByRole('button', { name: 'Play all' }))
       expect(lastUtterance(speech.synthesis).text).toContain('Gamma text.')
 
       await user.click(within(screen.getByRole('navigation', { name: 'Filter by folder' })).getByRole('button', { name: /^All verses/ }))

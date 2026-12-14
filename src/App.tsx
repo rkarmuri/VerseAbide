@@ -2965,6 +2965,7 @@ function App() {
   const settingsReturnTo = destinations.find(
     (destination) => destination.path === window.history.state?.settingsReturnTo,
   )?.path
+  const activeFolder = activeFolderId ? folderById.get(activeFolderId) : undefined
 
   return (
     <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${pathname === '/practice' ? ' is-practice' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}`}>
@@ -3675,13 +3676,26 @@ function App() {
                     <button type="button" className="album-mode-button" aria-label="Shuffle album" aria-pressed={player.isShuffle} onClick={toggleShuffle}><ShuffleIcon /></button>
                     <button type="button" className="album-mode-button" aria-label="Repeat album" aria-pressed={player.isLoop} onClick={toggleRepeat}><RepeatIcon /></button>
                     {activeFolderId && (
-                      <>
-                        <button className="folder-action-button delete-button" type="button" onClick={() => {
-                          const folder = folderById.get(activeFolderId)
-                          if (folder) requestFolderConfirmation(folder)
-                        }}>Delete</button>
-                      </>
+                      <button className="folder-action-button treasure-album-rename" type="button" onClick={() => {
+                        const folder = folderById.get(activeFolderId)
+                        if (folder) editFolder(folder)
+                      }}>Rename folder</button>
                     )}
+                    {activeFolder && (
+                      <div className="treasure-album-mobile-menu">
+                        <FolderActions
+                          folder={activeFolder}
+                          onRename={() => editFolder(activeFolder)}
+                          onDelete={() => requestFolderConfirmation(activeFolder)}
+                          onAddVerse={() => setIsAdding(true)}
+                          albumMenu
+                        />
+                      </div>
+                    )}
+                    {activeFolderId && <button className="folder-action-button delete-button treasure-album-delete" type="button" onClick={() => {
+                      const folder = folderById.get(activeFolderId)
+                      if (folder) requestFolderConfirmation(folder)
+                    }}>Delete</button>}
                     {!isFavoritesView && <button className="folder-action-button treasure-add-verse" type="button" onClick={() => setIsAdding(true)}>Add verse</button>}
                 </div>
               </header>
@@ -3726,45 +3740,45 @@ function App() {
               </section>
             ) : <>
             <div className="verse-list-heading">
-              <p className="sidebar-section-title">
-                {activeTag
-                  ? `Verses tagged #${activeTag}`
-                  : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
-              </p>
-              <span className="folder-count">{filteredScriptures.length}</span>
-              <div className="library-view-toggle" role="group" aria-label="Verse list layout">
-                <button type="button" aria-label="List view" aria-pressed={libraryView === 'list'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('list')}>
-                  <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg>
-                </button>
-                <button type="button" aria-label="Grid view" aria-pressed={libraryView === 'grid'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('grid')}>
-                  <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" /><rect x="12" y="3" width="5" height="5" /><rect x="3" y="12" width="5" height="5" /><rect x="12" y="12" width="5" height="5" /></svg>
-                </button>
+              <div className="verse-list-heading-title">
+                <p className="sidebar-section-title">
+                  {activeTag
+                    ? `Verses tagged #${activeTag}`
+                    : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
+                </p>
+                <span className="folder-count">{filteredScriptures.length}</span>
               </div>
-            </div>
-            {activeFolderId && (
-              <div className="folder-list-tools">
-                    <div className="folder-playback-tools" aria-label="Folder playback">
-                      <button type="button" className="folder-action-button folder-action-primary" disabled={!filteredScriptures.length} onClick={togglePlaylistPlayback}>
-                        <span aria-hidden="true">{player.isPlaying && !player.isPaused ? 'Ⅱ' : '▶'}</span>
-                        {player.isPlaying && !player.isPaused ? 'Pause collection' : 'Play collection'}
-                      </button>
-                      <button type="button" className="album-mode-button" aria-label="Shuffle playlist" aria-pressed={player.isShuffle} onClick={toggleShuffle}><ShuffleIcon /></button>
-                      <button type="button" className="album-mode-button" aria-label="Repeat this playlist" aria-pressed={player.isLoop} onClick={() => updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))}><RepeatIcon /></button>
-                    </div>
-                    <div className="folder-edit-tools">
-                      <button type="button" className="folder-action-button" onClick={() => {
-                        const folder = folderById.get(activeFolderId)
-                        if (folder) editFolder(folder)
-                      }}>Rename folder</button>
-                      <button type="button" className="folder-action-button" disabled={isDeletingSelected} aria-pressed={folderListMode === 'edit'} onClick={() => {
+              <div className="verse-list-heading-actions">
+                {activeFolderId && (
+                  <>
+                    <button type="button" className="folder-mode-icon-button" aria-label="Edit" title="Edit verses"
+                      disabled={isDeletingSelected} aria-pressed={folderListMode === 'edit'} onClick={() => {
                         setFolderListMode(folderListMode === 'edit' ? null : 'edit')
                         setSelectedFolderVerseIds(new Set())
-                      }}>Edit</button>
-                      <button type="button" className="folder-action-button" aria-pressed={folderListMode === 'reorder'} disabled={isDeletingSelected || (filteredScriptures.length < 2 && folderListMode !== 'reorder')} onClick={() => {
+                      }}>
+                      <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 14.5V17h2.5L16 6.5 13.5 4 3 14.5ZM12.5 5l2.5 2.5" /></svg>
+                    </button>
+                    <button type="button" className="folder-mode-icon-button" title={folderListMode === 'reorder' ? 'Done reordering' : 'Reorder verses'}
+                      aria-pressed={folderListMode === 'reorder'} aria-label={folderListMode === 'reorder' ? 'Done reordering' : 'Reorder'} disabled={isDeletingSelected || (filteredScriptures.length < 2 && folderListMode !== 'reorder')} onClick={() => {
                         setFolderListMode(folderListMode === 'reorder' ? null : 'reorder')
                         setSelectedFolderVerseIds(new Set())
-                      }}>{folderListMode === 'reorder' ? 'Done reordering' : 'Reorder'}</button>
-                    </div>
+                      }}>
+                      <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 5h9M3 10h9M3 15h9M15 4l2 2-2 2M17 6h-3M15 12l2 2-2 2M17 14h-3" /></svg>
+                    </button>
+                  </>
+                )}
+                <div className="library-view-toggle" role="group" aria-label="Verse list layout">
+                  <button type="button" aria-label="List view" aria-pressed={libraryView === 'list'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('list')}>
+                    <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg>
+                  </button>
+                  <button type="button" aria-label="Grid view" aria-pressed={libraryView === 'grid'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('grid')}>
+                    <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" /><rect x="12" y="3" width="5" height="5" /><rect x="3" y="12" width="5" height="5" /><rect x="12" y="12" width="5" height="5" /></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            {activeFolderId && folderListMode !== null && (
+              <div className="folder-list-tools">
                     {folderListMode === 'edit' && (
                       <div className="folder-selection-tools">
                         <label>
@@ -6116,9 +6130,11 @@ type FolderActionsProps = {
   folder: ScriptureFolder
   onRename: () => void
   onDelete: () => void
+  onAddVerse?: () => void
+  albumMenu?: boolean
 }
 
-function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
+function FolderActions({ folder, onRename, onDelete, onAddVerse, albumMenu = false }: FolderActionsProps) {
   const [isOpen, setIsOpen] = useState(false)
   const actionsRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
@@ -6159,7 +6175,7 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
         ref={buttonRef}
         className="folder-actions-button"
         type="button"
-        aria-label={`Options for ${folder.name} folder`}
+        aria-label={`${albumMenu ? 'Album options for' : 'Options for'} ${folder.name} folder`}
         aria-expanded={isOpen}
         onClick={() => {
           setIsOpen((open) => !open)
@@ -6176,11 +6192,15 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
           <button type="button" onClick={() => {
             close()
             onRename()
-          }}>Rename</button>
+          }}>{albumMenu ? 'Rename folder' : 'Rename'}</button>
+          {onAddVerse && <button type="button" onClick={() => {
+            close()
+            onAddVerse()
+          }}>Add verse</button>}
           <button type="button" aria-label={`Delete ${folder.name} folder`} onClick={() => {
             close()
             onDelete()
-          }}>Delete</button>
+          }}>{albumMenu ? 'Delete folder' : 'Delete'}</button>
         </div>
       )}
     </div>
