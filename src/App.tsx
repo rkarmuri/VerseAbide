@@ -59,6 +59,15 @@ const destinations = [
 
 const versePlayCounts = [1, 2, 3, 4]
 
+const treasureTopics = [
+  { name: 'Faith', description: 'Trusting God in every season', icon: 'book' as const },
+  { name: 'Hope', description: 'God’s promises for the future', icon: 'anchor' as const },
+  { name: 'Forgiveness', description: 'Growing in grace and mercy', icon: 'heart' as const },
+  { name: 'Prayer', description: 'Growing closer to God in Christ', icon: 'prayer' as const },
+  { name: 'Anxiety', description: 'Finding peace in God', icon: 'shield' as const },
+  { name: 'Wisdom', description: 'God’s guidance for daily life', icon: 'star' as const },
+]
+
 type AiVoiceTone = 'ready' | 'needed' | 'busy' | 'off'
 
 type SettingsCategory = 'app' | 'voices' | 'practice' | 'data' | 'about'
@@ -636,6 +645,7 @@ function App() {
   const [favoriteIds, setFavoriteIds] = useState(initialData.favorites)
   const [isFavoritesView, setIsFavoritesView] = useState(false)
   const [isBrowsingEmptyLibrary, setIsBrowsingEmptyLibrary] = useState(false)
+  const [isBrowsingAllTopics, setIsBrowsingAllTopics] = useState(false)
   const [folders, setFolders] = useState(initialData.folders)
   const [storageMessage, setStorageMessage] = useState(initialData.error)
   const [query, setQuery] = useState('')
@@ -713,6 +723,12 @@ function App() {
   })
   const playerRef = useRef(player)
   const scripturesRef = useRef(scriptures)
+  const pageTransitionRef = useRef<HTMLDivElement | null>(null)
+  const libraryContentRef = useRef<HTMLDivElement | null>(null)
+  const previousLibraryScreenRef = useRef<{ isLibrary: boolean; album: string | null }>({
+    isLibrary: false,
+    album: null,
+  })
   const weeklyQueueRef = useRef<WeeklyPlayerScripture[]>([])
   const favoriteQueueRef = useRef<string[]>([])
   const weeklyAlbumQueueRef = useRef<number | null>(null)
@@ -757,6 +773,7 @@ function App() {
     const handlePopState = () => {
       if (previousPathname.current === '/reference' && window.location.pathname !== '/reference') captureReferencePosition.current?.()
       if (window.location.pathname === '/reference') setReferenceOpened(true)
+      if (window.location.pathname !== '/my-verses') setIsBrowsingAllTopics(false)
       setPathname(window.location.pathname)
     }
     window.addEventListener('popstate', handlePopState)
@@ -860,10 +877,40 @@ function App() {
     setSelectedFolderVerseIds(new Set())
   }, [activeFolderId, isMobileLibrary, mobileLibraryView, pathname])
 
+  const pageTransitionKey = pathname === '/my-verses'
+    ? `${pathname}:${isBrowsingEmptyLibrary ? 'library' : isBrowsingAllTopics ? 'folders' : 'treasures'}`
+    : pathname
+
+  useEffect(() => {
+    const element = pageTransitionRef.current
+    if (!element) return
+    element.classList.remove('is-entering')
+    void element.offsetWidth
+    element.classList.add('is-entering')
+    const timeout = window.setTimeout(() => element.classList.remove('is-entering'), 400)
+    return () => window.clearTimeout(timeout)
+  }, [pageTransitionKey])
+
+  useEffect(() => {
+    const previous = previousLibraryScreenRef.current
+    const currentAlbum = isFavoritesView ? 'favorites' : activeFolderId
+    previousLibraryScreenRef.current = { isLibrary: isBrowsingEmptyLibrary, album: currentAlbum }
+    if (!previous.isLibrary || !isBrowsingEmptyLibrary || !currentAlbum || previous.album === currentAlbum) return
+
+    const element = libraryContentRef.current
+    if (!element) return
+    element.classList.remove('is-album-entering')
+    void element.offsetWidth
+    element.classList.add('is-album-entering')
+    const timeout = window.setTimeout(() => element.classList.remove('is-album-entering'), 400)
+    return () => window.clearTimeout(timeout)
+  }, [activeFolderId, isBrowsingEmptyLibrary, isFavoritesView])
+
   function navigate(path: Destination) {
     if (window.location.pathname === path) return
     if (window.location.pathname === '/reference') captureReferencePosition.current?.()
     if (path === '/reference') setReferenceOpened(true)
+    if (path !== '/my-verses') setIsBrowsingAllTopics(false)
     const returnTo = destinations.find((destination) => destination.path === window.location.pathname)?.path
     window.history.pushState(
       path === '/settings' && returnTo ? { settingsReturnTo: returnTo } : null,
@@ -1050,7 +1097,6 @@ function App() {
     0,
   )
   const hasCollection = scriptures.length > 0
-  const hasLibraryContent = hasCollection || folders.length > 0
   const hasPlayer = hasCollection || Boolean(playingScripture)
   const userAgent = navigator.userAgent
   const isTablet = /iPad|Android(?!.*Mobile)/i.test(userAgent) ||
@@ -1327,10 +1373,14 @@ function App() {
     try {
       window.localStorage.setItem(SCRIPTURES_KEY, JSON.stringify(nextScriptures))
       setScriptures(nextScriptures)
+      if (nextScriptures.length === 0 && folders.length === 0) setIsBrowsingEmptyLibrary(false)
       setStorageMessage(null)
       return true
     } catch {
-      if (applyOnFailure) setScriptures(nextScriptures)
+      if (applyOnFailure) {
+        setScriptures(nextScriptures)
+        if (nextScriptures.length === 0 && folders.length === 0) setIsBrowsingEmptyLibrary(false)
+      }
       setStorageMessage(
         'Could not save your library. Check your browser storage settings.',
       )
@@ -2060,6 +2110,7 @@ function App() {
       lastPracticedAt: null,
     }
     saveScriptures([scripture, ...scriptures])
+    setIsBrowsingEmptyLibrary(true)
     setMobileLibraryView(folderId ? 'folder' : 'verses')
     setSelectedId(scripture.id)
     setActiveFolderId(folderId)
@@ -2088,11 +2139,34 @@ function App() {
     }
     stopPlaylist(true)
     saveFolders([...folders, folder])
+    setIsBrowsingEmptyLibrary(true)
     setMobileLibraryView('folder')
     setActiveFolderId(folder.id)
     setActiveTag(null)
     closeFolderDialog()
     return true
+  }
+
+  function openTopicFolder(topic: (typeof treasureTopics)[number]) {
+    const folder = folders.find((item) => item.name.toLocaleLowerCase() === topic.name.toLocaleLowerCase())
+    if (folder) {
+      setActiveFolderId(folder.id)
+    } else {
+      const newFolder = {
+        id: crypto.randomUUID(),
+        name: topic.name,
+        icon: topic.icon,
+        description: topic.description,
+      }
+      saveFolders([...folders, newFolder])
+      setActiveFolderId(newFolder.id)
+    }
+    stopPlaylist(true)
+    setIsBrowsingEmptyLibrary(true)
+    setIsBrowsingAllTopics(false)
+    setIsFavoritesView(false)
+    setActiveTag(null)
+    setMobileLibraryView('folder')
   }
 
   function renameFolder(
@@ -2891,6 +2965,7 @@ function App() {
   const settingsReturnTo = destinations.find(
     (destination) => destination.path === window.history.state?.settingsReturnTo,
   )?.path
+  const activeFolder = activeFolderId ? folderById.get(activeFolderId) : undefined
 
   return (
     <div className={`app-shell${hasPlayer ? ' has-player-dock' : ''}${pathname === '/' ? ' is-empty-home' : ''}${pathname === '/practice' ? ' is-practice' : ''}${playerScripture?.audioId ? ' has-recording-dock' : ''}`}>
@@ -2945,39 +3020,119 @@ function App() {
           <p className="notice" role="status">{audioMessage}</p>
         )}
 
+        <div className="page-transition" ref={pageTransitionRef}>
         {pathname === '/' && (
           <HomeDashboard
             onNavigate={followDestination}
           />
         )}
-        {pathname === '/my-verses' && !hasLibraryContent && !isBrowsingEmptyLibrary && (
-          <section className="treasures-welcome" aria-labelledby="treasures-welcome-title">
-            <h1 id="treasures-welcome-title">My Treasures</h1>
-            <p className="treasures-welcome-intro">Your personal library of verses to keep, organize, and practice.</p>
-            <div className="treasures-welcome-features">
-              <article className="treasures-welcome-feature">
-                <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5.5h6l2 2H21v10.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /></svg></span>
-                <div><h2>Folders</h2><p>Organize verses by topic (e.g., Faith, Prayer, Promises).</p></div>
-              </article>
-              <article className="treasures-welcome-feature">
-                <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12 12 3h8v8l-9 9a1.5 1.5 0 0 1-2.1 0L3 14.1a1.5 1.5 0 0 1 0-2.1ZM16.5 7.5h.01" /></svg></span>
-                <div><h2>Tags</h2><p>Find and group verses (e.g., Promise, Command, Prayer).</p></div>
-              </article>
-              <article className="treasures-welcome-feature">
-                <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 18V6a3 3 0 0 1 3-3h11v15H8a3 3 0 0 0-3 3m0-3a3 3 0 0 0 3 3h11M9 7h6" /></svg></span>
-                <div><h2>Add Verses</h2><p>Keep verses inside folders for easy revision.</p></div>
-              </article>
-              <article className="treasures-welcome-feature">
-                <span className="treasures-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h13M3 11h10M3 16h8M16 12l5 3.5-5 3.5z" /></svg></span>
-                <div><h2>Playlists</h2><p>Listen in order, repeat, or shuffle as you practice and memorize.</p><button className="text-button" type="button" onClick={() => { setIsBrowsingEmptyLibrary(true); setMobileLibraryView('playlists') }}>Browse playlists</button></div>
-              </article>
-            </div>
-            <div className="treasures-welcome-actions">
-              <button ref={folderButtonRef} className="treasures-welcome-create" type="button" aria-haspopup="dialog" onClick={() => { setFolderError(''); setIsCreatingFolder(true) }}>
-                <span aria-hidden="true">+</span> Create Your First Folder
+        {pathname === '/my-verses' && !isBrowsingEmptyLibrary && (
+          <section
+            className={`treasures-welcome${isBrowsingAllTopics ? ' is-folder-browser' : ''}`}
+            aria-labelledby={isBrowsingAllTopics ? 'treasures-folder-browser-title' : 'treasures-welcome-title'}
+          >
+            {isBrowsingAllTopics ? (
+              <header className="treasure-topics-heading">
+                <button type="button" className="treasure-topics-back" onClick={() => setIsBrowsingAllTopics(false)}>
+                  <span aria-hidden="true">←</span> My Treasures
+                </button>
+                <h1 id="treasures-folder-browser-title">All folders</h1>
+              </header>
+            ) : (
+              <>
+                <header className="treasures-page-heading">
+                  <h1 id="treasures-welcome-title">My Treasures</h1>
+                  <p className="treasures-welcome-intro">Your personal library of verses to keep, organize, and practice.</p>
+                </header>
+                <div className="treasures-topic-heading">
+                  <div>
+                    <h2>Explore Scripture by Topic</h2>
+                    <p>Discover collections and add the verses you love to your own lists.</p>
+                  </div>
+                </div>
+              </>
+            )}
+            <div className="treasures-topic-grid" aria-label="Scripture topics">
+              {treasureTopics.map((topic) => {
+                const folder = folders.find((item) => item.name.toLocaleLowerCase() === topic.name.toLocaleLowerCase())
+                const verseCount = folder ? scriptures.filter((scripture) => scripture.folderId === folder.id).length : 0
+                return (
+                  <button className="treasures-topic-card" key={topic.name} type="button" onClick={() => openTopicFolder(topic)}>
+                    <span className="treasures-topic-icon" aria-hidden="true"><FolderIcon name={topic.icon} /></span>
+                    <span className="treasures-topic-copy">
+                      <strong>{topic.name}</strong>
+                      <span>{topic.description}</span>
+                    </span>
+                    <span className="treasures-topic-meta">
+                      <span>{verseCount} {verseCount === 1 ? 'verse' : 'verses'}</span>
+                      <span className="treasures-topic-open" aria-hidden="true">+</span>
+                    </span>
+                  </button>
+                )
+              })}
+              <button className="treasures-topic-card is-favorites-topic" type="button" onClick={() => {
+                setIsBrowsingEmptyLibrary(true)
+                setIsBrowsingAllTopics(false)
+                setIsFavoritesView(true)
+                setActiveFolderId(null)
+                setActiveTag(null)
+                setMobileLibraryView('folder')
+              }}>
+                <span className="treasures-topic-icon" aria-hidden="true"><FolderIcon name="heart" /></span>
+                <span className="treasures-topic-copy">
+                  <strong>Favorites</strong>
+                  <span>Your favorite verses from every collection.</span>
+                </span>
+                <span className="treasures-topic-meta">
+                  <span>{favoriteVerses.length} {favoriteVerses.length === 1 ? 'verse' : 'verses'}</span>
+                  <span className="treasures-topic-open" aria-hidden="true">+</span>
+                </span>
               </button>
-              <button className="treasures-welcome-add" type="button" onClick={() => setIsAdding(true)}>Add your first verse</button>
+              {folders.filter((folder) => !treasureTopics.some((topic) => topic.name.toLocaleLowerCase() === folder.name.toLocaleLowerCase())).map((folder) => {
+                const verseCount = scriptures.filter((scripture) => scripture.folderId === folder.id).length
+                return (
+                  <button className="treasures-topic-card" key={folder.id} type="button" onClick={() => {
+                    setIsBrowsingEmptyLibrary(true)
+                    setIsBrowsingAllTopics(false)
+                    setIsFavoritesView(false)
+                    setActiveFolderId(folder.id)
+                    setActiveTag(null)
+                    setMobileLibraryView('folder')
+                  }}>
+                    <span className="treasures-topic-icon" aria-hidden="true"><FolderIcon name={folder.icon ?? 'folder'} /></span>
+                    <span className="treasures-topic-copy">
+                      <strong>{folder.name}</strong>
+                      <span>{folder.description || 'A personal collection of Scripture.'}</span>
+                    </span>
+                    <span className="treasures-topic-meta">
+                      <span>{verseCount} {verseCount === 1 ? 'verse' : 'verses'}</span>
+                      <span className="treasures-topic-open" aria-hidden="true">+</span>
+                    </span>
+                  </button>
+                )
+              })}
             </div>
+            {!isBrowsingAllTopics && (
+              <div className="treasures-browse-row">
+                <button className="text-button treasures-browse-all" type="button" onClick={() => setIsBrowsingAllTopics(true)}>
+                  Browse all topics <span aria-hidden="true">›</span>
+                </button>
+              </div>
+            )}
+            {!isBrowsingAllTopics && <div className="treasures-start-actions">
+              <article className="treasures-start-card">
+                <span className="treasures-start-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v12H3zM16 11v6m-3-3h6" /></svg>
+                </span>
+                <div><h3>Create Your Own</h3><p>Make a folder for the verses you want to keep and practice.</p></div>
+                <button ref={folderButtonRef} type="button" aria-haspopup="dialog" onClick={() => { setFolderError(''); setIsCreatingFolder(true) }}>Create folder <span aria-hidden="true">›</span></button>
+              </article>
+              <article className="treasures-start-card">
+                <span className="treasures-start-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5" /></svg></span>
+                <div><h3>Add a Verse</h3><p>Search the Bible, select a verse, and save it to a list.</p></div>
+                <button type="button" aria-label="Add your first verse" onClick={() => setIsAdding(true)}>Add a verse <span aria-hidden="true">›</span></button>
+              </article>
+            </div>}
           </section>
         )}
         {pathname === '/verses' && (
@@ -3103,14 +3258,8 @@ function App() {
                     <li className={`voice-pill is-${prepareStatus.tone}`}><span aria-hidden="true" className="voice-pill-dot" />Voice: {prepareStatus.label}</li>
                   </ul>
                 </div>
-                <div className="voice-setup-feedback">
-                  <p className="kokoro-settings-status" role="status" aria-live="polite">
-                    {!kokoroReleaseConfigured()
-                      ? 'Kokoro is not enabled for this build; device speech is available.'
-                      : kokoroStatusMessage || (activeKokoroVersion
-                        ? `Bundle ${activeKokoroVersion} is stored on this device. Prepare it after opening VerseAbide.`
-                        : 'No Kokoro bundle is installed on this device.')}
-                  </p>
+                {(kokoroStatusMessage || storageMessage || kokoroPlaybackStatus.mode === 'playing') && <div className="voice-setup-feedback">
+                  {kokoroStatusMessage && <p className="kokoro-settings-status" role="status" aria-live="polite">{kokoroStatusMessage}</p>}
                   {storageMessage && <p className="kokoro-settings-status" role="status">{storageMessage}</p>}
                   {kokoroPlaybackStatus.mode === 'playing' && (
                     <p className="kokoro-settings-status">
@@ -3118,7 +3267,7 @@ function App() {
                       {kokoroPlaybackStatus.buffering ? ' · buffering' : ''}
                     </p>
                   )}
-                </div>
+                </div>}
                 <div className="kokoro-settings-controls">
                   <div className="voice-setup-step">
                     <span className="voice-step-number" aria-hidden="true">1</span>
@@ -3281,8 +3430,8 @@ function App() {
             <a href="/" onClick={(event) => followDestination(event, '/')}>Go to Home</a>
           </section>
         )}
-        {pathname === '/my-verses' && (hasLibraryContent || isBrowsingEmptyLibrary) && (
-        <div className={`workspace is-mobile-${mobileLibraryView}${isFavoritesView ? ' is-favorites' : ''}`}>
+        {pathname === '/my-verses' && isBrowsingEmptyLibrary && (
+        <div className={`workspace is-mobile-${mobileLibraryView}${isFavoritesView ? ' is-favorites' : ''}${activeFolderId || isFavoritesView ? ' is-treasure-album' : ''}`}>
           <aside className="library-panel" aria-label="Your scripture library">
             <div className="library-header">
               <div className="panel-heading">
@@ -3346,7 +3495,7 @@ function App() {
                 Playlists
               </button>
             </div>
-            {!isFavoritesView && renderLibrarySearch('library-list-search')}
+            {!isFavoritesView && !activeFolderId && renderLibrarySearch('library-list-search')}
             <div className="library-sidebar">
             <h2 className="library-sidebar-title">Playlists</h2>
             <nav className="folder-list" aria-label="Filter by folder">
@@ -3459,7 +3608,99 @@ function App() {
             </div>
             </div>
 
-            <div className={`library-content${activeFolderId ? ' is-folder-selected' : ''}`}>
+            <div ref={libraryContentRef} className={`library-content${activeFolderId ? ' is-folder-selected' : ''}`}>
+            {!activeFolderId && !isFavoritesView && (
+              <header className="treasure-topics-heading">
+                <button type="button" className="treasure-topics-back" onClick={() => {
+                  stopPlaylist(true)
+                  setIsBrowsingEmptyLibrary(false)
+                  setIsFavoritesView(false)
+                  setActiveFolderId(null)
+                  setActiveTag(null)
+                  setQuery('')
+                  setMobileLibraryView('verses')
+                }}>
+                  <span aria-hidden="true">←</span> My Treasures
+                </button>
+                <h1>All topics</h1>
+              </header>
+            )}
+            {(activeFolderId || isFavoritesView) && <button type="button" className="treasure-album-back" onClick={() => {
+              stopPlaylist(true)
+              setIsBrowsingEmptyLibrary(false)
+              setIsFavoritesView(false)
+              setActiveFolderId(null)
+              setActiveTag(null)
+              setQuery('')
+              setMobileLibraryView('verses')
+            }}>
+              <span aria-hidden="true">←</span> My Treasures
+            </button>}
+            {(activeFolderId || isFavoritesView) && (
+              <header className="treasure-album-header">
+                <div className="treasure-album-cover" aria-hidden="true">
+                  <FolderIcon name={isFavoritesView ? 'heart' : folderById.get(activeFolderId ?? '')?.icon ?? 'folder'} />
+                </div>
+                <div className="treasure-album-summary">
+                  <p className="eyebrow">{isFavoritesView ? 'YOUR FAVORITES' : 'SCRIPTURE COLLECTION'}</p>
+                  <h1>{isFavoritesView ? 'Favorites' : folderById.get(activeFolderId ?? '')?.name ?? 'My collection'}</h1>
+                  <p className="treasure-album-description">{isFavoritesView
+                    ? 'Verses you have saved from your treasures and weekly collections.'
+                    : folderById.get(activeFolderId ?? '')?.description || 'A personal collection of Scripture to keep, listen to, and practice.'}</p>
+                  <p className="treasure-album-count">
+                    {isFavoritesView ? favoriteVerses.length : filteredScriptures.length} {isFavoritesView
+                      ? favoriteVerses.length === 1 ? 'verse' : 'verses'
+                      : filteredScriptures.length === 1 ? 'verse' : 'verses'}
+                    {' · '}Playlist
+                  </p>
+                </div>
+                <div className="treasure-album-actions" role="group" aria-label="Playlist controls">
+                    <button className="treasure-album-play" type="button"
+                      disabled={isFavoritesView ? favoriteVerses.length === 0 : filteredScriptures.length === 0}
+                      onClick={() => {
+                        const name = isFavoritesView ? 'Favorites' : folderById.get(activeFolderId ?? '')?.name
+                        if (player.isPlaying && player.source === name) {
+                          togglePlaylistPlayback()
+                        } else if (isFavoritesView) {
+                          const firstFavorite = favoriteVerses[0]
+                          if (firstFavorite) playFavorite(firstFavorite)
+                        } else if (filteredScriptures[0]) {
+                          playFromPlaylist(filteredScriptures[0])
+                        }
+                      }}>
+                      <span aria-hidden="true">{player.isPlaying && !player.isPaused ? 'Ⅱ' : '▶'}</span>
+                      {player.isPlaying && player.source === (isFavoritesView ? 'Favorites' : folderById.get(activeFolderId ?? '')?.name)
+                        ? player.isPaused ? 'Resume playlist' : 'Pause playlist'
+                        : 'Play all'}
+                    </button>
+                    <button type="button" className="album-mode-button" aria-label="Shuffle album" aria-pressed={player.isShuffle} onClick={toggleShuffle}><ShuffleIcon /></button>
+                    <button type="button" className="album-mode-button" aria-label="Repeat album" aria-pressed={player.isLoop} onClick={toggleRepeat}><RepeatIcon /></button>
+                    {activeFolderId && (
+                      <button className="folder-action-button treasure-album-rename" type="button" onClick={() => {
+                        const folder = folderById.get(activeFolderId)
+                        if (folder) editFolder(folder)
+                      }}>Rename folder</button>
+                    )}
+                    {activeFolder && (
+                      <div className="treasure-album-mobile-menu">
+                        <FolderActions
+                          folder={activeFolder}
+                          onRename={() => editFolder(activeFolder)}
+                          onDelete={() => requestFolderConfirmation(activeFolder)}
+                          onAddVerse={() => setIsAdding(true)}
+                          albumMenu
+                        />
+                      </div>
+                    )}
+                    {activeFolderId && <button className="folder-action-button delete-button treasure-album-delete" type="button" onClick={() => {
+                      const folder = folderById.get(activeFolderId)
+                      if (folder) requestFolderConfirmation(folder)
+                    }}>Delete</button>}
+                    {!isFavoritesView && <button className="folder-action-button treasure-add-verse" type="button" onClick={() => setIsAdding(true)}>Add verse</button>}
+                </div>
+              </header>
+            )}
+            {activeFolderId && renderLibrarySearch('treasure-album-search')}
             <button type="button" className="text-button mobile-folder-back" onClick={() => {
               setMobileLibraryView('playlists')
             }}>
@@ -3499,48 +3740,45 @@ function App() {
               </section>
             ) : <>
             <div className="verse-list-heading">
-              <p className="sidebar-section-title">
-                {activeTag
-                  ? `Verses tagged #${activeTag}`
-                  : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
-              </p>
-              <span className="folder-count">{filteredScriptures.length}</span>
-              <div className="library-view-toggle" role="group" aria-label="Verse list layout">
-                <button type="button" aria-label="List view" aria-pressed={libraryView === 'list'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('list')}>
-                  <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg>
-                </button>
-                <button type="button" aria-label="Grid view" aria-pressed={libraryView === 'grid'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('grid')}>
-                  <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" /><rect x="12" y="3" width="5" height="5" /><rect x="3" y="12" width="5" height="5" /><rect x="12" y="12" width="5" height="5" /></svg>
-                </button>
+              <div className="verse-list-heading-title">
+                <p className="sidebar-section-title">
+                  {activeTag
+                    ? `Verses tagged #${activeTag}`
+                    : `Verses in ${activeFolderId ? folderById.get(activeFolderId)?.name ?? 'folder' : 'All verses'}`}
+                </p>
+                <span className="folder-count">{filteredScriptures.length}</span>
               </div>
-            </div>
-            {activeFolderId && folderById.get(activeFolderId)?.description && (
-              <p className="folder-list-description">{folderById.get(activeFolderId)?.description}</p>
-            )}
-            {activeFolderId && (
-              <div className="folder-list-tools">
-                    <div className="folder-playback-tools" aria-label="Folder playback">
-                      <button type="button" className="folder-action-button folder-action-primary" disabled={!filteredScriptures.length} onClick={togglePlaylistPlayback}>
-                        <span aria-hidden="true">{player.isPlaying && !player.isPaused ? 'Ⅱ' : '▶'}</span>
-                        {player.isPlaying && !player.isPaused ? 'Pause collection' : 'Play collection'}
-                      </button>
-                      <button type="button" className="album-mode-button" aria-label="Shuffle playlist" aria-pressed={player.isShuffle} onClick={toggleShuffle}><ShuffleIcon /></button>
-                      <button type="button" className="album-mode-button" aria-label="Repeat this playlist" aria-pressed={player.isLoop} onClick={() => updatePlayer((current) => ({ ...current, isLoop: !current.isLoop }))}><RepeatIcon /></button>
-                    </div>
-                    <div className="folder-edit-tools">
-                      <button type="button" className="folder-action-button" onClick={() => {
-                        const folder = folderById.get(activeFolderId)
-                        if (folder) editFolder(folder)
-                      }}>Rename folder</button>
-                      <button type="button" className="folder-action-button" disabled={isDeletingSelected} aria-pressed={folderListMode === 'edit'} onClick={() => {
+              <div className="verse-list-heading-actions">
+                {activeFolderId && (
+                  <>
+                    <button type="button" className="folder-mode-icon-button" aria-label="Edit" title="Edit verses"
+                      disabled={isDeletingSelected} aria-pressed={folderListMode === 'edit'} onClick={() => {
                         setFolderListMode(folderListMode === 'edit' ? null : 'edit')
                         setSelectedFolderVerseIds(new Set())
-                      }}>Edit</button>
-                      <button type="button" className="folder-action-button" aria-pressed={folderListMode === 'reorder'} disabled={isDeletingSelected || (filteredScriptures.length < 2 && folderListMode !== 'reorder')} onClick={() => {
+                      }}>
+                      <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 14.5V17h2.5L16 6.5 13.5 4 3 14.5ZM12.5 5l2.5 2.5" /></svg>
+                    </button>
+                    <button type="button" className="folder-mode-icon-button" title={folderListMode === 'reorder' ? 'Done reordering' : 'Reorder verses'}
+                      aria-pressed={folderListMode === 'reorder'} aria-label={folderListMode === 'reorder' ? 'Done reordering' : 'Reorder'} disabled={isDeletingSelected || (filteredScriptures.length < 2 && folderListMode !== 'reorder')} onClick={() => {
                         setFolderListMode(folderListMode === 'reorder' ? null : 'reorder')
                         setSelectedFolderVerseIds(new Set())
-                      }}>{folderListMode === 'reorder' ? 'Done reordering' : 'Reorder'}</button>
-                    </div>
+                      }}>
+                      <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 5h9M3 10h9M3 15h9M15 4l2 2-2 2M17 6h-3M15 12l2 2-2 2M17 14h-3" /></svg>
+                    </button>
+                  </>
+                )}
+                <div className="library-view-toggle" role="group" aria-label="Verse list layout">
+                  <button type="button" aria-label="List view" aria-pressed={libraryView === 'list'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('list')}>
+                    <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg>
+                  </button>
+                  <button type="button" aria-label="Grid view" aria-pressed={libraryView === 'grid'} disabled={folderListMode === 'reorder'} onClick={() => setLibraryView('grid')}>
+                    <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" /><rect x="12" y="3" width="5" height="5" /><rect x="3" y="12" width="5" height="5" /><rect x="12" y="12" width="5" height="5" /></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            {activeFolderId && folderListMode !== null && (
+              <div className="folder-list-tools">
                     {folderListMode === 'edit' && (
                       <div className="folder-selection-tools">
                         <label>
@@ -3652,7 +3890,9 @@ function App() {
                 )
               })}
               {filteredScriptures.length === 0 && (
-                <p className="empty-list">No verses match this view.</p>
+                <p className="empty-list">{activeFolderId && !query.trim()
+                  ? 'This playlist is ready for verses. Add them whenever you are ready.'
+                  : 'No verses match this view.'}</p>
               )}
             </div>
             {folderListMode === 'reorder' && folderListReorder.notice && <p className="playlist-notice" role="status">{folderListReorder.notice}</p>}
@@ -3837,6 +4077,7 @@ function App() {
           </section>}
         </div>
         )}
+        </div>
       </main>
       {hasPlayer && playerScripture && (
         <section
@@ -5889,9 +6130,11 @@ type FolderActionsProps = {
   folder: ScriptureFolder
   onRename: () => void
   onDelete: () => void
+  onAddVerse?: () => void
+  albumMenu?: boolean
 }
 
-function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
+function FolderActions({ folder, onRename, onDelete, onAddVerse, albumMenu = false }: FolderActionsProps) {
   const [isOpen, setIsOpen] = useState(false)
   const actionsRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
@@ -5932,7 +6175,7 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
         ref={buttonRef}
         className="folder-actions-button"
         type="button"
-        aria-label={`Options for ${folder.name} folder`}
+        aria-label={`${albumMenu ? 'Album options for' : 'Options for'} ${folder.name} folder`}
         aria-expanded={isOpen}
         onClick={() => {
           setIsOpen((open) => !open)
@@ -5949,11 +6192,15 @@ function FolderActions({ folder, onRename, onDelete }: FolderActionsProps) {
           <button type="button" onClick={() => {
             close()
             onRename()
-          }}>Rename</button>
+          }}>{albumMenu ? 'Rename folder' : 'Rename'}</button>
+          {onAddVerse && <button type="button" onClick={() => {
+            close()
+            onAddVerse()
+          }}>Add verse</button>}
           <button type="button" aria-label={`Delete ${folder.name} folder`} onClick={() => {
             close()
             onDelete()
-          }}>Delete</button>
+          }}>{albumMenu ? 'Delete folder' : 'Delete'}</button>
         </div>
       )}
     </div>

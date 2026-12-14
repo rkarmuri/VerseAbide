@@ -48,8 +48,12 @@ it('keeps native listening available when the experimental worker cannot start',
     rememberedCount: 0,
     lastPracticedAt: null,
   }]))
+  const user = userEvent.setup()
   render(<App />)
-  await userEvent.click(screen.getByRole('button', { name: 'Listen' }))
+  await user.click(screen.getByRole('button', { name: 'Browse all topics' }))
+  await user.click(screen.getByRole('button', { name: /^Favorites/ }))
+  await user.click(screen.getAllByRole('button', { name: /^All verses/ })[0])
+  await user.click(screen.getByRole('button', { name: 'Listen' }))
   expect(speak).toHaveBeenCalledOnce()
   expect(speak.mock.calls[0][0].text).toBe('Psalm chapter 23 verse 1. The Lord is my shepherd.')
 })
