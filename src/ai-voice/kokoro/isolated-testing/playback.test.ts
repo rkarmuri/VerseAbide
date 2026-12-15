@@ -29,7 +29,10 @@ let cancel: ReturnType<typeof vi.fn>
 let speak: ReturnType<typeof vi.fn>
 let revoke: ReturnType<typeof vi.fn>
 let nextUrl: number
-const passage = 'First sentence. Second sentence. Third sentence. Fourth sentence.'
+const passageSentences = ['First', 'Second', 'Third', 'Fourth'].map(
+  label => `${label} ${'word '.repeat(26)}sentence.`,
+)
+const passage = passageSentences.join(' ')
 
 beforeEach(() => {
   engine = new FakeEngine()
@@ -270,11 +273,11 @@ it('continues an unfinished upcoming verse when playback advances to it', async 
 })
 
 it('generates current verse segments before preparing an upcoming verse', async () => {
-  player.start('First sentence. Second sentence.', 'af_heart')
+  player.start(passageSentences.slice(0, 2).join(' '), 'af_heart')
   player.prepareUpcoming('Next verse.', 'af_heart')
   engine.requests[0].resolve(new Blob(['first']))
   await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
-  expect(engine.requests[1].segment.text).toBe('Second sentence.')
+  expect(engine.requests[1].segment.text).toBe(passageSentences[1])
   engine.requests[1].resolve(new Blob(['second']))
   await vi.waitFor(() => expect(engine.requests).toHaveLength(3))
   expect(engine.requests[2].segment.text).toBe('Next verse.')

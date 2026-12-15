@@ -40,6 +40,12 @@ it('synthesizes the reference together with the start of the verse within the se
   ])
 })
 
+it('keeps short consecutive sentences in the same synthesis segment', () => {
+  expect(splitPassage('The Lord is good. His love endures forever.')).toEqual([
+    { segmentId: 'segment-0', sequence: 0, text: 'The Lord is good. His love endures forever.' },
+  ])
+})
+
 it('keeps the initialized inference worker while a fresh download worker activates a replacement', async () => {
   const controller = new ExperimentalController(TEST_PUBLIC_KEY_SPKI, () => new Worker('fixture'))
   const initializing = controller.initialize()

@@ -173,8 +173,8 @@ export function splitPassage(text: string, spokenReference?: string): Segment[] 
     else sentences.push(reference)
   }
   const chunks: string[] = []
+  let chunk = ''
   for (const sentence of sentences) {
-    let chunk = ''
     for (const word of sentence.trim().split(/\s+/).filter(Boolean)) {
       if (word.length > 150) throw new Error('A word is too long to synthesize safely.')
       if (chunk && chunk.length + word.length + 1 > 150) {
@@ -183,8 +183,8 @@ export function splitPassage(text: string, spokenReference?: string): Segment[] 
       }
       chunk = chunk ? `${chunk} ${word}` : word
     }
-    if (chunk) chunks.push(chunk)
   }
+  if (chunk) chunks.push(chunk)
   if (!chunks.length) throw new Error('Enter text to synthesize.')
   return chunks.map((chunk, sequence) => ({ segmentId: `segment-${sequence}`, sequence, text: chunk }))
 }

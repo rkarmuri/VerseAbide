@@ -6,6 +6,7 @@ A local-first scripture memorization app: collect verses, listen to them, and pr
 
 - **My Treasures:** add verses manually or save ESV verses; organize them with folders and tags; mark favorites.
 - **Listening:** ESV narration, device voice, an optional Kokoro AI voice, or your own uploaded recording. Repeat each verse, play folders as playlists with shuffle and repeat, and set the speed from 0.5× to 2×.
+- **Preview before saving:** Bible-picker verses use ESV audio; manually entered verses use the selected device or AI voice.
 - **Practice:** recall verses, record attempts, and track progress.
 - **Weekly Verses:** the church's weekly memory schedule, filterable by level, promises, or commands.
 - **Reference:** read and highlight bundled WEB, ASV, KJV, and BSB chapters.

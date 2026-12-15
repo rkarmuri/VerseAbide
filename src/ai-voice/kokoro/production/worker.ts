@@ -36,7 +36,14 @@ async function initialize(threads: ThreadCount, publicKey: string): Promise<stri
   }
   const json = (path: string): unknown => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(required(data, path)))
   const phonemize = await createEnglishG2P({
-    json: async name => json(`data/misaki/${name}`),
+    json: async name => {
+      const value = json(`data/misaki/${name}`)
+      if (name !== 'us_gold.json') return value
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        throw new Error('Invalid English pronunciation dictionary.')
+      }
+      return { ...value, jobe: 'ʤˈOb' }
+    },
     binary: async name => required(data, `data/misaki/${name}`),
   })('us')
   const tokenizer: unknown = json('data/tokenizer.json')
@@ -59,7 +66,7 @@ async function initialize(threads: ThreadCount, publicKey: string): Promise<stri
     await session.release()
     throw new Error('ONNX Runtime could not initialize with the requested thread count.')
   }
-  state = { session, phonemize, vocab, voices }
+  state = { session, phonemize: text => phonemize(text.replace(/\bJob\b/g, 'Jobe')), vocab, voices }
   return bundle.version
 }
 
