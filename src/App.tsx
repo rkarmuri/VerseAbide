@@ -4597,6 +4597,12 @@ function App() {
             availableVoices={availableVoices}
             selectedVoiceURI={selectedVoiceURI}
             voiceSelectionDisabled={!('speechSynthesis' in window)}
+            speechEngine={speechEngine}
+            kokoroVoice={kokoroVoice}
+            kokoroRuntime={kokoroRuntimeRef.current}
+            playbackSpeed={playbackSpeed}
+            playbackVolume={playbackVolume}
+            onStartPreview={stopPlaylist}
             onChooseVoice={chooseVoice}
             onRefreshVoices={updateVoices}
             onAdd={addScripture}
@@ -4621,6 +4627,12 @@ type AddScriptureFormProps = {
   availableVoices: SpeechSynthesisVoice[]
   selectedVoiceURI: string
   voiceSelectionDisabled: boolean
+  speechEngine: SpeechEngine
+  kokoroVoice: KokoroVoice
+  kokoroRuntime: KokoroAppRuntime | null
+  playbackSpeed: number
+  playbackVolume: number
+  onStartPreview: () => void
   onChooseVoice: (voiceURI: string) => void
   onRefreshVoices: () => void
   onAdd: (
@@ -4642,6 +4654,12 @@ function AddScriptureForm({
   availableVoices,
   selectedVoiceURI,
   voiceSelectionDisabled,
+  speechEngine,
+  kokoroVoice,
+  kokoroRuntime,
+  playbackSpeed,
+  playbackVolume,
+  onStartPreview,
   onChooseVoice,
   onRefreshVoices,
   onAdd,
@@ -4679,6 +4697,7 @@ function AddScriptureForm({
   const audioInputRef = useRef<HTMLInputElement | null>(null)
   const previewAudioRef = useRef<HTMLAudioElement | null>(null)
   const previewAudioUrlRef = useRef<string | null>(null)
+  const previewKokoroRef = useRef<KokoroAppRuntime | null>(null)
   const previewRequestRef = useRef(0)
   const pendingVerseAdvanceRef = useRef<string | null>(null)
   const [isVoicePreviewing, setIsVoicePreviewing] = useState(false)
@@ -4734,6 +4753,8 @@ function AddScriptureForm({
 
   function stopPreview() {
     previewRequestRef.current += 1
+    previewKokoroRef.current?.stop()
+    previewKokoroRef.current = null
     window.speechSynthesis?.cancel()
     const audio = previewAudioRef.current
     if (audio) {
@@ -4790,6 +4811,8 @@ function AddScriptureForm({
   useEffect(
     () => () => {
       previewRequestRef.current += 1
+      previewKokoroRef.current?.stop()
+      previewKokoroRef.current = null
       window.speechSynthesis?.cancel()
       const audio = previewAudioRef.current
       if (audio) {
@@ -4810,9 +4833,10 @@ function AddScriptureForm({
       return
     }
     if (!previewSpeech) return
+    stopPreview()
+    onStartPreview()
+    const requestId = previewRequestRef.current
     if (entryMode === 'bible' && selectedBibleCode === 'ESV' && selectedVerse) {
-      stopPreview()
-      const requestId = previewRequestRef.current
       setError('')
       setIsVoicePreviewing(true)
       void fetchEsvAudio(selectedVerse.reference).then(async (blob) => {
@@ -4835,31 +4859,57 @@ function AddScriptureForm({
       })
       return
     }
-    if (!('speechSynthesis' in window)) {
-      setError('Spoken preview is not supported in this browser.')
-      return
+    function playDevicePreview(notice = '') {
+      if (typeof window.speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
+        setIsVoicePreviewing(false)
+        setError(`${notice}${notice ? ' ' : ''}Spoken preview is not supported in this browser.`)
+        return
+      }
+      const utterance = new SpeechSynthesisUtterance(previewSpeech)
+      utterance.rate = playbackSpeed
+      utterance.volume = playbackVolume
+      utterance.voice =
+        availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
+      if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
+      utterance.onend = () => {
+        if (requestId !== previewRequestRef.current) return
+        setIsVoicePreviewing(false)
+      }
+      utterance.onerror = (event) => {
+        if (requestId !== previewRequestRef.current) return
+        setIsVoicePreviewing(false)
+        if (event.error !== 'canceled' && event.error !== 'interrupted') {
+          setError('The spoken preview could not be played. Try again.')
+        }
+      }
+      setError(notice)
+      setIsVoicePreviewing(true)
+      window.speechSynthesis.speak(utterance)
     }
 
-    stopPreview()
-    const requestId = previewRequestRef.current
-    const utterance = new SpeechSynthesisUtterance(previewSpeech)
-    utterance.voice =
-      availableVoices.find((voice) => voice.voiceURI === selectedVoiceURI) ?? null
-    if (utterance.voice) utterance.lang = utterance.voice.lang.replace(/_/g, '-')
-    utterance.onend = () => {
-      if (requestId !== previewRequestRef.current) return
-      setIsVoicePreviewing(false)
-    }
-    utterance.onerror = (event) => {
-      if (requestId !== previewRequestRef.current) return
-      setIsVoicePreviewing(false)
-      if (event.error !== 'canceled' && event.error !== 'interrupted') {
-        setError('The spoken preview could not be played. Try again.')
+    if (speechEngine === 'kokoro') {
+      if (!kokoroRuntime) {
+        playDevicePreview(`Kokoro is not ready.${typeof window.speechSynthesis === 'undefined' ? '' : ' Using your device voice instead.'}`)
+        return
       }
+      setError('')
+      setIsVoicePreviewing(true)
+      previewKokoroRef.current = kokoroRuntime
+      kokoroRuntime.play(previewText, kokoroVoice, {
+        onEnded: () => {
+          if (requestId !== previewRequestRef.current) return
+          previewKokoroRef.current = null
+          setIsVoicePreviewing(false)
+        },
+        onError: (error) => {
+          if (requestId !== previewRequestRef.current) return
+          previewKokoroRef.current = null
+          playDevicePreview(`Kokoro could not play this verse (${error.message}).${typeof window.speechSynthesis === 'undefined' ? '' : ' Using your device voice instead.'}`)
+        },
+      }, formatSpokenReference(previewReference))
+      return
     }
-    window.speechSynthesis.speak(utterance)
-    setError('')
-    setIsVoicePreviewing(true)
+    playDevicePreview()
   }
 
   async function toggleRecordingPreview() {
@@ -4870,6 +4920,7 @@ function AddScriptureForm({
     if (!audioFile) return
 
     stopPreview()
+    onStartPreview()
     const requestId = previewRequestRef.current
     try {
       const audioUrl = URL.createObjectURL(audioFile)
@@ -5075,7 +5126,7 @@ function AddScriptureForm({
         <button
           className="button button-secondary button-small"
           type="button"
-          disabled={!previewSpeech || (voiceSelectionDisabled && !(entryMode === 'bible' && selectedBibleCode === 'ESV'))}
+          disabled={!previewSpeech}
           onClick={toggleVoicePreview}
         >
           <svg className="pre-add-audio-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14" /></svg>

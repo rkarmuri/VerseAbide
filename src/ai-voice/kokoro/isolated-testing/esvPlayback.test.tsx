@@ -317,6 +317,94 @@ it.each(['af_heart', 'am_michael'])('combines the reference and text for a manua
   expect(kokoro.play).toHaveBeenCalledWith('Example verse.', voice, expect.any(Object), 'John chapter 3 verse 16')
 })
 
+it('previews a manually entered verse with the selected AI voice and stops it when edited or closed', async () => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await user.selectOptions(screen.getByLabelText('Kokoro voice'), 'am_michael')
+  await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
+  await waitFor(() => expect(kokoro.prepare).toHaveBeenCalled())
+  await closeVoiceSetup(user)
+  await openTreasures(user)
+  await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+  await user.click(screen.getByRole('button', { name: /Enter manually/ }))
+  await user.type(screen.getByLabelText('Translation'), 'NASB')
+  await user.type(screen.getByLabelText('Reference'), 'Romans 12:12')
+  await user.type(screen.getByLabelText('Verse text'), 'Be joyful in hope.')
+  kokoro.stop.mockClear()
+  await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+  expect(kokoro.play).toHaveBeenLastCalledWith('Be joyful in hope.', 'am_michael', expect.any(Object), 'Romans chapter 12 verse 12')
+  const callbacks = kokoro.play.mock.calls[kokoro.play.mock.calls.length - 1][2] as KokoroPlaybackCallbacks
+  await user.type(screen.getByLabelText('Verse text'), ' Again.')
+  expect(kokoro.stop).toHaveBeenCalledOnce()
+  act(() => callbacks.onEnded())
+  expect(screen.getByRole('button', { name: 'Listen with voice' })).toBeEnabled()
+
+  await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+  await user.click(screen.getByRole('button', { name: 'Close add verse dialog' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a verse' })).not.toBeInTheDocument())
+  expect(kokoro.stop).toHaveBeenCalledTimes(2)
+})
+
+it('falls back to device speech when AI preview cannot play', async () => {
+  kokoro.play.mockImplementationOnce((_text: string, _voice: string, callbacks: KokoroPlaybackCallbacks) => {
+    callbacks.onError(new Error('Voice not prepared'))
+  })
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await closeVoiceSetup(user)
+  await openTreasures(user)
+  await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+  await user.click(screen.getByRole('button', { name: /Enter manually/ }))
+  await user.type(screen.getByLabelText('Reference'), 'John 3:16')
+  await user.type(screen.getByLabelText('Verse text'), 'Example verse.')
+  await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
+
+  const calls = vi.mocked(window.speechSynthesis.speak).mock.calls
+  const utterance = calls[calls.length - 1]?.[0]
+  expect(utterance?.text).toBe('John chapter 3 verse 16. Example verse.')
+  expect(screen.getByRole('alert')).toHaveTextContent('Voice not prepared')
+  expect(screen.getByRole('button', { name: 'Stop voice preview' })).toBeInTheDocument()
+})
+
+it('keeps ESV audio for Bible-picker previews when AI voice is selected', async () => {
+  const playAudio = vi.fn(async () => undefined)
+  vi.stubGlobal('Audio', class {
+    play = playAudio
+    pause = vi.fn()
+  })
+  const fetchAudio = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('resource=audio')) {
+      return { ok: true, blob: async () => new Blob(['narration'], { type: 'audio/mpeg' }) }
+    }
+    return { ok: true, json: async () => ({ data: { id: '01001001', reference: 'Genesis 1:1', content: 'Example verse.' } }) }
+  })
+  vi.stubGlobal('fetch', fetchAudio)
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await closeVoiceSetup(user)
+  await openTreasures(user)
+  await user.click(screen.getByRole('button', { name: 'Add a verse' }))
+  await user.click(await screen.findByRole('button', { name: 'Genesis' }))
+  await user.click(await screen.findByRole('button', { name: 'Chapter 1' }))
+  await user.click(await screen.findByRole('button', { name: 'Verse 1' }))
+  await user.click(await screen.findByRole('button', { name: 'Listen to ESV audio' }))
+
+  await waitFor(() => expect(playAudio).toHaveBeenCalledOnce())
+  expect(fetchAudio).toHaveBeenCalledWith(expect.stringContaining('resource=audio'))
+  expect(kokoro.play).not.toHaveBeenCalled()
+})
+
 it('combines the reference and text for a weekly verse', async () => {
   const verse = weeklySchedule.find(item => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
   if (!verse) throw new Error('Expected the first 2026 adult verse.')
