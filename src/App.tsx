@@ -60,6 +60,7 @@ const destinations = [
 const versePlayCounts = [1, 2, 3, 4]
 
 const treasureTopics = [
+  { name: 'Love', description: 'Living in God’s love and loving others', icon: 'heart' as const },
   { name: 'Faith', description: 'Trusting God in every season', icon: 'book' as const },
   { name: 'Hope', description: 'God’s promises for the future', icon: 'anchor' as const },
   { name: 'Forgiveness', description: 'Growing in grace and mercy', icon: 'heart' as const },
@@ -880,6 +881,9 @@ function App() {
   const pageTransitionKey = pathname === '/my-verses'
     ? `${pathname}:${isBrowsingEmptyLibrary ? 'library' : isBrowsingAllTopics ? 'folders' : 'treasures'}`
     : pathname
+  const visibleTreasureTopics = isBrowsingAllTopics
+    ? treasureTopics
+    : treasureTopics.slice(0, isMobileLibrary ? 4 : 6)
 
   useEffect(() => {
     const element = pageTransitionRef.current
@@ -3053,7 +3057,7 @@ function App() {
               </>
             )}
             <div className="treasures-topic-grid" aria-label="Scripture topics">
-              {treasureTopics.map((topic) => {
+              {visibleTreasureTopics.map((topic) => {
                 const folder = folders.find((item) => item.name.toLocaleLowerCase() === topic.name.toLocaleLowerCase())
                 const verseCount = folder ? scriptures.filter((scripture) => scripture.folderId === folder.id).length : 0
                 return (
@@ -3088,7 +3092,7 @@ function App() {
                   <span className="treasures-topic-open" aria-hidden="true">+</span>
                 </span>
               </button>
-              {folders.filter((folder) => !treasureTopics.some((topic) => topic.name.toLocaleLowerCase() === folder.name.toLocaleLowerCase())).map((folder) => {
+              {isBrowsingAllTopics && folders.filter((folder) => !treasureTopics.some((topic) => topic.name.toLocaleLowerCase() === folder.name.toLocaleLowerCase())).map((folder) => {
                 const verseCount = scriptures.filter((scripture) => scripture.folderId === folder.id).length
                 return (
                   <button className="treasures-topic-card" key={folder.id} type="button" onClick={() => {
@@ -3235,7 +3239,7 @@ function App() {
                 <button ref={voiceSetupButtonRef} className="button button-secondary" type="button" onClick={() => setIsVoiceSetupOpen(true)}>
                   Open voice setup
                 </button>
-                {!isVoiceSetupOpen && kokoroStatusMessage && <p role="status">{kokoroStatusMessage}</p>}
+                {!isVoiceSetupOpen && kokoroStatusMessage && /(?:could not|failed|not configured|unavailable|download or repair)/i.test(kokoroStatusMessage) && <p role="status">{kokoroStatusMessage}</p>}
               </div>
               {isVoiceSetupOpen && <dialog
                 ref={voiceSetupDialogRef}

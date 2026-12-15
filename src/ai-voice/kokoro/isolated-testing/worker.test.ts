@@ -7,14 +7,25 @@ const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   create: vi.fn(),
   release: vi.fn(),
+  phonemizeInput: vi.fn(),
+  dictionary: vi.fn(),
   env: { wasm: { proxy: false, numThreads: 1, initTimeout: 0, wasmBinary: new Uint8Array() } },
 }))
 
 vi.mock('onnxruntime-web/wasm', () => ({
   env: mocks.env,
   InferenceSession: { create: mocks.create },
+  Tensor: class { dispose() {} },
 }))
-vi.mock('misaki-js', () => ({ createEnglishG2P: () => async () => () => '' }))
+vi.mock('misaki-js', () => ({
+  createEnglishG2P: (files: { json: (name: string) => Promise<unknown> }) => async (accent: string) => {
+    mocks.dictionary(await files.json(`${accent}_gold.json`))
+    return (text: string) => {
+      mocks.phonemizeInput(text)
+      return 'a'
+    }
+  },
+}))
 vi.mock('../production/bundles', () => ({ loadActiveBundle: mocks.load, activateBundle: vi.fn() }))
 vi.mock('../production/network', () => ({ disableNetwork: vi.fn() }))
 
@@ -36,14 +47,52 @@ beforeEach(async () => {
     bundle: { version: 'test' },
     data: new Map([
       ['data/tokenizer.json', bytes],
+      ['data/misaki/us_gold.json', new TextEncoder().encode('{}').buffer],
       ['data/af_heart.bin', new ArrayBuffer(4)],
       ['data/am_michael.bin', new ArrayBuffer(4)],
       ['vendor/onnx/ort-wasm-simd-threaded.wasm', new ArrayBuffer(4)],
       ['data/model.onnx', new ArrayBuffer(4)],
     ]),
   })
-  mocks.create.mockResolvedValue({ release: mocks.release })
+  mocks.create.mockResolvedValue({
+    run: vi.fn(async () => ({
+      waveform: { data: new Float32Array([0]), dispose: mocks.release },
+    })),
+    release: mocks.release,
+  })
   await import('../production/worker')
+})
+
+it('uses a Bible-specific Job pronunciation without changing the common word', async () => {
+  mocks.load.mockResolvedValue({
+    bundle: { version: 'test' },
+    data: new Map([
+      ['data/tokenizer.json', new TextEncoder().encode('{"model":{"vocab":{"a":1}}}').buffer],
+      ['data/misaki/us_gold.json', new TextEncoder().encode('{}').buffer],
+      ['data/af_heart.bin', new Float32Array(512).buffer],
+      ['data/am_michael.bin', new Float32Array(512).buffer],
+      ['vendor/onnx/ort-wasm-simd-threaded.wasm', new ArrayBuffer(4)],
+      ['data/model.onnx', new ArrayBuffer(4)],
+    ]),
+  })
+  receive({ data: { id: 'init', kind: 'initialize', threads: 1, publicKey: TEST_PUBLIC_KEY_SPKI } })
+  await vi.waitFor(() => expect(post).toHaveBeenCalled())
+  expect(post.mock.calls[0][0]).toMatchObject({ kind: 'ready' })
+
+  post.mockClear()
+  receive({ data: {
+    id: 'speech',
+    kind: 'generate',
+    jobId: 'job-1',
+    segmentId: 'segment-0',
+    sequence: 0,
+    text: 'The book of Job, not a job.',
+    voice: 'af_heart',
+  } })
+  await vi.waitFor(() => expect(post).toHaveBeenCalled())
+  expect(mocks.phonemizeInput).toHaveBeenCalledWith('The book of Jobe, not a job.')
+  expect(mocks.dictionary).toHaveBeenCalledWith(expect.objectContaining({ jobe: 'ʤˈOb' }))
+  expect(post.mock.calls[0][0]).toMatchObject({ kind: 'audio' })
 })
 
 afterEach(() => vi.unstubAllGlobals())

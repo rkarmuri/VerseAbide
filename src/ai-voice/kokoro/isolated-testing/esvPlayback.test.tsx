@@ -139,6 +139,21 @@ it('does not repeat downloaded bundle details in a second voice status panel', a
   expect(screen.queryByText(/Bundle kokoro-20261209-v1 is stored on this device/)).not.toBeInTheDocument()
 })
 
+it('keeps successful AI voice setup feedback in the setup dialog', async () => {
+  kokoro.download.mockResolvedValueOnce('test-version')
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  const dialog = screen.getByRole('dialog', { name: 'Voice setup' })
+  await user.selectOptions(within(dialog).getByLabelText('Voice engine'), 'kokoro')
+  await user.click(within(dialog).getByRole('button', { name: 'Download model' }))
+
+  expect(await within(dialog).findByText(/is verified and stored on this device/)).toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: 'Close voice setup' }))
+  expect(screen.queryByText(/is verified and stored on this device/)).not.toBeInTheDocument()
+})
+
 it('warns when selected AI voice needs setup and opens voice setup from the player', async () => {
   kokoro.download.mockResolvedValueOnce('test-version')
   const user = userEvent.setup()

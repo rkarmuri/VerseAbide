@@ -608,18 +608,24 @@ describe('VerseAbide application', () => {
   it('shows empty topic collections and opens them as playlists without adding verses', async () => {
     renderApp('/my-verses')
     expect(screen.getByRole('heading', { name: 'Explore Scripture by Topic' })).toBeInTheDocument()
-    for (const topic of ['Faith', 'Hope', 'Forgiveness', 'Prayer', 'Anxiety', 'Wisdom', 'Favorites']) {
+    for (const topic of ['Love', 'Faith', 'Hope', 'Forgiveness', 'Prayer', 'Anxiety', 'Favorites']) {
       expect(screen.getByRole('button', { name: new RegExp(topic) })).toBeInTheDocument()
     }
 
     const browseAll = screen.getByRole('button', { name: /Browse all topics/ })
     const treasuresPage = screen.getByRole('region', { name: 'My Treasures' })
+    const visibleFolders = treasuresPage.querySelectorAll('.treasures-topic-card:not(.is-favorites-topic)')
+    expect(visibleFolders).toHaveLength(6)
+    expect(visibleFolders[0]).toHaveTextContent('Love')
+    expect(within(treasuresPage).queryByRole('button', { name: /Wisdom/ })).not.toBeInTheDocument()
     expect(browseAll).toHaveClass('treasures-browse-all')
     expect(within(treasuresPage).queryByText('YOUR WORDS. YOUR PACE.')).not.toBeInTheDocument()
     expect(within(treasuresPage).queryByText('BUILD YOUR COLLECTION')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Faith/ }).compareDocumentPosition(browseAll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Love/ }).compareDocumentPosition(browseAll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await user.click(browseAll)
     expect(screen.getByRole('heading', { name: 'All folders' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Wisdom/ })).toBeInTheDocument()
+    expect(treasuresPage.querySelectorAll('.treasures-topic-card:not(.is-favorites-topic)')).toHaveLength(7)
     expect(screen.queryByRole('group', { name: 'Browse library' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^All verses/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Playlists' })).not.toBeInTheDocument()
@@ -637,6 +643,20 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Favorites', level: 1 })).toBeInTheDocument()
     expect(screen.getByText(/No favorites yet/)).toBeInTheDocument()
     expect(readStoredScriptures()).toEqual([])
+  })
+
+  it('shows four topic folders on mobile until all topics are browsed', async () => {
+    useMobileViewport()
+    renderApp('/my-verses')
+    const treasuresPage = screen.getByRole('region', { name: 'My Treasures' })
+    const visibleFolders = treasuresPage.querySelectorAll('.treasures-topic-card:not(.is-favorites-topic)')
+    expect(visibleFolders).toHaveLength(4)
+    expect(visibleFolders[0]).toHaveTextContent('Love')
+    expect(screen.queryByRole('button', { name: /Anxiety/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Browse all topics/ }))
+    expect(treasuresPage.querySelectorAll('.treasures-topic-card:not(.is-favorites-topic)')).toHaveLength(7)
+    expect(screen.getByRole('button', { name: /Anxiety/ })).toBeInTheDocument()
   })
 
   it('creates a folder from the topic library and keeps it accessible after reload', async () => {
