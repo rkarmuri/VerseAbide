@@ -1,5 +1,795 @@
 [
   {
+    "id": "2027-1-Adults & Youth",
+    "year": 2027,
+    "week": 1,
+    "date": "2027-01-03",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Deuteronomy 30:11, NASB",
+    "text": "This commandment which I command you today is not too difficult for you, nor is it out of reach"
+  },
+  {
+    "id": "2027-2-Adults & Youth",
+    "year": 2027,
+    "week": 2,
+    "date": "2027-01-10",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Psalm 66:18, NASB",
+    "text": "If I regard wickedness in my heart, the Lord will not hear"
+  },
+  {
+    "id": "2027-3-Adults & Youth",
+    "year": 2027,
+    "week": 3,
+    "date": "2027-01-17",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Joshua 21:45, NASB",
+    "text": "Not one of the good promises which the Lord made failed; all came to pass"
+  },
+  {
+    "id": "2027-4-Adults & Youth",
+    "year": 2027,
+    "week": 4,
+    "date": "2027-01-24",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Psalm 20:7, NASB",
+    "text": "Some boast in chariots and some in horses, but we will boast in the name of the Lord, our God"
+  },
+  {
+    "id": "2027-1-Young Children",
+    "year": 2027,
+    "week": 1,
+    "date": "2027-01-03",
+    "audience": "Young Children",
+    "type": "Promise",
+    "reference": "Acts 2:19, NASB",
+    "text": "I will grant wonders in the sky above and sign on the earth below."
+  },
+  {
+    "id": "2027-2-Young Children",
+    "year": 2027,
+    "week": 2,
+    "date": "2027-01-10",
+    "audience": "Young Children",
+    "type": "Promise",
+    "reference": "Acts 2:20, NASB",
+    "text": "The sun will be turned into darkness and the moon into blood, before the great and glorious day of the Lord shall come."
+  },
+  {
+    "id": "2027-3-Young Children",
+    "year": 2027,
+    "week": 3,
+    "date": "2027-01-17",
+    "audience": "Young Children",
+    "type": "Promise",
+    "reference": "Acts 2:21, NASB",
+    "text": "And it shall be that everyone who calls on the name of the Lord will be saved."
+  },
+  {
+    "id": "2027-4-Young Children",
+    "year": 2027,
+    "week": 4,
+    "date": "2027-01-24",
+    "audience": "Young Children",
+    "type": "Command",
+    "reference": "Acts 2:22, NASB",
+    "text": "Jesus, a man attested to you by God with miracles and wonders and signs which God performed through Him in your midst."
+  },
+  {
+    "id": "2027-1-Preschool Children",
+    "year": 2027,
+    "week": 1,
+    "date": "2027-01-03",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 18:12, NASB",
+    "text": "Does he not leave the ninety-nine and go and search for the one that is straying?"
+  },
+  {
+    "id": "2027-2-Preschool Children",
+    "year": 2027,
+    "week": 2,
+    "date": "2027-01-10",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 18:14, NASB",
+    "text": "It is not the will of your Father that one of these little ones perish."
+  },
+  {
+    "id": "2027-3-Preschool Children",
+    "year": 2027,
+    "week": 3,
+    "date": "2027-01-17",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 18:34-35, NASB",
+    "text": "Each of you must forgive your brother from your heart."
+  },
+  {
+    "id": "2027-4-Preschool Children",
+    "year": 2027,
+    "week": 4,
+    "date": "2027-01-24",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 19:14, NASB",
+    "text": "Let the little children come to me for to such belongs the kingdom of heaven."
+  },
+  {
+    "id": "2027-5-Preschool Children",
+    "year": 2027,
+    "week": 5,
+    "date": "2027-01-31",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 19:23, NASB",
+    "text": "Truly, it is hard for a rich man to enter the kingdom of heaven."
+  },
+  {
+    "id": "2027-6-Preschool Children",
+    "year": 2027,
+    "week": 6,
+    "date": "2027-02-07",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 20:28, NASB",
+    "text": "The Son of Man came not to be served but to serve."
+  },
+  {
+    "id": "2027-7-Preschool Children",
+    "year": 2027,
+    "week": 7,
+    "date": "2027-02-14",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 21:13, NASB",
+    "text": "My house shall be called a house of prayer."
+  },
+  {
+    "id": "2027-8-Preschool Children",
+    "year": 2027,
+    "week": 8,
+    "date": "2027-02-21",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 21:22, NASB",
+    "text": "Whatever you ask in prayer, you will receive, if you have faith."
+  },
+  {
+    "id": "2027-9-Preschool Children",
+    "year": 2027,
+    "week": 9,
+    "date": "2027-02-28",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 21:29, NASB",
+    "text": "Afterward he changed his mind and went and did the will of his Father."
+  },
+  {
+    "id": "2027-10-Preschool Children",
+    "year": 2027,
+    "week": 10,
+    "date": "2027-03-07",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 22:29, NASB",
+    "text": "You are wrong, because you know neither the Scriptures nor the power of God."
+  },
+  {
+    "id": "2027-11-Preschool Children",
+    "year": 2027,
+    "week": 11,
+    "date": "2027-03-14",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 22:37, NASB",
+    "text": "You shall love the Lord your God with all your heart and with all your soul and with all your mind."
+  },
+  {
+    "id": "2027-12-Preschool Children",
+    "year": 2027,
+    "week": 12,
+    "date": "2027-03-21",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 23:11, NASB",
+    "text": "The greatest among you shall be your servant."
+  },
+  {
+    "id": "2027-13-Preschool Children",
+    "year": 2027,
+    "week": 13,
+    "date": "2027-03-28",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 23:28, NASB",
+    "text": "You appear righteous to others, but within you are full of hypocrisy."
+  },
+  {
+    "id": "2027-14-Preschool Children",
+    "year": 2027,
+    "week": 14,
+    "date": "2027-04-04",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 23:37, NASB",
+    "text": "How often I wanted to gather your children together, and you were not willing!"
+  },
+  {
+    "id": "2027-15-Preschool Children",
+    "year": 2027,
+    "week": 15,
+    "date": "2027-04-11",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 24:12, NASB",
+    "text": "because lawlessness will be increased, the love of many will grow cold."
+  },
+  {
+    "id": "2027-16-Preschool Children",
+    "year": 2027,
+    "week": 16,
+    "date": "2027-04-18",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 25:21, NASB",
+    "text": "Well done, good and faithful servant. You have been faithful over a little."
+  },
+  {
+    "id": "2027-17-Preschool Children",
+    "year": 2027,
+    "week": 17,
+    "date": "2027-04-25",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 25:40, NASB",
+    "text": "As you did it to one of the least of these my brothers, you did it to me."
+  },
+  {
+    "id": "2027-18-Preschool Children",
+    "year": 2027,
+    "week": 18,
+    "date": "2027-05-02",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 26:39, NASB",
+    "text": "My Father, if possible, let this cup pass from me; yet, not as I will, but as you will."
+  },
+  {
+    "id": "2027-19-Preschool Children",
+    "year": 2027,
+    "week": 19,
+    "date": "2027-05-09",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 26:40-41, NASB",
+    "text": "Watch and pray that you may not enter into temptation. The spirit indeed is willing, but the flesh is weak."
+  },
+  {
+    "id": "2027-20-Preschool Children",
+    "year": 2027,
+    "week": 20,
+    "date": "2027-05-16",
+    "audience": "Preschool Children",
+    "type": "Command",
+    "reference": "Matthew 26:52, ESV",
+    "text": "Put your sword back into its place. For all who take the sword will perish by the sword."
+  },
+  {
+    "id": "2027-21-Preschool Children",
+    "year": 2027,
+    "week": 21,
+    "date": "2027-05-23",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 28:5, ESV",
+    "text": "Do not be afraid, for I know that you seek Jesus who was crucified."
+  },
+  {
+    "id": "2027-22-Preschool Children",
+    "year": 2027,
+    "week": 22,
+    "date": "2027-05-30",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 28:9, NASB",
+    "text": "Jesus met them and greeted them. And they took hold of His feet and worshiped Him."
+  },
+  {
+    "id": "2027-23-Preschool Children",
+    "year": 2027,
+    "week": 23,
+    "date": "2027-06-06",
+    "audience": "Preschool Children",
+    "type": "Promise",
+    "reference": "Matthew 28:18, NASB",
+    "text": "All authority in heaven and on earth has been given to me."
+  },
+  {
+    "id": "2027-5-Adults & Youth",
+    "year": 2027,
+    "week": 5,
+    "date": "2027-01-31",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Proverbs 29:23, NASB",
+    "text": "A man's pride will bring him low, but a humble spirit will obtain honor"
+  },
+  {
+    "id": "2027-6-Adults & Youth",
+    "year": 2027,
+    "week": 6,
+    "date": "2027-02-07",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Psalm 96:9, NASB",
+    "text": "Worship the Lord with the beauty of holy lives (TLB)"
+  },
+  {
+    "id": "2027-7-Adults & Youth",
+    "year": 2027,
+    "week": 7,
+    "date": "2027-02-14",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Isaiah 40:31, NASB",
+    "text": "Those who wait for the Lord will gain new strength; they will run and not get tired"
+  },
+  {
+    "id": "2027-8-Adults & Youth",
+    "year": 2027,
+    "week": 8,
+    "date": "2027-02-21",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Proverbs 1:23, NASB",
+    "text": "Turn to my rebuke, I will pour out my Spirit on you, I will make my words known to you"
+  },
+  {
+    "id": "2027-9-Adults & Youth",
+    "year": 2027,
+    "week": 9,
+    "date": "2027-02-28",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Isaiah 43:25, NASB",
+    "text": "I alone, am the one who wipes out your wrongdoings for My own sake"
+  },
+  {
+    "id": "2027-10-Adults & Youth",
+    "year": 2027,
+    "week": 10,
+    "date": "2027-03-07",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Proverbs 8:34, NASB",
+    "text": "Blessed is the one who listens to me, watching daily at my gates"
+  },
+  {
+    "id": "2027-11-Adults & Youth",
+    "year": 2027,
+    "week": 11,
+    "date": "2027-03-14",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Isaiah 46:4, NASB",
+    "text": "Even to your old age I will be the same, and even to your graying years I will carry you"
+  },
+  {
+    "id": "2027-12-Adults & Youth",
+    "year": 2027,
+    "week": 12,
+    "date": "2027-03-21",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Proverbs 15:1, NASB",
+    "text": "A gentle answer turns away wrath, but a harsh word stirs up anger"
+  },
+  {
+    "id": "2027-13-Adults & Youth",
+    "year": 2027,
+    "week": 13,
+    "date": "2027-03-28",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Jeremiah 17:7, NASB",
+    "text": "Blessed is the man who trusts in the Lord, and whose trust is the Lord"
+  },
+  {
+    "id": "2027-14-Adults & Youth",
+    "year": 2027,
+    "week": 14,
+    "date": "2027-04-04",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Jeremiah 7:23, NASB",
+    "text": "Obey My voice, and I will be your God, and you will be My people"
+  },
+  {
+    "id": "2027-15-Adults & Youth",
+    "year": 2027,
+    "week": 15,
+    "date": "2027-04-11",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Habakkuk 3:19, NASB",
+    "text": "The Lord GOD is my strength, and He has made my feet like hinds' feet"
+  },
+  {
+    "id": "2027-16-Adults & Youth",
+    "year": 2027,
+    "week": 16,
+    "date": "2027-04-18",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Isaiah 30:15, NASB",
+    "text": "In repentance and rest you will be saved, in quietness and trust is your strength"
+  },
+  {
+    "id": "2027-17-Adults & Youth",
+    "year": 2027,
+    "week": 17,
+    "date": "2027-04-25",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Zechariah 8:13, NASB",
+    "text": "I will save you that you may become a blessing; do not fear, let your hands be strong"
+  },
+  {
+    "id": "2027-18-Adults & Youth",
+    "year": 2027,
+    "week": 18,
+    "date": "2027-05-02",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Luke 6:38, NASB",
+    "text": "Give, and it will be given to you; they will pour into your lap a good measure"
+  },
+  {
+    "id": "2027-19-Adults & Youth",
+    "year": 2027,
+    "week": 19,
+    "date": "2027-05-09",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Malachi 4:6, NASB",
+    "text": "He will restore the hearts of the fathers to their children and the hearts of the children to their fathers"
+  },
+  {
+    "id": "2027-20-Adults & Youth",
+    "year": 2027,
+    "week": 20,
+    "date": "2027-05-16",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Acts 3:19, NASB",
+    "text": "Repent and return, so that your sins may be wiped away in order that times of refreshing may come from the presence of the Lord"
+  },
+  {
+    "id": "2027-21-Adults & Youth",
+    "year": 2027,
+    "week": 21,
+    "date": "2027-05-23",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Matthew 5:3, NASB",
+    "text": "Blessed are the poor in spirit for theirs is the Kingdom of Heaven"
+  },
+  {
+    "id": "2027-22-Adults & Youth",
+    "year": 2027,
+    "week": 22,
+    "date": "2027-05-30",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Romans 12:10, NASB",
+    "text": "Be devoted to one another in brotherly love; give preference to one another in honor"
+  },
+  {
+    "id": "2027-23-Adults & Youth",
+    "year": 2027,
+    "week": 23,
+    "date": "2027-06-06",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Matthew 6:22, NASB",
+    "text": "The eye is the lamp of the body; so if your eye is clear, your whole body will be full of light"
+  },
+  {
+    "id": "2027-24-Adults & Youth",
+    "year": 2027,
+    "week": 24,
+    "date": "2027-06-13",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "1 Corinthians 6:20, NASB",
+    "text": "You have been bought with a price; therefore glorify God in your body"
+  },
+  {
+    "id": "2027-25-Adults & Youth",
+    "year": 2027,
+    "week": 25,
+    "date": "2027-06-20",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Mark 3:35, NASB",
+    "text": "Whoever does the will of God is My brother and sister and mother"
+  },
+  {
+    "id": "2027-26-Adults & Youth",
+    "year": 2027,
+    "week": 26,
+    "date": "2027-06-27",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "2 Corinthians 2:11, NASB",
+    "text": "We forgive so that no advantage would be taken of us by Satan"
+  },
+  {
+    "id": "2027-27-Adults & Youth",
+    "year": 2027,
+    "week": 27,
+    "date": "2027-07-04",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Mark 9:23, NASB",
+    "text": "All things are possible to the one who believes"
+  },
+  {
+    "id": "2027-28-Adults & Youth",
+    "year": 2027,
+    "week": 28,
+    "date": "2027-07-11",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Galatians 5:26, NASB",
+    "text": "Let us not become boastful, challenging one another, envying one another"
+  },
+  {
+    "id": "2027-29-Adults & Youth",
+    "year": 2027,
+    "week": 29,
+    "date": "2027-07-18",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "John 10:14-15, NASB",
+    "text": "I know My own and My own know Me, even as the Father knows Me and I know the Father"
+  },
+  {
+    "id": "2027-30-Adults & Youth",
+    "year": 2027,
+    "week": 30,
+    "date": "2027-07-25",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Galatians 6:7, NASB",
+    "text": "Do not be deceived, God is not mocked; whatever a man sows he will also reap"
+  },
+  {
+    "id": "2027-31-Adults & Youth",
+    "year": 2027,
+    "week": 31,
+    "date": "2027-08-01",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Acts 1:8, NASB",
+    "text": "You will receive power when the Holy Spirit has come upon you; and you shall be My witnesses"
+  },
+  {
+    "id": "2027-32-Adults & Youth",
+    "year": 2027,
+    "week": 32,
+    "date": "2027-08-08",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Ephesians 4:1, NASB",
+    "text": "Walk in a manner worthy of the calling with which you have been called"
+  },
+  {
+    "id": "2027-33-Adults & Youth",
+    "year": 2027,
+    "week": 33,
+    "date": "2027-08-15",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Acts 13:39, NASB",
+    "text": "Through Him everyone who believes is freed from all things from which you could not be freed"
+  },
+  {
+    "id": "2027-34-Adults & Youth",
+    "year": 2027,
+    "week": 34,
+    "date": "2027-08-22",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Philippians 3:18-19, NASB",
+    "text": "They are enemies of the cross of Christ who set their minds on earthly things"
+  },
+  {
+    "id": "2027-35-Adults & Youth",
+    "year": 2027,
+    "week": 35,
+    "date": "2027-08-29",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Romans 8:11, NASB",
+    "text": "He who raised Christ Jesus from the dead will give life to your mortal bodies through His Spirit"
+  },
+  {
+    "id": "2027-36-Adults & Youth",
+    "year": 2027,
+    "week": 36,
+    "date": "2027-09-05",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Colossians 3:2, NASB",
+    "text": "Set your mind on the things above, not on the things that are on earth"
+  },
+  {
+    "id": "2027-37-Adults & Youth",
+    "year": 2027,
+    "week": 37,
+    "date": "2027-09-12",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Romans 14:17, NASB",
+    "text": "The Kingdom of God is righteousness and peace and joy in the Holy Spirit"
+  },
+  {
+    "id": "2027-38-Adults & Youth",
+    "year": 2027,
+    "week": 38,
+    "date": "2027-09-19",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Colossians 3:23, NASB",
+    "text": "Whatever you do, do your work heartily, as for the Lord rather than for men"
+  },
+  {
+    "id": "2027-39-Adults & Youth",
+    "year": 2027,
+    "week": 39,
+    "date": "2027-09-26",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "1 Corinthians 15:49, NASB",
+    "text": "Just as we have borne the image of the earthly, we will also bear the image of the heavenly"
+  },
+  {
+    "id": "2027-40-Adults & Youth",
+    "year": 2027,
+    "week": 40,
+    "date": "2027-10-03",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Colossians 4:5, NASB",
+    "text": "Conduct yourselves with wisdom toward outsiders, making the most of the opportunity"
+  },
+  {
+    "id": "2027-41-Adults & Youth",
+    "year": 2027,
+    "week": 41,
+    "date": "2027-10-10",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "2 Corinthians 1:22, NASB",
+    "text": "He sealed us and gave us the Spirit in our hearts as a pledge"
+  },
+  {
+    "id": "2027-42-Adults & Youth",
+    "year": 2027,
+    "week": 42,
+    "date": "2027-10-17",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "1 Timothy 1:5, NASB",
+    "text": "The goal of our instruction is love from a pure heart and a good conscience and a sincere faith"
+  },
+  {
+    "id": "2027-43-Adults & Youth",
+    "year": 2027,
+    "week": 43,
+    "date": "2027-10-24",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "2 Corinthians 5:17, NASB",
+    "text": "If anyone is in Christ, he is a new creature; the old things passed away; new things have come"
+  },
+  {
+    "id": "2027-44-Adults & Youth",
+    "year": 2027,
+    "week": 44,
+    "date": "2027-10-31",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "2 Timothy 2:3, NASB",
+    "text": "Suffer hardship with me, as a good soldier of Christ Jesus"
+  },
+  {
+    "id": "2027-45-Adults & Youth",
+    "year": 2027,
+    "week": 45,
+    "date": "2027-11-07",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Galatians 3:2, NASB",
+    "text": "You receive the Spirit by hearing with faith"
+  },
+  {
+    "id": "2027-46-Adults & Youth",
+    "year": 2027,
+    "week": 46,
+    "date": "2027-11-14",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Hebrews 4:11, NASB",
+    "text": "Let us be diligent to enter that rest"
+  },
+  {
+    "id": "2027-47-Adults & Youth",
+    "year": 2027,
+    "week": 47,
+    "date": "2027-11-21",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Ephesians 6:2-3, NASB",
+    "text": "Honor your father and mother so that it may be well with you"
+  },
+  {
+    "id": "2027-48-Adults & Youth",
+    "year": 2027,
+    "week": 48,
+    "date": "2027-11-28",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "Hebrews 6:12, NASB",
+    "text": "Do not be sluggish but imitate those who through faith and patience inherit the promises"
+  },
+  {
+    "id": "2027-49-Adults & Youth",
+    "year": 2027,
+    "week": 49,
+    "date": "2027-12-05",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Philippians 1:20, NASB",
+    "text": "My earnest expectation is that Christ will always be exalted in my body"
+  },
+  {
+    "id": "2027-50-Adults & Youth",
+    "year": 2027,
+    "week": 50,
+    "date": "2027-12-12",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "James 1:22, NASB",
+    "text": "Prove yourselves doers of the word, and not merely hearers who delude themselves"
+  },
+  {
+    "id": "2027-51-Adults & Youth",
+    "year": 2027,
+    "week": 51,
+    "date": "2027-12-19",
+    "audience": "Adults & Youth",
+    "type": "Promise",
+    "reference": "Hebrews 11:40, NASB",
+    "text": "God has provided something better for us"
+  },
+  {
+    "id": "2027-52-Adults & Youth",
+    "year": 2027,
+    "week": 52,
+    "date": "2027-12-26",
+    "audience": "Adults & Youth",
+    "type": "Command",
+    "reference": "1 Peter 5:5, NASB",
+    "text": "All of you, clothe yourselves with humility toward one another"
+  },
+  {
     "id": "2026-1-Adults & Youth",
     "year": 2026,
     "week": 1,

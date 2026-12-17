@@ -59,6 +59,7 @@ function WeeklyAlbum({ year, verses, onBack, onPlay, onPrewarm, onTogglePlayback
   }, [])
 
   const firstVisible = visible[0]
+  const levelCount = new Set(verses.map((verse) => verse.audience)).size
   useEffect(() => {
     onPrewarm(firstVisible ?? null)
   }, [firstVisible, onPrewarm])
@@ -78,7 +79,7 @@ function WeeklyAlbum({ year, verses, onBack, onPlay, onPrewarm, onTogglePlayback
             <h1 ref={headingRef} tabIndex={-1}>{year} Weekly Verses</h1>
             <p>Promises and commands for our church family.</p>
             <p className="weekly-album-meta">
-              {new Set(verses.map((verse) => verse.week)).size} weeks · 3 levels
+              {new Set(verses.map((verse) => verse.week)).size} weeks · {levelCount} {levelCount === 1 ? 'level' : 'levels'}
             </p>
           </div>
           <div className="weekly-album-playback" role="group" aria-label="Album playback controls">
