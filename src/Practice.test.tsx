@@ -150,7 +150,7 @@ describe('practice and recall', () => {
     expect(screen.getByText(/NASB 1995 Scripture text/)).toHaveTextContent('All rights reserved.')
     expect(screen.getByRole('link', { name: 'The Lockman Foundation' })).toHaveAttribute('href', 'https://www.lockman.org/')
     await user.click(screen.getByRole('button', { name: /Listen to verse/ }))
-    expect(view.onListenWeekly).toHaveBeenCalledWith(expect.objectContaining({ week: 1, year: 2026 }))
+    expect(view.onListenWeekly).toHaveBeenCalledWith(expect.objectContaining({ week: 1, year: 2027 }))
     await user.click(screen.getByRole('button', { name: 'Start recording' }))
     expect(await screen.findByText(/Microphone access was denied/)).toBeInTheDocument()
   })
