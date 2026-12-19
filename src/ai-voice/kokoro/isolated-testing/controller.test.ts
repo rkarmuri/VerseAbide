@@ -46,6 +46,23 @@ it('keeps short consecutive sentences in the same synthesis segment', () => {
   ])
 })
 
+it('splits a long passage at nearby punctuation instead of in the middle of a phrase', () => {
+  const firstClause = `${'word '.repeat(20)}word,`
+  const text = `${firstClause} ${'continuing '.repeat(12)}to the end.`
+  const segments = splitPassage(text)
+  expect(segments[0].text).toBe(firstClause)
+  expect(segments.map(segment => segment.text).join(' ')).toBe(text)
+  expect(segments.every(segment => segment.text.length <= 150)).toBe(true)
+})
+
+it('falls back to word boundaries when no nearby punctuation exists', () => {
+  const text = 'word '.repeat(65).trim()
+  const segments = splitPassage(text)
+  expect(segments.map(segment => segment.text).join(' ')).toBe(text)
+  expect(segments.every(segment => segment.text.length <= 150)).toBe(true)
+  expect(() => splitPassage('a'.repeat(151))).toThrow('A word is too long to synthesize safely.')
+})
+
 it('keeps the initialized inference worker while a fresh download worker activates a replacement', async () => {
   const controller = new ExperimentalController(TEST_PUBLIC_KEY_SPKI, () => new Worker('fixture'))
   const initializing = controller.initialize()

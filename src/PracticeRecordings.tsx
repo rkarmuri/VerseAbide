@@ -106,13 +106,13 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
     const dialog = dialogRef.current
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
-    slideDialogIn(dialog)
+    slideDialogIn(dialog, window.matchMedia?.('(max-width: 760px)').matches ? 360 : 280)
     return () => { if (dialog.open && typeof dialog.close === 'function') dialog.close() }
   }, [selected])
 
   function closeSelected() {
     const dialog = dialogRef.current
-    if (dialog?.open) slideDialogOut(dialog, () => setSelected(null))
+    if (dialog?.open) slideDialogOut(dialog, () => setSelected(null), window.matchMedia?.('(max-width: 760px)').matches ? 280 : 220)
     else setSelected(null)
   }
 
@@ -222,7 +222,7 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
       ) : <p className="practice-empty">No recordings {filter === 'all' ? 'saved yet' : filter === 'week' ? 'this week' : 'this month'}.</p>}
       <p className="practice-retention">Recordings expire after <strong>30 days</strong> and are deleted while the app is open or the next time it opens. Recall marks remain.</p>
       {selected && (
-        <dialog ref={dialogRef} className="practice-actions-dialog" aria-labelledby="practice-actions-title" onCancel={(event) => { event.preventDefault(); if (!busy) closeSelected() }}>
+        <dialog ref={dialogRef} className="practice-actions-dialog" aria-labelledby="practice-actions-title" onCancel={(event) => { event.preventDefault(); if (!busy) closeSelected() }} onClick={(event) => { if (event.target === event.currentTarget && !busy) closeSelected() }}>
           <div className="practice-actions-header"><div><h2 id="practice-actions-title">{selected.name || reference(selected)}</h2><p>{detail(selected)} · {formatTime(selected.duration)}</p></div><button type="button" aria-label="Close recording options" disabled={busy} onClick={() => closeSelected()}>×</button></div>
           {renaming ? (
             <form onSubmit={(event) => void rename(event)} className="practice-rename">

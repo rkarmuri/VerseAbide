@@ -6,8 +6,9 @@ export function ManualAttribution({ translation }: { translation: string }) {
   return <>{notice}{translation.trim().toUpperCase() === 'AMP' && <> <a className="scripture-attribution-link" href="https://www.lockman.org/" target="_blank" rel="noopener noreferrer">www.Lockman.org</a></>}</>
 }
 
-export function ManualTranslationTag({ translation }: { translation: string }) {
+export function ManualTranslationTag({ translation, bracketed = true }: { translation: string; bracketed?: boolean }) {
   const tag = manualTranslationTag(translation)
   if (!tag) return null
-  return <> {tag === 'NET' ? <a href="https://netbible.com/" target="_blank" rel="noopener noreferrer">(NET)</a> : `(${tag})`}</>
+  const label = bracketed ? `(${tag})` : tag
+  return <>{bracketed && ' '}{tag === 'NET' ? <a href="https://netbible.com/" target="_blank" rel="noopener noreferrer">{label}</a> : label}</>
 }

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PracticeRecordings from './PracticeRecordings'
@@ -87,6 +87,23 @@ describe('practice recordings and progress', () => {
     await user.click(screen.getByRole('button', { name: 'Save name' }))
     expect(await screen.findByText(/could not be renamed/)).toBeInTheDocument()
     expect((await readPracticeRecording('treasures', 'one'))?.name).toBeUndefined()
+  })
+
+  it('slides recording options closed before dismissing them on mobile', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 760px)' }))
+    await savePracticeRecording('treasures', 'one', new Blob(['personal']), 12)
+    const user = userEvent.setup()
+    render(<PracticeRecordings treasures={[treasure]} onBack={vi.fn()} onStartPlayback={vi.fn()} />)
+    await user.click(await screen.findByRole('button', { name: 'Options for Psalm 23:1' }))
+    const dialog = screen.getByRole('dialog', { name: 'Psalm 23:1' })
+    const animation = { cancel: vi.fn(), onfinish: null as (() => void) | null }
+    const animate = vi.fn(() => animation)
+    Object.defineProperty(dialog, 'animate', { value: animate, configurable: true })
+    fireEvent.click(dialog)
+    expect(dialog).toHaveClass('is-closing')
+    expect(animate).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ duration: 280 }))
+    act(() => animation.onfinish?.())
+    expect(dialog).not.toBeInTheDocument()
   })
 
   it('shows unique source totals and places each verse at its latest recall date', async () => {

@@ -19,6 +19,7 @@ type Saved = { bookmarks: Bookmark[]; highlights: string[]; fontSize: number; ve
 type Props = {
   active?: boolean
   capturePositionRef?: MutableRefObject<(() => void) | null>
+  restorePagePosition?: boolean
   target: ReferenceTarget | null
   translation?: string
   notice?: string
@@ -57,7 +58,7 @@ function readSaved(): { saved: Saved; error: string } {
   }
 }
 
-function ReferencePage({ active = true, capturePositionRef, target, translation, notice, themeMode, onThemeChange }: Props) {
+function ReferencePage({ active = true, capturePositionRef, restorePagePosition = true, target, translation, notice, themeMode, onThemeChange }: Props) {
   const [initialSaved] = useState(readSaved)
   const [saved, setSaved] = useState(initialSaved.saved)
   const [storageError, setStorageError] = useState(initialSaved.error)
@@ -130,9 +131,11 @@ function ReferencePage({ active = true, capturePositionRef, target, translation,
     const restore = () => {
       const position = readingPosition.current
       if (!position) return
-      const before = window.scrollY
-      window.scrollTo(0, position.y)
-      if (window.scrollY !== before) adjustingScroll.current = true
+      if (restorePagePosition) {
+        const before = window.scrollY
+        window.scrollTo(0, position.y)
+        if (window.scrollY !== before) adjustingScroll.current = true
+      }
       const passage = reader?.querySelector<HTMLElement>('.reference-passage.is-horizontal')
       if (passage && position.x !== null) passage.scrollLeft = position.x
     }
@@ -142,7 +145,7 @@ function ReferencePage({ active = true, capturePositionRef, target, translation,
       if (frame !== null) window.cancelAnimationFrame(frame)
       if (capturePositionRef) capturePositionRef.current = null
     }
-  }, [active, capturePositionRef])
+  }, [active, capturePositionRef, restorePagePosition])
 
   useEffect(() => {
     if (!active || !scrollLocked) return

@@ -16,6 +16,7 @@ const kokoro = vi.hoisted(() => ({
   prepareUpcoming: vi.fn(),
   cancelUpcoming: vi.fn(),
   download: vi.fn(),
+  removeModel: vi.fn(async () => undefined),
   cancelDownload: vi.fn(),
   prepare: vi.fn(async () => undefined),
   activeVersion: vi.fn(async (): Promise<string | null> => null),
@@ -37,6 +38,7 @@ vi.mock('../production/appRuntime', () => ({
     prepareUpcoming = kokoro.prepareUpcoming
     cancelUpcoming = kokoro.cancelUpcoming
     download = kokoro.download
+    removeModel = kokoro.removeModel
     cancelDownload = kokoro.cancelDownload
     prepare = kokoro.prepare
     stop = kokoro.stop
@@ -140,7 +142,7 @@ it('does not repeat downloaded bundle details in a second voice status panel', a
   expect(screen.queryByText(/Bundle kokoro-20261209-v1 is stored on this device/)).not.toBeInTheDocument()
 })
 
-it('keeps successful AI voice setup feedback in the setup dialog', async () => {
+it('shows successful downloads in the summary without a redundant feedback panel', async () => {
   kokoro.download.mockResolvedValueOnce('test-version')
   const user = userEvent.setup()
   render(<App />)
@@ -150,9 +152,37 @@ it('keeps successful AI voice setup feedback in the setup dialog', async () => {
   await user.selectOptions(within(dialog).getByLabelText('Voice engine'), 'kokoro')
   await user.click(within(dialog).getByRole('button', { name: 'Download model' }))
 
-  expect(await within(dialog).findByText(/is verified and stored on this device/)).toBeInTheDocument()
+  expect(await within(dialog).findByText('Downloaded, but not prepared')).toBeInTheDocument()
+  expect(dialog.querySelector('.voice-setup-feedback')).not.toBeInTheDocument()
   await user.click(within(dialog).getByRole('button', { name: 'Close voice setup' }))
   expect(screen.queryByText(/is verified and stored on this device/)).not.toBeInTheDocument()
+})
+
+it('shows model removal in the summary without a redundant feedback panel', async () => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  const setup = screen.getByRole('dialog', { name: 'Voice setup' })
+  await user.selectOptions(within(setup).getByLabelText('Voice engine'), 'kokoro')
+  await user.click(await within(setup).findByRole('button', { name: 'Remove downloaded model' }))
+  await waitFor(() => expect(kokoro.removeModel).toHaveBeenCalledOnce())
+  expect(await within(setup).findByText('AI voice needs setup')).toBeInTheDocument()
+  expect(setup.querySelector('.voice-setup-feedback')).not.toBeInTheDocument()
+})
+
+it('still reports failures when removing the voice model', async () => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  kokoro.removeModel.mockRejectedValueOnce(new Error('Storage unavailable'))
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  const setup = screen.getByRole('dialog', { name: 'Voice setup' })
+  await user.selectOptions(within(setup).getByLabelText('Voice engine'), 'kokoro')
+  await user.click(await within(setup).findByRole('button', { name: 'Remove downloaded model' }))
+  expect(await within(setup).findByText('Kokoro data could not be fully removed: Storage unavailable')).toHaveAttribute('role', 'status')
 })
 
 it('returns home with a celebration after a returning user prepares from the fact prompt', async () => {
@@ -194,7 +224,8 @@ it('does not redirect a first preparation from the fact prompt', async () => {
   const setup = await screen.findByRole('dialog', { name: 'Voice setup' })
   await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
   await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
-  expect(await within(setup).findByText(/Kokoro is ready for local playback/)).toBeInTheDocument()
+  expect(await within(setup).findByText('AI voice is ready')).toBeInTheDocument()
+  expect(setup.querySelector('.voice-setup-feedback')).not.toBeInTheDocument()
   expect(window.localStorage.getItem('verseabide.kokoro-prepared-version.v1')).toBe('test-version')
   expect(window.location.pathname).toBe('/settings')
   expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
@@ -215,7 +246,7 @@ it('does not redirect after the prompted setup is closed and opened normally', a
   const setup = screen.getByRole('dialog', { name: 'Voice setup' })
   await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
   await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
-  expect(await within(setup).findByText(/Kokoro is ready for local playback/)).toBeInTheDocument()
+  expect(await within(setup).findByText('AI voice is ready')).toBeInTheDocument()
   expect(window.location.pathname).toBe('/settings')
   expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
 })
@@ -231,7 +262,7 @@ it('keeps normal Settings preparation in Settings for a returning user', async (
   const setup = screen.getByRole('dialog', { name: 'Voice setup' })
   await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
   await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
-  expect(await within(setup).findByText(/Kokoro is ready for local playback/)).toBeInTheDocument()
+  expect(await within(setup).findByText('AI voice is ready')).toBeInTheDocument()
   expect(window.location.pathname).toBe('/settings')
   expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
 })
@@ -579,24 +610,24 @@ it('shows AI preparation in the player only while Kokoro playback is waiting', a
   await openTreasures(user)
   const dock = screen.getByRole('region', { name: 'Verse playlist player' })
   act(() => onStatus?.({ mode: 'idle', sequence: 0, total: 1, ready: 0, inFlight: true, buffering: false, ttfaMs: null }))
-  expect(within(dock).queryByText('Preparing AI voice…')).not.toBeInTheDocument()
+  expect(within(dock).queryByText('Preparing verse audio…')).not.toBeInTheDocument()
   await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
   act(() => onStatus?.({ mode: 'playing', sequence: 0, total: 1, ready: 0, inFlight: true, buffering: true, ttfaMs: null }))
-  expect(within(dock).getAllByText('Preparing AI voice…').length).toBeGreaterThan(0)
+  expect(within(dock).getAllByText('Preparing verse audio…').length).toBeGreaterThan(0)
   await user.click(within(dock).getByRole('button', { name: /Open player for/ }))
   const player = screen.getByRole('dialog', { name: 'Verse Player' })
-  expect(within(player).getByText('Preparing AI voice…')).toBeInTheDocument()
+  expect(within(player).getByText('Preparing verse audio…')).toBeInTheDocument()
   await user.click(within(player).getByRole('button', { name: 'Player settings' }))
   const settings = screen.getByRole('dialog', { name: 'Player Settings' })
-  expect(within(settings).getByText('Preparing AI voice…')).toBeInTheDocument()
+  expect(within(settings).getByText('Preparing verse audio…')).toBeInTheDocument()
   await user.click(within(settings).getByRole('button', { name: 'Close player settings' }))
   act(() => onStatus?.({ mode: 'playing', sequence: 0, total: 1, ready: 0, inFlight: false, buffering: false, ttfaMs: 100 }))
-  expect(within(player).queryByText('Preparing AI voice…')).not.toBeInTheDocument()
+  expect(within(player).queryByText('Preparing verse audio…')).not.toBeInTheDocument()
   act(() => onStatus?.({ mode: 'playing', sequence: 1, total: 2, ready: 0, inFlight: true, buffering: true, ttfaMs: 100 }))
-  expect(within(player).getByText('Preparing AI voice…')).toBeInTheDocument()
+  expect(within(player).getByText('Preparing verse audio…')).toBeInTheDocument()
   const callbacks = kokoro.play.mock.calls[0][2] as KokoroPlaybackCallbacks
   act(() => callbacks.onError(new Error('Unavailable')))
-  expect(within(player).queryByText('Preparing AI voice…')).not.toBeInTheDocument()
+  expect(within(player).queryByText('Preparing verse audio…')).not.toBeInTheDocument()
   expect(within(player).getByText(/Using your device voice instead/)).toBeInTheDocument()
 })
 

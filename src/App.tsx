@@ -3,6 +3,7 @@ import {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
+  ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -108,6 +109,7 @@ function animatePanel(
   previous: Animation | null,
   onFinish?: () => void,
   fromCurrent = false,
+  duration = 240,
 ): Animation | null {
   const start = opening && !fromCurrent && previous?.playState !== 'running'
     ? 'translateY(100%)'
@@ -123,7 +125,7 @@ function animatePanel(
   }
   const animation = element.animate(
     [{ transform: start }, { transform: opening ? 'translateY(0)' : 'translateY(100%)' }],
-    { duration: 240, easing: opening ? 'ease-out' : 'ease-in', fill: 'forwards' },
+    { duration, easing: opening ? 'ease-out' : 'ease-in', fill: 'forwards' },
   )
   if (onFinish) animation.onfinish = onFinish
   return animation
@@ -630,6 +632,7 @@ function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
   const [referenceOpened, setReferenceOpened] = useState(() => window.location.pathname === '/reference')
   const previousPathname = useRef(pathname)
+  const referenceTargetNavigation = useRef(false)
   const captureReferencePosition = useRef<(() => void) | null>(null)
   const [initialData] = useState(() => {
     const scriptureData = readScriptures()
@@ -804,14 +807,29 @@ function App() {
   }, [])
 
   useLayoutEffect(() => {
-    const leavingReference = previousPathname.current === '/reference' && pathname !== '/reference'
+    if (!isMobileLibrary) return
+    const previous = window.history.scrollRestoration
+    window.history.scrollRestoration = 'manual'
+    return () => { window.history.scrollRestoration = previous }
+  }, [isMobileLibrary])
+
+  useLayoutEffect(() => {
+    const previous = previousPathname.current
+    const openingReferenceTarget = pathname === '/reference' && referenceTargetNavigation.current
     previousPathname.current = pathname
-    if (!leavingReference) return
+    referenceTargetNavigation.current = false
+    if (previous === pathname || openingReferenceTarget || (!isMobileLibrary && previous !== '/reference')) return
     window.scrollTo(0, 0)
     // History navigation can restore its saved position after the route renders.
     const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0))
     return () => window.cancelAnimationFrame(frame)
-  }, [pathname])
+  }, [isMobileLibrary, pathname])
+
+  useLayoutEffect(() => {
+    if (isMobileLibrary && pathname === '/my-verses' && isBrowsingEmptyLibrary && mobileLibraryView === 'folder' && (activeFolderId || isFavoritesView)) {
+      window.scrollTo(0, 0)
+    }
+  }, [activeFolderId, isBrowsingEmptyLibrary, isFavoritesView, isMobileLibrary, mobileLibraryView, pathname])
 
   useEffect(() => {
     let active = true
@@ -960,6 +978,7 @@ function App() {
       id: current.id + 1,
     }))
     closePlayerDialog()
+    referenceTargetNavigation.current = window.location.pathname !== '/reference'
     navigate('/reference')
   }
 
@@ -1153,7 +1172,7 @@ function App() {
           : activeKokoroVersion
             ? { tone: 'needed', title: 'Downloaded, but not prepared', detail: 'Prepare the voice (step 3) each time you open VerseAbide.' }
             : { tone: 'needed', title: 'AI voice needs setup', detail: 'Download the model (step 2), then prepare it (step 3).' }
-  const isPreparingAiVoice = kokoroActiveRef.current && kokoroPlaybackStatus.mode === 'playing' && kokoroPlaybackStatus.buffering
+  const isPreparingVerseAudio = kokoroActiveRef.current && kokoroPlaybackStatus.mode === 'playing' && kokoroPlaybackStatus.buffering
   const allTags = [
     ...new Map(
       scriptures
@@ -2574,7 +2593,7 @@ function App() {
     }
   }
 
-  function closePlayerSettings() {
+  function closePlayerSettings(afterClose?: () => void) {
     const dialog = playerSettingsDialogRef.current
     if (playerSettingsClosingRef.current) return
     playerSettingsClosingRef.current = true
@@ -2586,10 +2605,11 @@ function App() {
       playerSettingsClosingRef.current = false
       setIsPlayerSettingsOpen(false)
       playerSettingsButtonRef.current?.focus()
+      afterClose?.()
     }
     if (dialog?.open) {
       dialog.classList.add('is-closing')
-      playerSettingsAnimationRef.current = animatePanel(dialog, false, playerSettingsAnimationRef.current, finishClosing)
+      playerSettingsAnimationRef.current = animatePanel(dialog, false, playerSettingsAnimationRef.current, finishClosing, false, isMobileLibrary ? 280 : 240)
     } else {
       finishClosing()
     }
@@ -2754,7 +2774,7 @@ function App() {
       const version = await runtime.download(setKokoroDownloadProgress)
       setKokoroModelPrepared(false)
       setActiveKokoroVersion(version)
-      setKokoroStatusMessage(`Kokoro bundle ${version} is verified and stored on this device.`)
+      setKokoroStatusMessage('')
     } catch (error) {
       const failure = error instanceof Error ? error : new Error(String(error))
       setKokoroDownloadProgress(null)
@@ -2778,7 +2798,7 @@ function App() {
     try {
       await runtime.prepare()
       setKokoroModelPrepared(true)
-      setKokoroStatusMessage(`Kokoro is ready for local playback using ${globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? 'two' : 'one'} thread(s).`)
+      setKokoroStatusMessage('')
       try {
         window.localStorage.setItem(KOKORO_PREPARED_VERSION_KEY, activeKokoroVersion)
       } catch {
@@ -2824,7 +2844,7 @@ function App() {
         mode: 'idle', sequence: 0, total: 0, ready: 0,
         inFlight: false, buffering: false, ttfaMs: null,
       })
-      setKokoroStatusMessage('Kokoro model and voice data were removed from this device.')
+      setKokoroStatusMessage('')
     } catch (error) {
       setKokoroStatusMessage(`Kokoro data could not be fully removed: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
@@ -3206,7 +3226,7 @@ function App() {
           />
         )}
         {referenceOpened && (
-          <ReferencePage key={referenceRequest.id} active={pathname === '/reference'} capturePositionRef={captureReferencePosition} target={referenceRequest.target} translation={referenceRequest.translation} notice={referenceRequest.notice} themeMode={themeMode} onThemeChange={chooseTheme} />
+          <ReferencePage key={referenceRequest.id} active={pathname === '/reference'} capturePositionRef={captureReferencePosition} restorePagePosition={!isMobileLibrary} target={referenceRequest.target} translation={referenceRequest.translation} notice={referenceRequest.notice} themeMode={themeMode} onThemeChange={chooseTheme} />
         )}
         {pathname === '/settings' && (
           <section className="destination-page settings-page">
@@ -3604,6 +3624,7 @@ function App() {
                     </button>
                     <FolderActions
                       folder={folder}
+                      isMobile={isMobileLibrary}
                       onRename={() => editFolder(folder)}
                       onDelete={() => requestFolderConfirmation(folder)}
                     />
@@ -3727,6 +3748,7 @@ function App() {
                       <div className="treasure-album-mobile-menu">
                         <FolderActions
                           folder={activeFolder}
+                          isMobile={isMobileLibrary}
                           onRename={() => editFolder(activeFolder)}
                           onDelete={() => requestFolderConfirmation(activeFolder)}
                           onAddVerse={() => setIsAdding(true)}
@@ -3917,6 +3939,7 @@ function App() {
                     {folderListMode !== 'edit' && <VerseOptions
                       scripture={scripture}
                       folders={folders}
+                      isMobile={isMobileLibrary}
                       label="Verse options"
                       describedBy={`library-reference-${index}`}
                       className="verse-list-options"
@@ -4139,7 +4162,7 @@ function App() {
             <svg className="bottom-player-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></svg>
             <span className="bottom-player-track-copy">
               <span className="bottom-player-now-playing" id="bottom-player-status">
-                <span>{isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
+                <span>{isPreparingVerseAudio ? 'Preparing verse audio…' : player.isPlaying
                   ? (player.isPaused ? 'Playback paused' : 'Now playing')
                   : isSpeaking && activeSpeechRef.current?.scripture.id === playerScripture.id
                     ? 'Now playing'
@@ -4214,7 +4237,7 @@ function App() {
           )}
           {!isPlayerOpen && (
             <p className="visually-hidden" role="status" aria-live={isPlayerOpen ? 'off' : 'polite'}>
-              {isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
+              {isPreparingVerseAudio ? 'Preparing verse audio…' : player.isPlaying
                 ? player.isPaused
                   ? 'Paused'
                   : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
@@ -4346,9 +4369,13 @@ function App() {
                 <p className="expanded-verse-text">
                   {isPracticing && !isRevealed && selectedScripture?.id === playerScripture.id
                     ? 'Take a breath. Say the verse from memory.'
-                    : <>{playerScripture.text}{!playingWeeklyScripture && playerScripture.isManual && <ManualTranslationTag translation={playerScripture.translation} />}</>}
+                    : playerScripture.text}
                 </p>
-                <span className="expanded-translation">{playerScripture.translation}</span>
+                <span className="expanded-translation">
+                  {!playingWeeklyScripture && playerScripture.isManual && manualTranslationTag(playerScripture.translation) === 'NET'
+                    ? <ManualTranslationTag translation={playerScripture.translation} bracketed={false} />
+                    : playerScripture.translation}
+                </span>
               </div>
               </div>
               {playerScripture.copyright && (
@@ -4429,7 +4456,7 @@ function App() {
                 </>
               )}
               <p className="expanded-status" role="status" aria-live={isPlayerSettingsOpen ? 'off' : 'polite'}>
-                {isPreparingAiVoice ? 'Preparing AI voice…' : player.isPlaying
+                {isPreparingVerseAudio ? 'Preparing verse audio…' : player.isPlaying
                   ? player.isPaused
                     ? 'Paused'
                     : `Verse ${player.index + 1} of ${player.scriptureIds.length}`
@@ -4457,11 +4484,14 @@ function App() {
             <div className="player-settings-heading">
               <span className="player-settings-handle" aria-hidden="true" />
               <h2 id="player-settings-title">Player Settings</h2>
-              <button type="button" className="player-settings-close" data-player-settings-close aria-label="Close player settings" onClick={closePlayerSettings}>×</button>
+              <button type="button" className="player-settings-close" data-player-settings-close aria-label="Close player settings" onClick={() => closePlayerSettings()}>×</button>
             </div>
             <div className="player-settings-content">
               <div className="player-settings-links">
-                <button type="button" onClick={() => openPlayerReference(playerScripture)}>
+                <button type="button" onClick={() => {
+                  if (isMobileLibrary && parseReference(playerScripture.reference)) closePlayerSettings(() => openPlayerReference(playerScripture))
+                  else openPlayerReference(playerScripture)
+                }}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
                   Go to reference <span aria-hidden="true">›</span>
                 </button>
@@ -4469,7 +4499,10 @@ function App() {
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg>
                   {favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} <span aria-hidden="true">›</span>
                 </button>
-                <button type="button" onClick={openAiVoiceSetupFromPlayer}>
+                <button type="button" onClick={() => {
+                  if (isMobileLibrary) closePlayerSettings(openAiVoiceSetupFromPlayer)
+                  else openAiVoiceSetupFromPlayer()
+                }}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>
                   AI voice setup <span aria-hidden="true">›</span>
                 </button>
@@ -4500,7 +4533,7 @@ function App() {
               </div>
               {audioMessage && <p className="player-settings-message" role="status">{audioMessage}</p>}
               {storageMessage && <p className="player-settings-message" role="status">{storageMessage}</p>}
-              {isPreparingAiVoice && <p className="player-settings-message" role="status">Preparing AI voice…</p>}
+              {isPreparingVerseAudio && <p className="player-settings-message" role="status">Preparing verse audio…</p>}
             </div>
           </dialog>}
         </dialog>
@@ -5761,9 +5794,64 @@ function copyableVerse(scripture: Scripture) {
     : `“${scripture.text}” — ${scripture.reference} (${scripture.translation})${notice}`
 }
 
-function VerseOptions({ scripture, folders, label, describedBy, className = '', onEdit, onMove, onDelete, onNotice }: {
+function MobileOptionsSheet({ title, onDismiss, children }: {
+  title: string
+  onDismiss: () => void
+  children: (close: (action?: () => void) => void) => ReactNode
+}) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    slideDialogIn(dialog, 360)
+    dialog.querySelector<HTMLButtonElement>('[data-options-close]')?.focus()
+    return () => closeDialogElement(dialog)
+  }, [])
+
+  function close(action?: () => void) {
+    const dialog = dialogRef.current
+    function finish() {
+      closeDialogElement(dialog)
+      onDismiss()
+      action?.()
+    }
+    if (dialog?.open) slideDialogOut(dialog, finish, 280)
+    else finish()
+  }
+
+  return createPortal(
+    <dialog
+      ref={dialogRef}
+      className="mobile-options-sheet"
+      aria-label={title}
+      onCancel={(event) => { event.preventDefault(); close() }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          close()
+        }
+      }}
+      onClick={(event) => { if (event.target === event.currentTarget) close() }}
+    >
+      <header className="mobile-options-heading">
+        <span className="mobile-options-handle" aria-hidden="true" />
+        <h2>{title}</h2>
+        <button type="button" aria-label="Close options" data-options-close onClick={() => close()}>×</button>
+      </header>
+      <div className="mobile-options-actions">{children(close)}</div>
+    </dialog>,
+    document.body,
+  )
+}
+
+function VerseOptions({ scripture, folders, isMobile, label, describedBy, className = '', onEdit, onMove, onDelete, onNotice }: {
   scripture: Scripture
   folders: ScriptureFolder[]
+  isMobile: boolean
   label: string
   describedBy?: string
   className?: string
@@ -5781,7 +5869,7 @@ function VerseOptions({ scripture, folders, label, describedBy, className = '', 
   const otherFolders = folders.filter((folder) => folder.id !== scripture.folderId)
 
   useEffect(() => {
-    if (!open) return
+    if (!open || isMobile) return
     menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
     function dismiss(event: PointerEvent) {
       if (event.target instanceof Node && !actionsRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) {
@@ -5802,10 +5890,9 @@ function VerseOptions({ scripture, folders, label, describedBy, className = '', 
       document.removeEventListener('scroll', dismissOnScroll, true)
       window.removeEventListener('resize', dismissOnScroll)
     }
-  }, [open])
+  }, [isMobile, open])
 
   async function copyVerse() {
-    setOpen(false)
     try {
       await navigator.clipboard.writeText(copyableVerse(scripture))
       onNotice(`Copied ${scripture.reference}.`)
@@ -5814,13 +5901,36 @@ function VerseOptions({ scripture, folders, label, describedBy, className = '', 
     }
   }
 
+  function dismiss() {
+    setOpen(false)
+    setMoving(false)
+    buttonRef.current?.focus()
+  }
+
+  function renderActions(close: (action?: () => void) => void) {
+    return (
+      <>
+        {scripture.isManual && <button type="button" onClick={() => close(onEdit)}>Edit verse</button>}
+        <button type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>Move to another folder</button>
+        {moving && (
+          <div className="playlist-track-move-list" aria-label="Choose a folder">
+            {otherFolders.length > 0 ? otherFolders.map((folder) => (
+              <button type="button" key={folder.id} onClick={() => close(() => onMove(folder.id))}>{folder.name}</button>
+            )) : <p>Create another folder to move verses.</p>}
+          </div>
+        )}
+        {scripture.folderId && <button type="button" onClick={() => close(() => onMove(null))}>Remove from this folder</button>}
+        <button type="button" onClick={() => close(() => void copyVerse())}>Copy verse / reference</button>
+        <button className="is-danger" type="button" onClick={() => close(onDelete)}>Delete verse</button>
+      </>
+    )
+  }
+
   return (
     <div ref={actionsRef} className={`playlist-track-actions ${className}`} onKeyDown={(event) => {
-      if (event.key === 'Escape' && open) {
+      if (event.key === 'Escape' && open && !isMobile) {
         event.stopPropagation()
-        setOpen(false)
-        setMoving(false)
-        buttonRef.current?.focus()
+        dismiss()
       }
     }}>
       <button
@@ -5829,6 +5939,7 @@ function VerseOptions({ scripture, folders, label, describedBy, className = '', 
         type="button"
         aria-label={label}
         aria-describedby={describedBy}
+        aria-haspopup={isMobile ? 'dialog' : undefined}
         aria-expanded={open}
         onClick={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect()
@@ -5846,20 +5957,10 @@ function VerseOptions({ scripture, folders, label, describedBy, className = '', 
       >
         <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="4" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="10" cy="16" r="1.5" /></svg>
       </button>
-      {open && position && createPortal(
+      {open && isMobile && <MobileOptionsSheet title={`Options for ${scripture.reference}`} onDismiss={dismiss}>{renderActions}</MobileOptionsSheet>}
+      {open && !isMobile && position && createPortal(
         <div ref={menuRef} className="playlist-track-menu" style={position}>
-          {scripture.isManual && <button type="button" onClick={() => { setOpen(false); buttonRef.current?.focus(); onEdit() }}>Edit verse</button>}
-          <button type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>Move to another folder</button>
-          {moving && (
-            <div className="playlist-track-move-list" aria-label="Choose a folder">
-              {otherFolders.length > 0 ? otherFolders.map((folder) => (
-                <button type="button" key={folder.id} onClick={() => { setOpen(false); setMoving(false); onMove(folder.id) }}>{folder.name}</button>
-              )) : <p>Create another folder to move verses.</p>}
-            </div>
-          )}
-          {scripture.folderId && <button type="button" onClick={() => { setOpen(false); buttonRef.current?.focus(); onMove(null) }}>Remove from this folder</button>}
-          <button type="button" onClick={() => void copyVerse()}>Copy verse / reference</button>
-          <button className="is-danger" type="button" onClick={() => { setOpen(false); buttonRef.current?.focus(); onDelete() }}>Delete verse</button>
+          {renderActions((action) => { dismiss(); action?.() })}
         </div>,
         document.body,
       )}
@@ -6227,19 +6328,20 @@ function FolderDetailsDialog({
 
 type FolderActionsProps = {
   folder: ScriptureFolder
+  isMobile: boolean
   onRename: () => void
   onDelete: () => void
   onAddVerse?: () => void
   albumMenu?: boolean
 }
 
-function FolderActions({ folder, onRename, onDelete, onAddVerse, albumMenu = false }: FolderActionsProps) {
+function FolderActions({ folder, isMobile, onRename, onDelete, onAddVerse, albumMenu = false }: FolderActionsProps) {
   const [isOpen, setIsOpen] = useState(false)
   const actionsRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || isMobile) return
     function dismiss(event: PointerEvent) {
       if (event.target instanceof Node && !actionsRef.current?.contains(event.target)) {
         setIsOpen(false)
@@ -6247,11 +6349,21 @@ function FolderActions({ folder, onRename, onDelete, onAddVerse, albumMenu = fal
     }
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
-  }, [isOpen])
+  }, [isMobile, isOpen])
 
   function close() {
     setIsOpen(false)
     buttonRef.current?.focus()
+  }
+
+  function renderActions(dismiss: (action?: () => void) => void) {
+    return (
+      <>
+        <button type="button" onClick={() => dismiss(onRename)}>{albumMenu ? 'Rename folder' : 'Rename'}</button>
+        {onAddVerse && <button type="button" onClick={() => dismiss(onAddVerse)}>Add verse</button>}
+        <button type="button" className="is-danger" aria-label={`Delete ${folder.name} folder`} onClick={() => dismiss(onDelete)}>{albumMenu ? 'Delete folder' : 'Delete'}</button>
+      </>
+    )
   }
 
   return (
@@ -6259,13 +6371,13 @@ function FolderActions({ folder, onRename, onDelete, onAddVerse, albumMenu = fal
       className={`folder-actions${isOpen ? ' is-open' : ''}`}
       ref={actionsRef}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && isOpen) {
+        if (event.key === 'Escape' && isOpen && !isMobile) {
           event.stopPropagation()
           close()
         }
       }}
       onBlur={(event) => {
-        if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+        if (!isMobile && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           setIsOpen(false)
         }
       }}
@@ -6275,6 +6387,7 @@ function FolderActions({ folder, onRename, onDelete, onAddVerse, albumMenu = fal
         className="folder-actions-button"
         type="button"
         aria-label={`${albumMenu ? 'Album options for' : 'Options for'} ${folder.name} folder`}
+        aria-haspopup={isMobile ? 'dialog' : undefined}
         aria-expanded={isOpen}
         onClick={() => {
           setIsOpen((open) => !open)
@@ -6286,20 +6399,10 @@ function FolderActions({ folder, onRename, onDelete, onAddVerse, albumMenu = fal
           <circle cx="16" cy="10" r="1.5" />
         </svg>
       </button>
-      {isOpen && (
+      {isOpen && isMobile && <MobileOptionsSheet title={`${folder.name} options`} onDismiss={close}>{renderActions}</MobileOptionsSheet>}
+      {isOpen && !isMobile && (
         <div className="folder-action-menu">
-          <button type="button" onClick={() => {
-            close()
-            onRename()
-          }}>{albumMenu ? 'Rename folder' : 'Rename'}</button>
-          {onAddVerse && <button type="button" onClick={() => {
-            close()
-            onAddVerse()
-          }}>Add verse</button>}
-          <button type="button" aria-label={`Delete ${folder.name} folder`} onClick={() => {
-            close()
-            onDelete()
-          }}>{albumMenu ? 'Delete folder' : 'Delete'}</button>
+          {renderActions((action) => { close(); action?.() })}
         </div>
       )}
     </div>
