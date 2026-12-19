@@ -35,14 +35,14 @@ async function initialize(threads: ThreadCount, publicKey: string): Promise<stri
     networkDisabled = true
   }
   const json = (path: string): unknown => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(required(data, path)))
+  const gold = json('data/misaki/us_gold.json')
+  if (typeof gold !== 'object' || gold === null || Array.isArray(gold)) {
+    throw new Error('Invalid English pronunciation dictionary.')
+  }
   const phonemize = await createEnglishG2P({
     json: async name => {
-      const value = json(`data/misaki/${name}`)
-      if (name !== 'us_gold.json') return value
-      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        throw new Error('Invalid English pronunciation dictionary.')
-      }
-      return { ...value, jobe: 'ʤˈOb' }
+      if (name === 'us_gold.json') return { ...gold, jobe: 'ʤˈOb' }
+      return json(`data/misaki/${name}`)
     },
     binary: async name => required(data, `data/misaki/${name}`),
   })('us')
@@ -66,7 +66,18 @@ async function initialize(threads: ThreadCount, publicKey: string): Promise<stri
     await session.release()
     throw new Error('ONNX Runtime could not initialize with the requested thread count.')
   }
-  state = { session, phonemize: text => phonemize(text.replace(/\bJob\b/g, 'Jobe')), vocab, voices }
+  state = {
+    session,
+    phonemize: text => phonemize(text
+      .replace(/\b[A-Z]+(?:[ \t]+[A-Z]+)+\b/g, phrase => phrase.replace(/\b[A-Z]{2,}\b/g, word => (
+        word !== 'JOB' && !Object.prototype.hasOwnProperty.call(gold, word) && Object.prototype.hasOwnProperty.call(gold, word.toLowerCase())
+          ? word.toLowerCase()
+          : word
+      )))
+      .replace(/\bJob\b/g, 'Jobe')),
+    vocab,
+    voices,
+  }
   return bundle.version
 }
 

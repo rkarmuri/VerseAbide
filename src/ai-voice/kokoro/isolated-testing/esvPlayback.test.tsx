@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../../../App'
 import weeklySchedule from '../../../weeklySchedule.json'
+import * as bibleFacts from '../../../bibleFacts'
 import type { KokoroPlaybackCallbacks } from '../production/appRuntime'
 import type { PlaybackStatus } from '../production/controller'
 
@@ -152,6 +153,129 @@ it('keeps successful AI voice setup feedback in the setup dialog', async () => {
   expect(await within(dialog).findByText(/is verified and stored on this device/)).toBeInTheDocument()
   await user.click(within(dialog).getByRole('button', { name: 'Close voice setup' }))
   expect(screen.queryByText(/is verified and stored on this device/)).not.toBeInTheDocument()
+})
+
+it('returns home with a celebration after a returning user prepares from the fact prompt', async () => {
+  const version = 'test-version'
+  kokoro.activeVersion.mockResolvedValue(version)
+  kokoro.prepare.mockRejectedValueOnce(new Error('Preparation failed'))
+  vi.spyOn(bibleFacts, 'loadRandomBibleFact').mockResolvedValue({ id: 'one', text: 'A Bible fact.', reference: '' })
+  window.history.replaceState(null, '', '/verses')
+  window.localStorage.setItem('verseabide.speech-engine.v1', 'kokoro')
+  window.localStorage.setItem('verseabide.kokoro-prepared-version.v1', version)
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('button', { name: /Set up AI Voice/ }))
+  const setup = await screen.findByRole('dialog', { name: 'Voice setup' })
+  await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
+  expect(await within(setup).findByText(/Kokoro could not be prepared/)).toBeInTheDocument()
+  expect(window.location.pathname).toBe('/settings')
+
+  await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
+  const celebration = await screen.findByRole('dialog', { name: 'Your AI voice is ready!' })
+  expect(window.location.pathname).toBe('/')
+  expect(screen.getByRole('heading', { name: 'Let His Word live in you.' })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'Voice setup' })).not.toBeInTheDocument()
+  await user.click(within(celebration).getByRole('button', { name: /Explore VerseAbide/ }))
+  expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
+})
+
+it('does not redirect a first preparation from the fact prompt', async () => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  vi.spyOn(bibleFacts, 'loadRandomBibleFact').mockResolvedValue({ id: 'one', text: 'A Bible fact.', reference: '' })
+  window.history.replaceState(null, '', '/verses')
+  window.localStorage.setItem('verseabide.speech-engine.v1', 'kokoro')
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('button', { name: /Set up AI Voice/ }))
+  const setup = await screen.findByRole('dialog', { name: 'Voice setup' })
+  await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
+  expect(await within(setup).findByText(/Kokoro is ready for local playback/)).toBeInTheDocument()
+  expect(window.localStorage.getItem('verseabide.kokoro-prepared-version.v1')).toBe('test-version')
+  expect(window.location.pathname).toBe('/settings')
+  expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
+})
+
+it('does not redirect after the prompted setup is closed and opened normally', async () => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  vi.spyOn(bibleFacts, 'loadRandomBibleFact').mockResolvedValue({ id: 'one', text: 'A Bible fact.', reference: '' })
+  window.history.replaceState(null, '', '/verses')
+  window.localStorage.setItem('verseabide.speech-engine.v1', 'kokoro')
+  window.localStorage.setItem('verseabide.kokoro-prepared-version.v1', 'test-version')
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('button', { name: /Set up AI Voice/ }))
+  await closeVoiceSetup(user)
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  const setup = screen.getByRole('dialog', { name: 'Voice setup' })
+  await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
+  expect(await within(setup).findByText(/Kokoro is ready for local playback/)).toBeInTheDocument()
+  expect(window.location.pathname).toBe('/settings')
+  expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
+})
+
+it('keeps normal Settings preparation in Settings for a returning user', async () => {
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  window.localStorage.setItem('verseabide.speech-engine.v1', 'kokoro')
+  window.localStorage.setItem('verseabide.kokoro-prepared-version.v1', 'test-version')
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  const setup = screen.getByRole('dialog', { name: 'Voice setup' })
+  await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
+  expect(await within(setup).findByText(/Kokoro is ready for local playback/)).toBeInTheDocument()
+  expect(window.location.pathname).toBe('/settings')
+  expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
+})
+
+it('does not redirect if the prompted setup is closed while preparation is in progress', async () => {
+  let finishPreparation: () => void = () => {}
+  kokoro.prepare.mockImplementationOnce(() => new Promise((resolve) => { finishPreparation = () => resolve(undefined) }))
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  vi.spyOn(bibleFacts, 'loadRandomBibleFact').mockResolvedValue({ id: 'one', text: 'A Bible fact.', reference: '' })
+  window.history.replaceState(null, '', '/verses')
+  window.localStorage.setItem('verseabide.speech-engine.v1', 'kokoro')
+  window.localStorage.setItem('verseabide.kokoro-prepared-version.v1', 'test-version')
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('button', { name: /Set up AI Voice/ }))
+  const setup = await screen.findByRole('dialog', { name: 'Voice setup' })
+  await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
+  await closeVoiceSetup(user)
+  await act(async () => finishPreparation())
+  expect(window.location.pathname).toBe('/settings')
+  expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
+})
+
+it('does not redirect if the user switches to device voice during preparation', async () => {
+  let finishPreparation: () => void = () => {}
+  kokoro.prepare.mockImplementationOnce(() => new Promise((resolve) => { finishPreparation = () => resolve(undefined) }))
+  kokoro.activeVersion.mockResolvedValue('test-version')
+  vi.spyOn(bibleFacts, 'loadRandomBibleFact').mockResolvedValue({ id: 'one', text: 'A Bible fact.', reference: '' })
+  window.history.replaceState(null, '', '/verses')
+  window.localStorage.setItem('verseabide.speech-engine.v1', 'kokoro')
+  window.localStorage.setItem('verseabide.kokoro-prepared-version.v1', 'test-version')
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('button', { name: /Set up AI Voice/ }))
+  const setup = await screen.findByRole('dialog', { name: 'Voice setup' })
+  await waitFor(() => expect(within(setup).getByRole('button', { name: 'Prepare local voice' })).toBeEnabled())
+  await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
+  await user.selectOptions(within(setup).getByLabelText('Voice engine'), 'native')
+  await act(async () => finishPreparation())
+  expect(window.location.pathname).toBe('/settings')
+  expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
 })
 
 it('warns when selected AI voice needs setup and opens voice setup from the player', async () => {

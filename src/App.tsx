@@ -46,6 +46,7 @@ import { readRenamedPreference } from './legacyStorage'
 import verseAbideIcon from './assets/VerseAbide Favicon.png'
 import { closeDialogElement, slideDialogIn, slideDialogOut } from './dialogMotion'
 import AiVoiceFactDialog from './AiVoiceFactDialog'
+import AiVoiceReadyDialog from './AiVoiceReadyDialog'
 import { loadRandomBibleFact, type BibleFact } from './bibleFacts'
 import './App.css'
 
@@ -277,6 +278,7 @@ const FOLDERS_KEY = 'scripture-memory.folders.v1'
 const VOICE_KEY = 'scripture-memory.voice.v1'
 const SPEECH_ENGINE_KEY = 'verseabide.speech-engine.v1'
 const KOKORO_VOICE_KEY = 'verseabide.kokoro-voice.v1'
+const KOKORO_PREPARED_VERSION_KEY = 'verseabide.kokoro-prepared-version.v1'
 const PLAYBACK_SPEED_KEY = 'verseabide.playback-speed.v1'
 const FAVORITES_KEY = 'verseabide.favorites.v1'
 const THEME_KEY = 'verseabide.theme.v1'
@@ -431,6 +433,14 @@ function readVoicePreference(): { voiceURI: string; error: string | null } {
       voiceURI: '',
       error: 'Your preferred voice could not be loaded from browser storage.',
     }
+  }
+}
+
+function readPreparedKokoroVersion(): { version: string | null; error: string | null } {
+  try {
+    return { version: window.localStorage.getItem(KOKORO_PREPARED_VERSION_KEY), error: null }
+  } catch {
+    return { version: null, error: 'Your previous AI voice setup could not be read from browser storage.' }
   }
 }
 
@@ -627,19 +637,22 @@ function App() {
     const voicePreference = readVoicePreference()
     const themePreference = readThemePreference()
     const favorites = readFavorites()
+    const preparedKokoro = readPreparedKokoroVersion()
     return {
       scriptures: scriptureData.scriptures,
       folders: folderData.folders,
       voiceURI: voicePreference.voiceURI,
       themeMode: themePreference.mode,
       favorites: favorites.ids,
+      preparedKokoroVersion: preparedKokoro.version,
       favoritesError: favorites.error,
       error:
         scriptureData.error ??
         folderData.error ??
         voicePreference.error ??
         themePreference.error ??
-        favorites.error,
+        favorites.error ??
+        preparedKokoro.error,
     }
   })
   const [scriptures, setScriptures] = useState(initialData.scriptures)
@@ -672,7 +685,9 @@ function App() {
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('app')
   const [aiVoiceFact, setAiVoiceFact] = useState<BibleFact | null>(null)
+  const [isAiVoiceReadyOpen, setIsAiVoiceReadyOpen] = useState(false)
   const aiVoicePromptHandledRef = useRef(false)
+  const aiVoicePromptSetupRef = useRef(false)
   const [editingFolder, setEditingFolder] = useState<ScriptureFolder | null>(null)
   const [verseConfirmation, setVerseConfirmation] = useState<
     | { action: 'remove-folder' | 'delete'; scripture: Scripture }
@@ -772,6 +787,7 @@ function App() {
 
   useEffect(() => {
     const handlePopState = () => {
+      if (window.location.pathname !== '/settings') aiVoicePromptSetupRef.current = false
       if (previousPathname.current === '/reference' && window.location.pathname !== '/reference') captureReferencePosition.current?.()
       if (window.location.pathname === '/reference') setReferenceOpened(true)
       if (window.location.pathname !== '/my-verses') setIsBrowsingAllTopics(false)
@@ -912,6 +928,7 @@ function App() {
 
   function navigate(path: Destination) {
     if (window.location.pathname === path) return
+    if (path !== '/settings') aiVoicePromptSetupRef.current = false
     if (window.location.pathname === '/reference') captureReferencePosition.current?.()
     if (path === '/reference') setReferenceOpened(true)
     if (path !== '/my-verses') setIsBrowsingAllTopics(false)
@@ -1218,12 +1235,14 @@ function App() {
 
   function openAiVoiceSetupFromPrompt() {
     setAiVoiceFact(null)
+    aiVoicePromptSetupRef.current = true
     navigate('/settings')
     setSettingsCategory('voices')
     setIsVoiceSetupOpen(true)
   }
 
   function closeVoiceSetup() {
+    aiVoicePromptSetupRef.current = false
     const dialog = voiceSetupDialogRef.current
     function finishClosing() {
       closeDialogElement(dialog)
@@ -2689,6 +2708,7 @@ function App() {
       return
     }
     stopPlaylist()
+    if (engine !== 'kokoro') aiVoicePromptSetupRef.current = false
     setSpeechEngine(engine)
     try {
       window.localStorage.setItem(SPEECH_ENGINE_KEY, engine)
@@ -2759,6 +2779,19 @@ function App() {
       await runtime.prepare()
       setKokoroModelPrepared(true)
       setKokoroStatusMessage(`Kokoro is ready for local playback using ${globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? 'two' : 'one'} thread(s).`)
+      try {
+        window.localStorage.setItem(KOKORO_PREPARED_VERSION_KEY, activeKokoroVersion)
+      } catch {
+        setStorageMessage('Your AI voice is ready, but its setup history could not be saved on this device.')
+      }
+      if (aiVoicePromptSetupRef.current && initialData.preparedKokoroVersion === activeKokoroVersion &&
+          window.location.pathname === '/settings') {
+        aiVoicePromptSetupRef.current = false
+        closeDialogElement(voiceSetupDialogRef.current)
+        setIsVoiceSetupOpen(false)
+        navigate('/')
+        setIsAiVoiceReadyOpen(true)
+      }
     } catch (error) {
       setKokoroStatusMessage(`Kokoro could not be prepared: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
@@ -2782,6 +2815,11 @@ function App() {
     try {
       await runtime.removeModel()
       setActiveKokoroVersion(null)
+      try {
+        window.localStorage.removeItem(KOKORO_PREPARED_VERSION_KEY)
+      } catch {
+        setStorageMessage('The AI voice was removed, but its setup history could not be cleared on this device.')
+      }
       setKokoroPlaybackStatus({
         mode: 'idle', sequence: 0, total: 0, ready: 0,
         inFlight: false, buffering: false, ttfaMs: null,
@@ -4612,6 +4650,12 @@ function App() {
       )}
       {aiVoiceFact && (
         <AiVoiceFactDialog fact={aiVoiceFact} onSetup={openAiVoiceSetupFromPrompt} onDismiss={() => setAiVoiceFact(null)} />
+      )}
+      {isAiVoiceReadyOpen && (
+        <AiVoiceReadyDialog onDismiss={() => {
+          setIsAiVoiceReadyOpen(false)
+          document.querySelector<HTMLAnchorElement>('a[aria-label="VerseAbide home"]')?.focus()
+        }} />
       )}
       <footer className="page-footer">
         <span>YOUR WORDS. YOUR PACE.</span>

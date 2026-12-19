@@ -95,6 +95,36 @@ it('uses a Bible-specific Job pronunciation without changing the common word', a
   expect(post.mock.calls[0][0]).toMatchObject({ kind: 'audio' })
 })
 
+it('normalizes uppercase dictionary words in phrases while preserving acronyms and Job', async () => {
+  mocks.load.mockResolvedValue({
+    bundle: { version: 'test' },
+    data: new Map([
+      ['data/tokenizer.json', new TextEncoder().encode('{"model":{"vocab":{"a":1}}}').buffer],
+      ['data/misaki/us_gold.json', new TextEncoder().encode('{"my":"x","friends":"x","live":"x","by":"x","faith":"x","NASA":"x","US":"x","us":"x","job":"x"}').buffer],
+      ['data/af_heart.bin', new Float32Array(512).buffer],
+      ['data/am_michael.bin', new Float32Array(512).buffer],
+      ['vendor/onnx/ort-wasm-simd-threaded.wasm', new ArrayBuffer(4)],
+      ['data/model.onnx', new ArrayBuffer(4)],
+    ]),
+  })
+  receive({ data: { id: 'init', kind: 'initialize', threads: 1, publicKey: TEST_PUBLIC_KEY_SPKI } })
+  await vi.waitFor(() => expect(post).toHaveBeenCalled())
+
+  post.mockClear()
+  receive({ data: {
+    id: 'speech',
+    kind: 'generate',
+    jobId: 'job-1',
+    segmentId: 'segment-0',
+    sequence: 0,
+    text: 'MY FRIENDS LIVE BY FAITH. NASA FBI US JOB. Job, not a job.',
+    voice: 'af_heart',
+  } })
+  await vi.waitFor(() => expect(post).toHaveBeenCalled())
+  expect(mocks.phonemizeInput).toHaveBeenCalledWith('my friends live by faith. NASA FBI US JOB. Jobe, not a job.')
+  expect(post.mock.calls[0][0]).toMatchObject({ kind: 'audio' })
+})
+
 afterEach(() => vi.unstubAllGlobals())
 
 it('rejects two threads without isolation before loading assets', async () => {

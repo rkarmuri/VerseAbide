@@ -41,6 +41,8 @@ The app deploys to Vercel; set both keys in the project settings. `vercel.json` 
 
 Users enable it in **Settings > Open voice setup**: choose Kokoro, download the ~121 MiB bundle once, prepare it, and pick Heart or Michael. Nothing downloads automatically, and device speech stays the default and fallback.
 
+After a successful preparation, returning users who prepare the same bundle from the Bible fact prompt are taken home with a ready message. Normal Settings setup stays on the Settings page. Existing installations establish this preparation history the first time they prepare the voice after this update.
+
 - The bundle version comes from `VITE_KOKORO_BUNDLE_VERSION` (set to `kokoro-20261209-v1` in `.env.production`); other builds keep Kokoro disabled unless it is set.
 - Bundle files are hosted in a public Vercel Blob store, and `vercel.json` rewrites `/experimental/kokoro-tts/` to it. The local `public/experimental/kokoro-tts/` copy is Git-ignored.
 - The app checks the signed manifest and each file's size and SHA-256 before use, and runs inference in a worker.

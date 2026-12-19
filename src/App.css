@@ -4668,8 +4668,13 @@ body:has(.expanded-player[open]) {
 }
 
 :root[data-theme='dark'] .bottom-player {
-  border-color: var(--surface-border);
-  background: var(--surface-alt);
+  --ink: #fff;
+  --muted: #f0f5eb;
+  --text-subtle: #f0f5eb;
+  --green: #e6f4cf;
+  border-color: #9abb97;
+  background: #486e50;
+  box-shadow: 0 -7px 24px rgb(0 0 0 / 32%);
 }
 
 @media (max-width: 480px) {
@@ -5189,8 +5194,8 @@ body:has(.expanded-player[open]) {
   }
 
   :root[data-theme='dark'] .bottom-player {
-    border: 1px solid #3f5742;
-    background: linear-gradient(135deg, #2d4231, #243528);
+    border: 1px solid #9abb97;
+    background: #486e50;
     box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
   }
 
