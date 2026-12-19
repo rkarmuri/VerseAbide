@@ -41,7 +41,7 @@ async function initialize(threads: ThreadCount, publicKey: string): Promise<stri
   }
   const phonemize = await createEnglishG2P({
     json: async name => {
-      if (name === 'us_gold.json') return { ...gold, jobe: 'ʤˈOb' }
+      if (name === 'us_gold.json') return { ...gold, jobe: 'ʤˈOb', live: 'lˈɪv' }
       return json(`data/misaki/${name}`)
     },
     binary: async name => required(data, `data/misaki/${name}`),
@@ -74,6 +74,7 @@ async function initialize(threads: ThreadCount, publicKey: string): Promise<stri
           ? word.toLowerCase()
           : word
       )))
+      .replace(/\bLIVE\b/g, 'live')
       .replace(/\bJob\b/g, 'Jobe')),
     vocab,
     voices,

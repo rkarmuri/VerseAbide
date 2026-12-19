@@ -172,19 +172,28 @@ export function splitPassage(text: string, spokenReference?: string): Segment[] 
     if (sentences.length) sentences[0] = `${reference} ${sentences[0]}`
     else sentences.push(reference)
   }
+  const words = sentences.flatMap(sentence => sentence.trim().split(/\s+/).filter(Boolean))
   const chunks: string[] = []
-  let chunk = ''
-  for (const sentence of sentences) {
-    for (const word of sentence.trim().split(/\s+/).filter(Boolean)) {
-      if (word.length > 150) throw new Error('A word is too long to synthesize safely.')
-      if (chunk && chunk.length + word.length + 1 > 150) {
-        chunks.push(chunk)
-        chunk = ''
-      }
-      chunk = chunk ? `${chunk} ${word}` : word
+  for (let start = 0; start < words.length;) {
+    let end = start
+    let length = 0
+    while (end < words.length && length + words[end].length + (end > start ? 1 : 0) <= 150) {
+      length += words[end].length + (end > start ? 1 : 0)
+      end++
     }
+    if (end === start) throw new Error('A word is too long to synthesize safely.')
+    if (end < words.length) {
+      for (let i = end - 1; i > start; i--) {
+        if (words.slice(start, i + 1).join(' ').length < 90) break
+        if (/[.!?,;:—][\])"'”’]*$/u.test(words[i])) {
+          end = i + 1
+          break
+        }
+      }
+    }
+    chunks.push(words.slice(start, end).join(' '))
+    start = end
   }
-  if (chunk) chunks.push(chunk)
   if (!chunks.length) throw new Error('Enter text to synthesize.')
   return chunks.map((chunk, sequence) => ({ segmentId: `segment-${sequence}`, sequence, text: chunk }))
 }
@@ -472,6 +481,7 @@ export class PlaybackController {
 
   private playReady(): void {
     if (this.mode !== 'playing' || this.active) return
+    if (this.current === 0 && this.segments.length > 1 && !this.ready.has(1)) return
     const url = this.ready.get(this.current)
     if (!url) return
     this.ready.delete(this.current)

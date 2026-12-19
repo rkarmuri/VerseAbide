@@ -341,7 +341,7 @@ it('bounds prepared audio and regenerates an evicted verse', async () => {
   expect(engine.requests).toHaveLength(5)
 })
 
-it('plays the first segment before completion and applies backpressure while paused', async () => {
+it('buffers the first two segments before playback and applies backpressure while paused', async () => {
   player.start(passage, 'af_heart')
   expect(audio.play).toHaveBeenCalledOnce()
   expect(audio.src).toMatch(/^data:audio\/wav;base64,/)
@@ -350,11 +350,13 @@ it('plays the first segment before completion and applies backpressure while pau
   expect(engine.requests[0].segment).toMatchObject({ segmentId: 'segment-0', sequence: 0 })
   engine.requests[0].resolve(new Blob(['first']))
   await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
+  expect(audio.src).toMatch(/^data:audio\/wav;base64,/)
+  expect(state).toMatchObject({ mode: 'playing', buffering: true, ttfaMs: null })
+  engine.requests[1].resolve(new Blob(['second']))
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(3))
   expect(audio.src).toBe('blob:test-0')
   expect(state.ttfaMs).not.toBeNull()
   player.pause()
-  engine.requests[1].resolve(new Blob(['second']))
-  await vi.waitFor(() => expect(engine.requests).toHaveLength(3))
   engine.requests[2].resolve(new Blob(['third']))
   await vi.waitFor(() => expect(state.ready).toBe(2))
   expect(engine.requests).toHaveLength(3)
@@ -366,6 +368,22 @@ it('plays the first segment before completion and applies backpressure while pau
   expect(audio.src).toBe('blob:test-1')
   expect(revoke).toHaveBeenCalledWith('blob:test-0')
   expect(state.ready).toBeLessThanOrEqual(2)
+})
+
+it('keeps buffered audio paused and reports a later segment failure', async () => {
+  player.start(passage, 'af_heart')
+  engine.requests[0].resolve(new Blob(['first']))
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(2))
+  player.pause()
+  engine.requests[1].resolve(new Blob(['second']))
+  await vi.waitFor(() => expect(state).toMatchObject({ mode: 'paused', ready: 2, inFlight: false }))
+  expect(engine.requests).toHaveLength(2)
+  expect(audio.src).toMatch(/^data:audio\/wav;base64,/)
+  player.resume()
+  expect(audio.src).toBe('blob:test-0')
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(3))
+  engine.requests[2].reject(new Error('Synthesis failed'))
+  await vi.waitFor(() => expect(state).toMatchObject({ mode: 'error', message: 'Synthesis failed' }))
 })
 
 it('serializes voice changes and skip, discards stale results, and stops before native handoff', async () => {

@@ -2406,7 +2406,7 @@ describe('VerseAbide application', () => {
     const study = within(screen.getByRole('region', { name: 'Verse study' }))
     expect(study.getByRole('link', { name: '(NET)' })).toHaveAttribute('href', 'https://netbible.com/')
     const player = await openPlayer(user)
-    expect(within(player).getByRole('link', { name: '(NET)' })).toHaveAttribute('href', 'https://netbible.com/')
+    expect(within(player).getByRole('link', { name: 'NET' })).toHaveAttribute('href', 'https://netbible.com/')
     expect(within(player).getByText(/NET Bible, copyright/)).toBeInTheDocument()
     await user.click(within(player).getByRole('button', { name: 'Close player' }))
     const list = within(screen.getByRole('region', { name: 'Verse list' }))
@@ -2415,6 +2415,20 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Copy verse / reference' }))
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('“Example text.” (NET) — John 3:16'))
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('https://netbible.com/'))
+  })
+
+  it.each(['NIV', 'NET'])('shows a manual %s translation only below the player verse text', async (translation) => {
+    seedLibrary([makeScripture({ translation, isManual: true })])
+    renderApp()
+    const player = await openPlayer(user)
+    const card = player.querySelector<HTMLElement>('.expanded-verse-card')
+    if (!card) throw new Error('The player card is missing.')
+    expect(card.querySelector('.expanded-verse-text')).toHaveTextContent(/^The Lord is my shepherd\.$/)
+    expect(card.querySelector('.expanded-translation')).toHaveTextContent(translation)
+    expect(card).not.toHaveTextContent(`(${translation})`)
+    if (translation === 'NET') {
+      expect(within(card).getByRole('link', { name: 'NET' })).toHaveAttribute('href', 'https://netbible.com/')
+    }
   })
 
   it('links the Lockman Foundation in manual AMP notices', () => {
@@ -3657,7 +3671,7 @@ describe('VerseAbide application', () => {
     fireEvent.touchStart(card, { touches: [{ clientX: 200, clientY: 100 }] })
     fireEvent.touchMove(card, { touches: [{ clientX: 200, clientY: 100 }, { clientX: 220, clientY: 100 }] })
     fireEvent.touchEnd(card, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
-    const link = within(card).getByRole('link', { name: '(NET)' })
+    const link = within(card).getByRole('link', { name: 'NET' })
     fireEvent.touchStart(link, { touches: [{ clientX: 200, clientY: 100 }] })
     fireEvent.touchEnd(link, { touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] })
     expect(lastUtterance(speech.synthesis)).toBe(first)

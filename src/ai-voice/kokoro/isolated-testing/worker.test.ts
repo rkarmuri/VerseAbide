@@ -91,7 +91,7 @@ it('uses a Bible-specific Job pronunciation without changing the common word', a
   } })
   await vi.waitFor(() => expect(post).toHaveBeenCalled())
   expect(mocks.phonemizeInput).toHaveBeenCalledWith('The book of Jobe, not a job.')
-  expect(mocks.dictionary).toHaveBeenCalledWith(expect.objectContaining({ jobe: 'ʤˈOb' }))
+  expect(mocks.dictionary).toHaveBeenCalledWith(expect.objectContaining({ jobe: 'ʤˈOb', live: 'lˈɪv' }))
   expect(post.mock.calls[0][0]).toMatchObject({ kind: 'audio' })
 })
 
@@ -122,6 +122,34 @@ it('normalizes uppercase dictionary words in phrases while preserving acronyms a
   } })
   await vi.waitFor(() => expect(post).toHaveBeenCalled())
   expect(mocks.phonemizeInput).toHaveBeenCalledWith('my friends live by faith. NASA FBI US JOB. Jobe, not a job.')
+  expect(post.mock.calls[0][0]).toMatchObject({ kind: 'audio' })
+})
+
+it('uses the living pronunciation for live in all capitalizations without changing lives', async () => {
+  mocks.load.mockResolvedValue({
+    bundle: { version: 'test' },
+    data: new Map([
+      ['data/tokenizer.json', new TextEncoder().encode('{"model":{"vocab":{"a":1}}}').buffer],
+      ['data/misaki/us_gold.json', new TextEncoder().encode('{"live":{"DEFAULT":"lˈIv","VERB":"lˈɪv"},"lives":{"DEFAULT":"lˈIvz","VERB":"lˈɪvz"}}').buffer],
+      ['data/af_heart.bin', new Float32Array(512).buffer],
+      ['data/am_michael.bin', new Float32Array(512).buffer],
+      ['vendor/onnx/ort-wasm-simd-threaded.wasm', new ArrayBuffer(4)],
+      ['data/model.onnx', new ArrayBuffer(4)],
+    ]),
+  })
+  receive({ data: { id: 'init', kind: 'initialize', threads: 1, publicKey: TEST_PUBLIC_KEY_SPKI } })
+  await vi.waitFor(() => expect(post).toHaveBeenCalled())
+
+  post.mockClear()
+  receive({ data: {
+    id: 'speech', kind: 'generate', jobId: 'job-1', segmentId: 'segment-0', sequence: 0,
+    text: 'Live and live. LIVE. Their lives.', voice: 'af_heart',
+  } })
+  await vi.waitFor(() => expect(post).toHaveBeenCalled())
+  expect(mocks.phonemizeInput).toHaveBeenCalledWith('Live and live. live. Their lives.')
+  expect(mocks.dictionary).toHaveBeenCalledWith(expect.objectContaining({
+    live: 'lˈɪv', lives: { DEFAULT: 'lˈIvz', VERB: 'lˈɪvz' },
+  }))
   expect(post.mock.calls[0][0]).toMatchObject({ kind: 'audio' })
 })
 
