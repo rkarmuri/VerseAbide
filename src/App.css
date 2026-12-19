@@ -2078,6 +2078,9 @@ body:has(.expanded-player[open]) {
 .expanded-track-info .expanded-reference-link, .expanded-player .expanded-player-options, .expanded-player .expanded-count-hint { display: none; }
 @media (max-width: 760px) {
   .player-settings-dialog { inset: auto 0 0; width: 100%; max-height: 90dvh; margin: 0; border-radius: 22px 22px 0 0; }
+  .player-settings-dialog[open] { animation-duration: 360ms; }
+  .player-settings-dialog[open]::backdrop { animation-duration: 360ms; }
+  .player-settings-dialog.is-closing::backdrop { animation-duration: 280ms; }
   .player-settings-heading { padding-top: 30px; }
   .player-settings-handle { position: absolute; top: 10px; left: 50%; display: block; width: 42px; height: 4px; border-radius: 999px; background: var(--muted); transform: translateX(-50%); }
   .player-settings-content { padding: 0 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
@@ -5921,6 +5924,41 @@ body:has(.expanded-player[open]) {
 
 dialog[open]:not(.expanded-player)::backdrop { animation: dialog-backdrop-enter 240ms ease-out; }
 dialog[open].is-closing:not(.expanded-player)::backdrop { animation: dialog-backdrop-exit 220ms ease-in forwards; }
+@media (max-width: 760px) {
+  .mobile-options-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 85dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--surface-border);
+    border-radius: 22px 22px 0 0;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 18px 60px rgb(0 0 0 / 25%);
+  }
+  .mobile-options-sheet[open] { display: flex; flex-direction: column; }
+  .mobile-options-sheet::backdrop { background: rgb(0 0 0 / 60%); }
+  dialog[open].mobile-options-sheet::backdrop,
+  dialog[open].practice-actions-dialog::backdrop,
+  dialog[open].player-settings-dialog::backdrop { animation-duration: 360ms; }
+  dialog[open].mobile-options-sheet.is-closing::backdrop,
+  dialog[open].practice-actions-dialog.is-closing::backdrop,
+  dialog[open].player-settings-dialog.is-closing::backdrop { animation-duration: 280ms; }
+  .mobile-options-heading { position: relative; flex: none; padding: 28px 60px 16px; text-align: center; }
+  .mobile-options-heading h2 { margin: 0; overflow-wrap: anywhere; font-family: var(--serif); font-size: 22px; }
+  .mobile-options-handle { position: absolute; top: 10px; left: 50%; width: 42px; height: 4px; border-radius: 999px; background: var(--muted); transform: translateX(-50%); }
+  .mobile-options-heading > button { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--surface-border); border-radius: 50%; background: transparent; color: var(--ink); font-size: 27px; line-height: 1; cursor: pointer; }
+  .mobile-options-actions { min-height: 0; padding: 0 20px calc(20px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
+  .mobile-options-actions > button { display: block; width: 100%; min-height: 52px; padding: 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .mobile-options-actions > button:last-child { border-bottom: 0; }
+  .mobile-options-actions .is-danger { color: #b83c36; }
+  :root[data-theme='dark'] .mobile-options-actions .is-danger { color: #f0a197; }
+  .mobile-options-actions .playlist-track-move-list button { min-height: 44px; padding: 8px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; }
+}
 @media (prefers-reduced-motion: reduce) {
   dialog[open]:not(.expanded-player)::backdrop,
   dialog[open].is-closing:not(.expanded-player)::backdrop { animation: none; }

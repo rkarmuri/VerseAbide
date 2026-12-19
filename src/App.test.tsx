@@ -1081,6 +1081,62 @@ describe('VerseAbide application', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
+  it('restores the browser scroll restoration setting after the mobile app unmounts', () => {
+    useMobileViewport()
+    const previous = window.history.scrollRestoration
+    window.history.scrollRestoration = 'auto'
+    try {
+      const app = renderApp('/')
+      expect(window.history.scrollRestoration).toBe('manual')
+      app.unmount()
+      expect(window.history.scrollRestoration).toBe('auto')
+    } finally {
+      window.history.scrollRestoration = previous
+    }
+  })
+
+  it('resets the page position when navigating between non-Reference pages on mobile', async () => {
+    useMobileViewport()
+    let scrollY = 0
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    vi.mocked(window.scrollTo).mockImplementation((x, y) => {
+      if (typeof x === 'number' && typeof y === 'number') scrollY = y
+    })
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    renderApp('/')
+    const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }))
+    scrollY = 600
+    await user.click(navigation.getByRole('link', { name: 'Weekly Verses' }))
+    expect(scrollY).toBe(0)
+    scrollY = 500
+    await user.click(navigation.getByRole('link', { name: 'Practice' }))
+    expect(scrollY).toBe(0)
+    scrollY = 400
+    act(() => window.history.back())
+    await waitFor(() => expect(window.location.pathname).toBe('/verses'))
+    expect(scrollY).toBe(0)
+  })
+
+  it('opens Reference at the top on mobile instead of restoring its previous page position', async () => {
+    useMobileViewport()
+    mockReferenceProvider()
+    let scrollY = 0
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    vi.mocked(window.scrollTo).mockImplementation((x, y) => {
+      if (typeof x === 'number' && typeof y === 'number') scrollY = y
+    })
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    renderApp('/reference')
+    await screen.findByRole('heading', { name: 'John 15' })
+    scrollY = 850
+    await user.click(screen.getByRole('link', { name: 'Home' }))
+    expect(scrollY).toBe(0)
+    scrollY = 300
+    act(() => window.history.back())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'John 15' })).toBeInTheDocument())
+    expect(scrollY).toBe(0)
+  })
+
   it('scrolls to the top when browser history leaves Reference', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     let frame: FrameRequestCallback | undefined
@@ -1155,6 +1211,19 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('link', { name: 'Reference' }))
     expect(screen.getByRole('heading', { name: 'Romans 8' })).toBeInTheDocument()
     expect(screen.getByText('Romans 8 · WEB')).toBeInTheDocument()
+  })
+
+  it('preserves direct verse navigation to Reference on mobile', async () => {
+    useMobileViewport()
+    mockReferenceProvider()
+    seedLibrary([makeScripture({ reference: 'John 15:2', translation: 'NASB' })])
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderApp()
+    const dialog = await openPlayer(user)
+    scrollTo.mockClear()
+    await user.click(within(dialog).getByRole('button', { name: 'Go to reference' }))
+    expect(await screen.findByRole('button', { name: /^Highlight verse 2:/ })).toHaveAttribute('data-reference-target', 'true')
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 
   it('opens the full verse for excerpt labels and explains an unsupported translation', async () => {
@@ -1734,6 +1803,24 @@ describe('VerseAbide application', () => {
     act(() => animation.onfinish?.())
     expect(settings).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
+  })
+
+  it('finishes closing mobile player settings before opening voice setup', async () => {
+    useMobileViewport()
+    seedLibrary([makeScripture()])
+    renderApp('/my-verses')
+    const player = await openPlayer(user)
+    await user.click(within(player).getByRole('button', { name: 'Player settings' }))
+    const settings = screen.getByRole('dialog', { name: 'Player Settings' })
+    const animation = { cancel: vi.fn(), onfinish: null as (() => void) | null }
+    const animate = vi.fn(() => animation)
+    Object.defineProperty(settings, 'animate', { value: animate, configurable: true })
+    await user.click(within(settings).getByRole('button', { name: /AI voice setup/ }))
+    expect(window.location.pathname).toBe('/my-verses')
+    expect(animate).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ duration: 280 }))
+    act(() => animation.onfinish?.())
+    expect(window.location.pathname).toBe('/settings')
+    expect(screen.getByRole('dialog', { name: 'Voice setup' })).toBeInTheDocument()
   })
 
   it('closes player settings immediately with reduced motion', async () => {
@@ -4229,6 +4316,39 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Explore Scripture by Topic' })).toBeInTheDocument()
   })
 
+  it('opens topic, Favorites, and custom playlists at the top on mobile', async () => {
+    useMobileViewport()
+    seedLibrary([], [{ id: 'custom', name: 'My Collection' }])
+    let scrollY = 0
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    vi.mocked(window.scrollTo).mockImplementation((x, y) => {
+      if (typeof x === 'number' && typeof y === 'number') scrollY = y
+    })
+    window.history.replaceState(null, '', '/my-verses')
+    render(<App />)
+
+    scrollY = 600
+    await user.click(screen.getByRole('button', { name: /^Faith/ }))
+    expect(screen.getByRole('heading', { name: 'Faith' })).toBeInTheDocument()
+    expect(scrollY).toBe(0)
+    scrollY = 400
+    await user.type(screen.getByRole('searchbox', { name: 'Search verses, folders, and tags' }), 'word')
+    expect(scrollY).toBe(400)
+
+    await user.click(screen.getByRole('button', { name: 'My Treasures' }))
+    scrollY = 600
+    await user.click(screen.getByRole('button', { name: /^Favorites/ }))
+    expect(screen.getByRole('heading', { name: 'Favorites', level: 1 })).toBeInTheDocument()
+    expect(scrollY).toBe(0)
+
+    await user.click(screen.getByRole('button', { name: 'My Treasures' }))
+    await user.click(screen.getByRole('button', { name: 'Browse all topics' }))
+    scrollY = 600
+    await user.click(screen.getByRole('button', { name: /^My Collection/ }))
+    expect(screen.getByRole('heading', { name: 'My Collection' })).toBeInTheDocument()
+    expect(scrollY).toBe(0)
+  })
+
   it('bulk deletes only selected mobile folder verses after confirmation', async () => {
     useMobileViewport()
     seedLibrary([
@@ -4874,15 +4994,75 @@ describe('VerseAbide application', () => {
       await user.click(screen.getByRole('button', { name: 'Humility 3' }))
       const options = screen.getByRole('button', { name: 'Album options for Humility folder' })
       await user.click(options)
-      const menu = options.closest('.folder-actions')?.querySelector<HTMLElement>('.folder-action-menu')
-      if (!menu) throw new Error('Album options menu is missing.')
-      expect(within(menu).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      const menu = screen.getByRole('dialog', { name: 'Humility options' })
+      expect(within(menu).getAllByRole('button').slice(1).map((button) => button.textContent)).toEqual([
         'Rename folder',
         'Add verse',
         'Delete folder',
       ])
       await user.click(within(menu).getByRole('button', { name: 'Rename folder' }))
       expect(screen.getByRole('dialog', { name: 'Edit folder' })).toBeInTheDocument()
+    })
+
+    it('waits for the verse options sheet to close before opening an action', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const opener = optionsFor('Beta 2:2')
+      await user.click(opener)
+      const sheet = screen.getByRole('dialog', { name: 'Options for Beta 2:2' })
+      const animation = { cancel: vi.fn(), onfinish: null as (() => void) | null }
+      const animate = vi.fn(() => animation)
+      Object.defineProperty(sheet, 'animate', { value: animate, configurable: true })
+      await user.click(within(sheet).getByRole('button', { name: 'Edit verse' }))
+      expect(sheet).toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'Edit verse' })).not.toBeInTheDocument()
+      expect(animate).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.objectContaining({ duration: 280 }),
+      )
+      act(() => animation.onfinish?.())
+      expect(sheet).not.toBeInTheDocument()
+      const edit = screen.getByRole('dialog', { name: 'Edit verse' })
+      await user.click(within(edit).getByRole('button', { name: 'Cancel' }))
+      expect(opener).toHaveFocus()
+    })
+
+    it('animates the album options sheet closed when its backdrop is clicked', async () => {
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const opener = screen.getByRole('button', { name: 'Album options for Humility folder' })
+      await user.click(opener)
+      const sheet = screen.getByRole('dialog', { name: 'Humility options' })
+      const animation = { cancel: vi.fn(), onfinish: null as (() => void) | null }
+      Object.defineProperty(sheet, 'animate', { value: vi.fn(() => animation), configurable: true })
+      fireEvent.click(sheet)
+      expect(sheet).toHaveClass('is-closing')
+      expect(sheet).toBeInTheDocument()
+      act(() => animation.onfinish?.())
+      expect(sheet).not.toBeInTheDocument()
+      expect(opener).toHaveFocus()
+    })
+
+    it('dismisses the mobile options sheet immediately with reduced motion', async () => {
+      const matchMedia = window.matchMedia
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        ...matchMedia(query),
+        matches: query === '(max-width: 760px)' || query === '(prefers-reduced-motion: reduce)',
+      }))
+      seedPlaylist()
+      renderApp()
+      await user.click(screen.getByRole('button', { name: 'Humility 3' }))
+      const opener = optionsFor('Alpha 1:1')
+      await user.click(opener)
+      const sheet = screen.getByRole('dialog', { name: 'Options for Alpha 1:1' })
+      const animate = vi.fn()
+      Object.defineProperty(sheet, 'animate', { value: animate, configurable: true })
+      await user.keyboard('{Escape}')
+      expect(sheet).not.toBeInTheDocument()
+      expect(animate).not.toHaveBeenCalled()
+      expect(opener).toHaveFocus()
     })
 
     it('lists verses and plays a verse from its list control', async () => {

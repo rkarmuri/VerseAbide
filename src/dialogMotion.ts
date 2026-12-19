@@ -4,19 +4,19 @@ function canAnimate(dialog: HTMLElement) {
   return typeof dialog.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 }
 
-export function slideDialogIn(dialog: HTMLElement) {
+export function slideDialogIn(dialog: HTMLElement, duration = 280) {
   if (!canAnimate(dialog)) return
   animations.get(dialog)?.cancel()
   const animation = dialog.animate(
     [{ transform: `translateY(${window.innerHeight}px)` }, { transform: 'translateY(0)' }],
-    { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
   )
   animations.set(dialog, animation)
 }
 
 // Slides the dialog down off-screen; the caller unmounts or closes it in onFinish.
 // Returns false when the dialog is already closing so callers can ignore repeat requests.
-export function slideDialogOut(dialog: HTMLElement, onFinish: () => void) {
+export function slideDialogOut(dialog: HTMLElement, onFinish: () => void, duration = 220) {
   if (dialog.classList.contains('is-closing')) return false
   dialog.classList.add('is-closing')
   if (!canAnimate(dialog)) {
@@ -27,7 +27,7 @@ export function slideDialogOut(dialog: HTMLElement, onFinish: () => void) {
   animations.get(dialog)?.cancel()
   const animation = dialog.animate(
     [{ transform: start === 'none' ? 'translateY(0)' : start }, { transform: `translateY(${window.innerHeight}px)` }],
-    { duration: 220, easing: 'ease-in', fill: 'forwards' },
+    { duration, easing: 'ease-in', fill: 'forwards' },
   )
   animations.set(dialog, animation)
   animation.onfinish = onFinish
