@@ -242,6 +242,9 @@
   font-size: calc((12px) * var(--font-scale, 1));
 }
 
+.translation-limit-notice p { margin: 0; }
+.translation-limit-notice p + p { margin-top: 6px; }
+
 .workspace {
   display: grid;
   grid-template-columns: 310px minmax(0, 1fr);

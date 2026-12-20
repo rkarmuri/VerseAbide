@@ -89,6 +89,19 @@ describe('practice recordings and progress', () => {
     expect((await readPracticeRecording('treasures', 'one'))?.name).toBeUndefined()
   })
 
+  it('preserves restricted recordings but disables playback and download', async () => {
+    await savePracticeRecording('treasures', 'one', new Blob(['personal']), 12)
+    const user = userEvent.setup()
+    render(<PracticeRecordings treasures={[{ ...treasure, translation: 'TLB' }]} onBack={vi.fn()} onStartPlayback={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: 'Play Psalm 23:1' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Options for Psalm 23:1' }))
+    const dialog = screen.getByRole('dialog', { name: 'Psalm 23:1' })
+    expect(within(dialog).getByRole('button', { name: /Play Recording/ })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: /Save to Device/ })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: /Delete Recording/ })).toBeEnabled()
+    expect(await readPracticeRecording('treasures', 'one')).not.toBeNull()
+  })
+
   it('slides recording options closed before dismissing them on mobile', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 760px)' }))
     await savePracticeRecording('treasures', 'one', new Blob(['personal']), 12)

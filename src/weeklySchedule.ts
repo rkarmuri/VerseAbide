@@ -1,3 +1,5 @@
+import weeklySchedule from './weeklySchedule.json'
+
 export type WeeklyVerse = {
   id: string
   reference: string
@@ -8,6 +10,8 @@ export type WeeklyVerse = {
   year: number
   week: number
 }
+
+export const studySchedule: WeeklyVerse[] = weeklySchedule.filter((verse) => verse.year >= 2027)
 
 export function formatScheduleDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number)

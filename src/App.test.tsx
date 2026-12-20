@@ -533,28 +533,25 @@ describe('VerseAbide application', () => {
     renderApp('/')
 
     expect(
-      screen.getByRole('heading', { name: 'Let His Word live in you.' }),
+      screen.getByRole('heading', { name: 'Welcome to VerseAbide' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'VerseAbide logo' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Begin your journey/ })).toHaveAttribute('href', '/my-verses')
+    expect(screen.getByRole('link', { name: 'Go to My Treasures' })).toHaveAttribute('href', '/my-verses')
     expect(
       screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Explore VerseAbide' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Explore the app' })).not.toBeInTheDocument()
     const aiGuide = screen.getByRole('complementary', { name: 'About the optional AI voice' })
     expect(within(aiGuide).getByRole('link', { name: 'Open AI voice settings' })).toHaveAttribute('href', '/settings')
     expect(aiGuide).toHaveTextContent('download the model once')
     expect(aiGuide).toHaveTextContent('AI may mispronounce words')
     expect(aiGuide).toHaveTextContent('ESV audio and uploaded recordings')
-    expect(screen.getByRole('heading', { name: 'Listen. Reflect. Keep Close. Live It.' })).toBeInTheDocument()
+    expect(screen.queryByText('A daily rhythm with Scripture')).not.toBeInTheDocument()
+    expect(screen.queryByText('Find your place')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'More than remembering words. Living by them.' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Listen' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Reflect' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Keep Close' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Live It' })).toBeInTheDocument()
     for (const reference of ['Colossians 3:16', 'John 15:7', 'Psalm 119:11']) {
       expect(screen.getByRole('heading', { name: reference })).toBeInTheDocument()
-      expect(within(screen.getByRole('region', { name: 'Let His Word live in you.' })).queryByText(reference, { exact: false })).not.toBeInTheDocument()
+      expect(within(screen.getByRole('region', { name: 'Welcome to VerseAbide' })).queryByText(reference, { exact: false })).not.toBeInTheDocument()
     }
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Verse playlist player' })).not.toBeInTheDocument()
@@ -591,7 +588,7 @@ describe('VerseAbide application', () => {
     renderApp('/')
 
     expect(screen.getByRole('heading', { name: 'Three truths for a life with God’s Word' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Listen. Reflect. Keep Close. Live It.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Welcome to VerseAbide' })).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Your scripture library' })).not.toBeInTheDocument()
   })
 
@@ -681,20 +678,59 @@ describe('VerseAbide application', () => {
   })
 
   it.each([
-    ['Weekly Verses', '/verses'],
-    ['My Treasures', '/my-verses'],
-    ['Practice', '/practice'],
-    ['Reference', '/reference'],
-  ])('opens %s from the dashboard', async (title, path) => {
+    ['Study Verses', '/verses', 'Explore Study Verses'],
+    ['My Treasures', '/my-verses', 'Go to My Treasures'],
+    ['Practice', '/practice', 'Go to Practice'],
+    ['Reference', '/reference', 'Open Reference'],
+  ])('opens %s from the dashboard', async (title, path, action) => {
     renderApp('/')
     const explore = screen.getByRole('region', { name: 'Explore VerseAbide' })
-    await user.click(within(explore).getByRole('link', { name: new RegExp(`^${title}\\b`) }))
+    await user.click(within(explore).getByRole('button', { name: `Show ${title}` }))
+    await user.click(within(explore).getByRole('link', { name: action }))
     expect(window.location.pathname).toBe(path)
+  })
+
+  it('describes the upcoming read-and-listen collections on the homepage', () => {
+    renderApp('/')
+    const explore = screen.getByRole('region', { name: 'Explore VerseAbide' })
+    fireEvent.click(within(explore).getByRole('button', { name: 'Show Study Verses' }))
+    expect(within(explore).getByText(/Read-and-listen collections are coming soon/)).toBeInTheDocument()
+  })
+
+  it('navigates the homepage carousel without a pause button', async () => {
+    renderApp('/')
+    const region = screen.getByRole('region', { name: 'Explore VerseAbide' })
+    const carousel = within(region)
+    expect(region).not.toContainElement(screen.getByRole('heading', { name: 'Welcome to VerseAbide' }))
+    expect(carousel.getByRole('heading', { name: 'My Treasures' })).toBeVisible()
+    expect(carousel.queryByRole('heading', { name: 'Explore the app' })).not.toBeInTheDocument()
+    expect(region.querySelectorAll('.home-carousel-slide .home-carousel-icon')).toHaveLength(4)
+    expect(carousel.getByRole('group', { name: 'Choose a feature' }).closest('.home-carousel-slide')).toBeInTheDocument()
+    await user.click(carousel.getByRole('button', { name: 'Next feature' }))
+    expect(carousel.getByRole('heading', { name: 'Study Verses' })).toBeVisible()
+    await user.click(carousel.getByRole('button', { name: 'Previous feature' }))
+    expect(carousel.getByRole('heading', { name: 'My Treasures' })).toBeVisible()
+    expect(carousel.queryByRole('button', { name: /pause carousel|resume carousel/i })).not.toBeInTheDocument()
+  })
+
+  it('continues rotating the homepage carousel while hovered', () => {
+    vi.useFakeTimers()
+    try {
+      renderApp('/')
+      const region = screen.getByRole('region', { name: 'Explore VerseAbide' })
+      fireEvent.mouseEnter(region)
+      act(() => vi.advanceTimersByTime(7000))
+      expect(within(region).getByRole('heading', { name: 'Study Verses' })).toBeVisible()
+      act(() => vi.advanceTimersByTime(7000))
+      expect(within(region).getByRole('heading', { name: 'Practice' })).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('explains Reference and links to other translation resources', () => {
     renderApp('/')
-    const explore = within(screen.getByRole('region', { name: 'Explore VerseAbide' }))
+    const explore = within(screen.getByRole('complementary', { name: 'Read verses in context' }))
     expect(explore.getByText(/In the audio player, choose/)).toHaveTextContent('Go to reference')
     expect(explore.getByText(/To reduce API calls/)).toHaveTextContent('WEB (default), ASV, KJV, and BSB')
     for (const [name, url] of [
@@ -707,7 +743,7 @@ describe('VerseAbide application', () => {
     }
   })
 
-  it('shows the supplied NASB foundation verses and attribution without API requests', async () => {
+  it('plays each foundation verse in the player without expanding cards or fetching', async () => {
     const fetch = vi.fn().mockRejectedValue(new Error('Offline'))
     const fums = vi.fn()
     vi.stubGlobal('fetch', fetch)
@@ -722,53 +758,71 @@ describe('VerseAbide application', () => {
       const article = screen.getByRole('heading', { name: reference }).closest('article')
       if (!article) throw new Error('Foundation card is missing.')
       const card = within(article)
-      await user.click(card.getByText('Read verse (NASB)'))
-      expect(card.getByText(text)).toBeVisible()
-      expect(card.getByText(/Scripture quotations taken from the \(NASB®\)/)).toHaveTextContent(
-        'Copyright © 1960, 1971, 1977, 1995 by The Lockman Foundation. Used by permission. All rights reserved. www.lockman.org',
-      )
-      expect(card.getByRole('link', { name: 'www.lockman.org' })).toHaveAttribute('href', 'https://www.lockman.org')
+      await user.click(card.getByRole('button', { name: `Play ${reference} (NASB)` }))
+      expect(lastUtterance(speech.synthesis).text.replace(/\s+/g, ' ')).toContain(text)
+      expect(within(screen.getByRole('region', { name: 'Verse playlist player' })).getByText(reference)).toBeVisible()
+      expect(card.queryByText(text)).not.toBeInTheDocument()
     }
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
+    expect(lastUtterance(speech.synthesis).text).toContain('Your word I have treasured')
+    await user.click(within(dock).getByRole('button', { name: 'Open player for Psalm 119:11' }))
+    const player = screen.getByRole('dialog', { name: 'Verse Player' })
+    expect(within(player).getByText(/NASB 1995 Scripture text/)).toBeVisible()
+    expect(within(player).queryByRole('button', { name: 'Add to Favorites' })).not.toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
     expect(fums).not.toHaveBeenCalled()
   })
 
-  it('opens real weekly albums and filters their references by level', async () => {
+  it('pauses and resumes foundation verses from their cards and follows the player state', async () => {
+    renderApp('/')
+    await user.click(screen.getByRole('button', { name: 'Play Colossians 3:16 (NASB)' }))
+    const pause = screen.getByRole('button', { name: 'Pause Colossians 3:16 (NASB)' })
+    expect(pause).toHaveTextContent('Pause verse')
+    await user.click(pause)
+    expect(speech.synthesis.pause).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Play Colossians 3:16 (NASB)' })).toHaveTextContent('Read verse')
+    await user.click(screen.getByRole('button', { name: 'Play Colossians 3:16 (NASB)' }))
+    expect(speech.synthesis.resume).toHaveBeenCalledOnce()
+    expect(speech.synthesis.speak).toHaveBeenCalledOnce()
+    await user.click(screen.getByRole('button', { name: 'Play John 15:7 (NASB)' }))
+    expect(screen.getByRole('button', { name: 'Play Colossians 3:16 (NASB)' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Pause John 15:7 (NASB)' })).toBeVisible()
+    const dock = screen.getByRole('region', { name: 'Verse playlist player' })
+    await user.click(within(dock).getByRole('button', { name: 'Pause playlist' }))
+    expect(screen.getByRole('button', { name: 'Play John 15:7 (NASB)' })).toBeVisible()
+    await user.click(within(dock).getByRole('button', { name: 'Resume playlist' }))
+    expect(screen.getByRole('button', { name: 'Pause John 15:7 (NASB)' })).toBeVisible()
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(screen.getByRole('button', { name: 'Play John 15:7 (NASB)' })).toBeVisible()
+  })
+
+  it('shows the retained weekly album and placeholder collections', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    for (const year of [2023, 2024, 2025, 2026]) {
+      expect(screen.queryByRole('button', { name: new RegExp(`(?:View|Open).*${year}`) })).not.toBeInTheDocument()
+    }
+    expect(screen.queryByText('Explore the collection')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Weekly Verse Albums' })).not.toBeInTheDocument()
+    const collections = within(screen.getByRole('region', { name: 'Curated Passages for Deeper Study' }))
+    expect(collections.getByText('Collections are coming soon.')).toBeVisible()
+    for (const title of ['Sermon on the Mount', 'John 14', 'John 15', 'John 17', '1 John 1']) {
+      expect(collections.getByRole('heading', { name: title })).toBeVisible()
+    }
+    expect(collections.queryAllByRole('button')).toHaveLength(0)
+    expect(screen.queryByText('Growing Together in His Word')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     expect(screen.getByRole('button', { name: 'Play all' })).toBeEnabled()
-    expect(screen.getByRole('heading', { name: '2026 Weekly Verses' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: '2027 Weekly Verses' })).toBeVisible()
     expect(screen.getByText('52 weeks · 3 levels')).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Deuteronomy 30:11, NASB' })).toBeVisible()
     const firstVerse = screen.getByRole('heading', { name: 'Deuteronomy 30:11, NASB' }).closest('li')!
     expect(firstVerse).toHaveTextContent('All rights reserved.')
     expect(within(firstVerse).getByText('NASB 1995 ...')).toBeInTheDocument()
     expect(within(firstVerse).getByRole('link', { name: 'The Lockman Foundation' })).toHaveAttribute('href', 'https://www.lockman.org/')
-    expect(screen.getByRole('heading', { name: 'Matthew 18:10, NASB' })).toBeVisible()
-    expect(screen.getAllByRole('listitem')).toHaveLength(152)
-    await user.click(screen.getByRole('button', { name: 'Young Children' }))
-    expect(screen.getAllByRole('listitem')).toHaveLength(48)
-    expect(screen.getByRole('heading', { name: 'Romans 8:8, NASB' })).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Romans 8:9a, NASB' })).toBeVisible()
-    expect(screen.queryByRole('heading', { name: 'Deuteronomy 30:11, NASB' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /All weekly albums/ }))
-    await user.click(screen.getByRole('button', { name: 'Open 2025 weekly verses' }))
-    expect(screen.getByRole('button', { name: 'Play all' })).toBeEnabled()
-    expect(screen.getAllByRole('listitem')).toHaveLength(151)
-    expect(screen.getByRole('heading', { name: 'Exodus 14:14, NASB' })).toBeVisible()
-    await user.click(screen.getByRole('button', { name: /All weekly albums/ }))
-    await user.click(screen.getByRole('button', { name: 'Open 2024 weekly verses' }))
-    expect(screen.getByRole('button', { name: 'Play all' })).toBeEnabled()
-    expect(screen.getAllByRole('listitem')).toHaveLength(154)
-    await user.click(screen.getByRole('button', { name: /All weekly albums/ }))
-    await user.click(screen.getByRole('button', { name: 'Open 2023 weekly verses' }))
-    expect(screen.getByText('53 weeks · 3 levels')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Play all' })).toBeEnabled()
-    await user.click(screen.getByRole('button', { name: /All weekly albums/ }))
-    await user.click(screen.getByRole('button', { name: 'Open 2027 weekly verses' }))
-    expect(screen.getByText('52 weeks · 3 levels')).toBeVisible()
     expect(screen.getAllByRole('listitem')).toHaveLength(79)
     expect(screen.getByRole('heading', { name: 'Deuteronomy 30:11, NASB' })).toBeVisible()
     expect(screen.getByRole('heading', { name: '1 Peter 5:5, NASB' })).toBeVisible()
@@ -787,18 +841,18 @@ describe('VerseAbide application', () => {
 
   it('searches and sorts the weekly schedule without changing level filters', async () => {
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: 'Young Children' }))
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'week-descending')
     const list = screen.getByRole('list')
-    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Week 48')
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Week 4')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'command-first')
     expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Command')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'promise-first')
     expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Promise')
-    await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'Romans 8:9a')
+    await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'Acts 2:20')
     expect(within(list).getAllByRole('listitem')).toHaveLength(1)
-    expect(within(list).getByRole('heading', { name: 'Romans 8:9a, NASB' })).toBeVisible()
+    expect(within(list).getByRole('heading', { name: 'Acts 2:20, NASB' })).toBeVisible()
     await user.clear(screen.getByRole('searchbox', { name: 'Search verses' }))
     await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'not-a-verse')
     expect(screen.getByText('No verses match your search and filter.')).toBeVisible()
@@ -837,10 +891,10 @@ describe('VerseAbide application', () => {
   })
 
   it('searches the supplied weekly verse text', async () => {
-    const first = weeklySchedule.find((verse) => verse.year === 2026 && verse.week === 1 && verse.audience === 'Adults & Youth')
-    if (!first) throw new Error('Expected the first 2026 adult verse in the schedule.')
+    const first = weeklySchedule.find((verse) => verse.year === 2027 && verse.week === 1 && verse.audience === 'Adults & Youth')
+    if (!first) throw new Error('Expected the first 2027 adult verse in the schedule.')
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), first.text.slice(0, 25))
     expect(screen.getByRole('heading', { name: first.reference })).toBeVisible()
     expect(screen.getByText(first.text)).toBeVisible()
@@ -886,16 +940,16 @@ describe('VerseAbide application', () => {
   })
 
   it('plays weekly excerpts in the persistent player without saving them to the library', async () => {
-    const first = weeklySchedule.find((verse) => verse.year === 2026 && verse.week === 1 && verse.audience === 'Adults & Youth')
-    if (!first) throw new Error('Expected the first 2026 adult verse in the schedule.')
+    const first = weeklySchedule.find((verse) => verse.year === 2027 && verse.week === 1 && verse.audience === 'Adults & Youth')
+    if (!first) throw new Error('Expected the first 2027 adult verse in the schedule.')
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: `Play ${first.reference}, week 1, Adults & Youth` }))
     expect(lastUtterance(speech.synthesis).text).toBe(`Deuteronomy chapter 30 verse 11. ${first.text}`)
     expect(lastUtterance(speech.synthesis).voice).toBeNull()
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     expect(dock).toBeVisible()
-    expect(within(dock).getByText('Adults & Youth · Jan 4, 2026')).toBeVisible()
+    expect(within(dock).getByText('Adults & Youth · Jan 3, 2027')).toBeVisible()
     expect(readStoredScriptures()).toEqual([])
     await user.click(screen.getByRole('button', { name: `Pause ${first.reference}, week 1, Adults & Youth` }))
     expect(speech.synthesis.pause).toHaveBeenCalled()
@@ -903,12 +957,12 @@ describe('VerseAbide application', () => {
     expect(speech.synthesis.resume).toHaveBeenCalled()
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'My Treasures' }))
     expect(screen.getByRole('heading', { name: 'My Treasures' })).toBeVisible()
-    expect(screen.getByText('Playing 2026 Weekly Verses')).toBeInTheDocument()
+    expect(screen.getByText('Playing 2027 Weekly Verses')).toBeInTheDocument()
     await user.click(within(screen.getByRole('region', { name: 'Verse playlist player' })).getByRole('button', { name: 'Next verse' }))
-    expect(lastUtterance(speech.synthesis).text).toContain('Romans chapter 8 verse 8')
-    expect(within(dock).getByText('Young Children · Jan 4, 2026')).toBeVisible()
+    expect(lastUtterance(speech.synthesis).text).toContain('Acts chapter 2 verse 19')
+    expect(within(dock).getByText('Young Children · Jan 3, 2027')).toBeVisible()
     const expanded = await openPlayer(user)
-    expect(within(expanded).getByText('Young Children · Jan 4, 2026')).toBeVisible()
+    expect(within(expanded).getByText('Young Children · Jan 3, 2027')).toBeVisible()
     expect(expanded).toHaveTextContent('All rights reserved.')
     expect(within(expanded).getByRole('link', { name: 'The Lockman Foundation' })).toHaveAttribute('href', 'https://www.lockman.org/')
     expect(readStoredScriptures()).toEqual([])
@@ -929,20 +983,20 @@ describe('VerseAbide application', () => {
 
   it('shares album shuffle and loop settings with the player and loops the current queue', async () => {
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: 'Shuffle album' }))
     await user.click(screen.getByRole('button', { name: 'Loop album' }))
     expect(screen.getByRole('button', { name: 'Shuffle album' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Loop album' })).toHaveAttribute('aria-pressed', 'true')
-    await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'Romans 8:8')
-    await user.click(screen.getByRole('button', { name: 'Play Romans 8:8, NASB, week 1, Young Children' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'Acts 2:19')
+    await user.click(screen.getByRole('button', { name: 'Play Acts 2:19, NASB, week 1, Young Children' }))
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     expect(within(dock).getByRole('button', { name: 'Shuffle verses' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(dock).getByRole('button', { name: 'Repeat playlist' })).toHaveAttribute('aria-pressed', 'true')
     const calls = speech.synthesis.speak.mock.calls.length
     act(() => lastUtterance(speech.synthesis).onend?.())
     expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls + 1)
-    expect(lastUtterance(speech.synthesis).text).toContain('Romans chapter 8 verse 8.')
+    expect(lastUtterance(speech.synthesis).text).toContain('Acts chapter 2 verse 19.')
     await user.click(within(dock).getByRole('button', { name: 'Repeat playlist' }))
     expect(screen.getByRole('button', { name: 'Loop album' })).toHaveAttribute('aria-pressed', 'false')
     act(() => lastUtterance(speech.synthesis).onend?.())
@@ -952,21 +1006,21 @@ describe('VerseAbide application', () => {
   it('reshuffles the weekly queue when shuffle is enabled during playback', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: 'Young Children' }))
-    await user.click(screen.getByRole('button', { name: 'Play Romans 8:8, NASB, week 1, Young Children' }))
+    await user.click(screen.getByRole('button', { name: 'Play Acts 2:19, NASB, week 1, Young Children' }))
     await user.click(screen.getByRole('button', { name: 'Shuffle album' }))
     const dock = screen.getByRole('region', { name: 'Verse playlist player' })
     await user.click(within(dock).getByRole('button', { name: 'Next verse' }))
-    expect(lastUtterance(speech.synthesis).text).toContain('Romans chapter 8 verse 9 bee.')
-    expect(within(dock).getByText('Young Children · Jan 18, 2026')).toBeVisible()
+    expect(lastUtterance(speech.synthesis).text).toContain('Acts chapter 2 verse 21.')
+    expect(within(dock).getByText('Young Children · Jan 17, 2027')).toBeVisible()
   })
 
   it('plays all verses in an album even when a level and search are active', async () => {
-    const first = weeklySchedule.find((verse) => verse.year === 2026 && verse.week === 1 && verse.audience === 'Adults & Youth')
-    if (!first) throw new Error('Expected the first 2026 adult verse in the schedule.')
+    const first = weeklySchedule.find((verse) => verse.year === 2027 && verse.week === 1 && verse.audience === 'Adults & Youth')
+    if (!first) throw new Error('Expected the first 2027 adult verse in the schedule.')
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: 'Young Children' }))
     await user.type(screen.getByRole('searchbox', { name: 'Search verses' }), 'not-a-verse')
     await user.click(screen.getByRole('button', { name: 'Play all' }))
@@ -982,41 +1036,38 @@ describe('VerseAbide application', () => {
     await user.click(screen.getByRole('button', { name: 'Resume playing' }))
     expect(speech.synthesis.resume).toHaveBeenCalled()
     expect(speech.synthesis.speak).toHaveBeenCalledTimes(calls)
-    expect(within(player).getByText('Verse 1 of 152')).toBeInTheDocument()
+    expect(within(player).getByText('Verse 1 of 79')).toBeInTheDocument()
     await user.click(within(player).getByRole('button', { name: 'Next verse' }))
-    expect(lastUtterance(speech.synthesis).text).toContain('Romans chapter 8 verse 8.')
+    expect(lastUtterance(speech.synthesis).text).toContain('Acts chapter 2 verse 19.')
     await user.click(within(player).getByRole('button', { name: 'Pause playlist' }))
     expect(screen.getByRole('button', { name: 'Resume playing' })).toBeVisible()
     await user.click(within(player).getByRole('button', { name: 'Resume playlist' }))
     expect(screen.getByRole('button', { name: 'Stop playing' })).toBeVisible()
-    expect(within(player).getByText('Verse 2 of 152')).toBeInTheDocument()
+    expect(within(player).getByText('Verse 2 of 79')).toBeInTheDocument()
     expect(readStoredScriptures()).toEqual([])
   })
 
-  it('keeps full-album controls separate from other years and individual queues', async () => {
+  it('keeps full-album controls separate from individual queues', async () => {
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: 'Play all' }))
-    await user.click(screen.getByRole('button', { name: /All weekly albums/ }))
-    await user.click(screen.getByRole('button', { name: 'Open 2025 weekly verses' }))
-    expect(screen.getByRole('button', { name: 'Play all' })).toBeVisible()
-    await user.click(screen.getByRole('button', { name: /All weekly albums/ }))
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: /Study Verses/ }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     expect(screen.getByRole('button', { name: 'Stop playing' })).toBeVisible()
-    await user.click(screen.getByRole('button', { name: 'Play Romans 8:8, NASB, week 1, Young Children' }))
+    await user.click(screen.getByRole('button', { name: 'Play Acts 2:19, NASB, week 1, Young Children' }))
     expect(screen.getByRole('button', { name: 'Play all' })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Play all' }))
     expect(screen.getByRole('button', { name: 'Stop playing' })).toBeVisible()
     act(() => {
-      for (let index = 0; index < 152; index += 1) lastUtterance(speech.synthesis).onend?.()
+      for (let index = 0; index < 79; index += 1) lastUtterance(speech.synthesis).onend?.()
     })
     expect(screen.getByRole('button', { name: 'Play all' })).toBeVisible()
     expect(within(screen.getByRole('region', { name: 'Verse playlist player' })).getByText('Ready to play')).toBeVisible()
   })
 
   it.each([
-    ['/', 'Let His Word live in you.', 'Home'],
-    ['/verses', 'Church Scripture Memory', 'Weekly Verses'],
+    ['/', 'Welcome to VerseAbide', 'Home'],
+    ['/verses', 'Church Scripture Memory', 'Study Verses'],
     ['/my-verses', 'My Treasures', 'My Treasures'],
     ['/practice', 'Practice & Recall', 'Practice'],
     ['/reference', 'Reference', 'Reference'],
@@ -1034,7 +1085,7 @@ describe('VerseAbide application', () => {
     expect(indicator).toHaveStyle({ transform: 'translateX(400%)' })
     expect(within(navigation).getByRole('link', { name: 'Reference' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { name: 'Reference' })).toBeInTheDocument()
-    await user.click(within(navigation).getByRole('link', { name: 'Weekly Verses' }))
+    await user.click(within(navigation).getByRole('link', { name: 'Study Verses' }))
     expect(window.location.pathname).toBe('/verses')
     expect(indicator).toHaveStyle({ transform: 'translateX(100%)' })
     expect(screen.getByRole('heading', { name: 'Church Scripture Memory' })).toBeInTheDocument()
@@ -1057,8 +1108,8 @@ describe('VerseAbide application', () => {
   })
 
   it.each([
-    ['Home', 'Let His Word live in you.'],
-    ['Weekly Verses', 'Church Scripture Memory'],
+    ['Home', 'Welcome to VerseAbide'],
+    ['Study Verses', 'Church Scripture Memory'],
     ['My Treasures', 'My Treasures'],
     ['Practice', 'Practice & Recall'],
     ['Settings', 'Settings'],
@@ -1106,7 +1157,7 @@ describe('VerseAbide application', () => {
     renderApp('/')
     const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }))
     scrollY = 600
-    await user.click(navigation.getByRole('link', { name: 'Weekly Verses' }))
+    await user.click(navigation.getByRole('link', { name: 'Study Verses' }))
     expect(scrollY).toBe(0)
     scrollY = 500
     await user.click(navigation.getByRole('link', { name: 'Practice' }))
@@ -1175,7 +1226,7 @@ describe('VerseAbide application', () => {
     expect(scrollY).toBe(850)
     expect(localBible.fetchBibleChapter).toHaveBeenCalledTimes(1)
     act(() => window.history.forward())
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Let His Word live in you.' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Welcome to VerseAbide' })).toBeInTheDocument())
     expect(scrollY).toBe(0)
     expect(screen.queryByText('Made for slow mornings and steady hearts.')).not.toBeInTheDocument()
   })
@@ -1282,7 +1333,7 @@ describe('VerseAbide application', () => {
     expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/')
     await user.click(screen.getByRole('link', { name: 'Back' }))
-    expect(screen.getByRole('heading', { name: 'Let His Word live in you.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Welcome to VerseAbide' })).toBeInTheDocument()
   })
 
   it('opens the current player and Practice from the settings cards', async () => {
@@ -1335,7 +1386,7 @@ describe('VerseAbide application', () => {
     await user.click(within(dock).getByRole('button', { name: 'Play verses' }))
     const cancels = speech.synthesis.cancel.mock.calls.length
     const navigation = screen.getByRole('navigation', { name: 'Main navigation' })
-    await user.click(within(navigation).getByRole('link', { name: 'Weekly Verses' }))
+    await user.click(within(navigation).getByRole('link', { name: 'Study Verses' }))
     expect(screen.getByRole('region', { name: 'Verse playlist player' })).toBe(dock)
     expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancels)
     expect(within(dock).getByRole('button', { name: 'Pause playlist' })).toBeInTheDocument()
@@ -1498,6 +1549,36 @@ describe('VerseAbide application', () => {
       ),
     ).toHaveTextContent('Could not save your library. Check your browser storage settings.')
     expect(screen.getByRole('heading', { name: 'Luke 1:37' })).toBeInTheDocument()
+  })
+
+  it('warns at 490 distinct NKJV verses and blocks additions above 500', async () => {
+    seedLibrary([makeScripture({ reference: 'Genesis 1:1-19:31', translation: 'NKJV' })])
+    let view = renderApp('/my-verses')
+    expect(screen.queryByText(/NKJV: 489 of 500/)).not.toBeInTheDocument()
+    view.unmount()
+    seedLibrary([
+      makeScripture({ reference: 'Genesis 1:1-19:32', translation: 'NKJV' }),
+      makeScripture({ id: 'second', reference: 'Genesis 20:1-10', translation: 'NKJV' }),
+    ])
+    view = renderApp('/my-verses')
+    expect(screen.getByText(/NKJV: 500 of 500 distinct verses/)).toBeInTheDocument()
+    await openManualAddForm(user)
+    await user.type(screen.getByLabelText('Reference'), 'Genesis 20:11')
+    await user.type(screen.getByLabelText('Translation'), 'NKJV')
+    await user.type(screen.getByLabelText('Verse text'), 'Sample text')
+    await reviewManualVerse(user)
+    await user.click(screen.getByRole('button', { name: 'Save verse' }))
+    expect(screen.getByText(/The NKJV limit is 500 distinct verses/)).toBeInTheDocument()
+    expect(readStoredScriptures()).toHaveLength(2)
+    view.unmount()
+  })
+
+  it.each(['NLT', 'NKJV', 'TLB'])('blocks %s playback', async (translation) => {
+    seedLibrary([makeScripture({ reference: 'John 3:16', translation })])
+    renderApp('/my-verses')
+    await user.click(screen.getByRole('button', { name: 'Play verses' }))
+    expect(speech.synthesis.speak).not.toHaveBeenCalled()
+    expect(screen.getByText(`${translation} playback and recording are unavailable until permission is confirmed.`)).toBeInTheDocument()
   })
 
   it('loads saved verses and folders and filters the library by text, folder, and tag', async () => {
@@ -1955,7 +2036,7 @@ describe('VerseAbide application', () => {
   })
 
   it('persists saved and weekly favorites and plays them as one queue', async () => {
-    const weekly = weeklySchedule.find((item) => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
+    const weekly = weeklySchedule.find((item) => item.year === 2027 && item.week === 1 && item.audience === 'Adults & Youth')
     if (!weekly) throw new Error('Expected the first weekly verse.')
     seedLibrary([makeScripture({ reference: 'Psalm 23:1', translation: 'KJV', isManual: true })])
     renderApp('/my-verses')
@@ -1966,8 +2047,8 @@ describe('VerseAbide application', () => {
     expect(within(player).getByRole('button', { name: 'Add to Favorites' })).toHaveAttribute('aria-pressed', 'false')
     await user.click(within(player).getByRole('button', { name: 'Add to Favorites' }))
     await user.click(within(player).getByRole('button', { name: 'Close player' }))
-    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Weekly Verses' }))
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Study Verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: `Play ${weekly.reference}, week 1, Adults & Youth` }))
     player = await openPlayer(user)
     await user.click(within(player).getByRole('button', { name: 'Player settings' }))
@@ -1995,7 +2076,7 @@ describe('VerseAbide application', () => {
   })
 
   it('can play a weekly favorite after reload without a saved library', async () => {
-    const weekly = weeklySchedule.find((item) => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
+    const weekly = weeklySchedule.find((item) => item.year === 2027 && item.week === 1 && item.audience === 'Adults & Youth')
     if (!weekly) throw new Error('Expected the first weekly verse.')
     window.localStorage.setItem('verseabide.favorites.v1', JSON.stringify([`weekly:${weekly.id}`]))
     renderApp('/my-verses')
@@ -2167,28 +2248,28 @@ describe('VerseAbide application', () => {
 
   it('shows weekly metadata and reorders the active album queue', async () => {
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: 'Play all' }))
     const expanded = await openPlayer(user)
     const list = within(expanded).getByRole('list', { name: 'Upcoming verses' })
-    expect(within(expanded).getByRole('heading', { name: 'Up Next (151)' })).toBeVisible()
-    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Week 1 · Jan 4, 2026 · Young Children')
-    within(list).getByRole('button', { name: 'Reorder upcoming Matthew 6:34' }).focus()
+    expect(within(expanded).getByRole('heading', { name: 'Up Next (78)' })).toBeVisible()
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Week 1 · Jan 3, 2027 · Young Children')
+    within(list).getByRole('button', { name: 'Reorder upcoming Matthew 18:12' }).focus()
     await user.keyboard('{ArrowUp}')
     await user.click(within(expanded).getByRole('button', { name: 'Next verse' }))
-    expect(within(expanded).getByRole('heading', { name: 'Matthew 6:34' })).toBeVisible()
+    expect(within(expanded).getByRole('heading', { name: 'Matthew 18:12' })).toBeVisible()
     expect(readStoredScriptures()).toEqual([])
   })
 
   it('queues the verses after the played album verse, then the earlier ones', async () => {
     renderApp('/verses')
-    await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+    await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     await user.click(screen.getByRole('button', { name: 'Play Psalm 66:18, NASB, week 2, Adults & Youth' }))
     const expanded = await openPlayer(user)
     const upcoming = within(within(expanded).getByRole('list', { name: 'Upcoming verses' })).getAllByRole('listitem')
-    expect(within(expanded).getByRole('heading', { name: 'Up Next (151)' })).toBeVisible()
-    expect(upcoming[0]).toHaveTextContent('Romans 8:9a')
-    expect(upcoming[upcoming.length - 1]).toHaveTextContent('Matthew 6:34')
+    expect(within(expanded).getByRole('heading', { name: 'Up Next (78)' })).toBeVisible()
+    expect(upcoming[0]).toHaveTextContent('Acts 2:20')
+    expect(upcoming[upcoming.length - 1]).toHaveTextContent('Matthew 18:12')
   })
 
   it('opens the player from the dock without opening it from playback controls', async () => {
@@ -2736,7 +2817,8 @@ describe('VerseAbide application', () => {
     await user.type(screen.getByLabelText('Translation'), 'NKJV')
     await user.type(screen.getByLabelText('Verse text'), 'Example text.')
     await user.click(screen.getByRole('button', { name: 'Listen with voice' }))
-    expect(lastUtterance(speech.synthesis).text).toBe('2 Timothy chapter 1 verse 7. Example text.')
+    expect(speech.synthesis.speak).not.toHaveBeenCalled()
+    expect(screen.getByText('NKJV playback and recording are unavailable until permission is confirmed.')).toBeInTheDocument()
     await reviewManualVerse(user)
     await user.click(screen.getByRole('button', { name: 'Save verse' }))
     expect(readStoredScriptures()[0].reference).toBe('2 Timothy 1:7')

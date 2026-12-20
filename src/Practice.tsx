@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import weeklySchedule from './weeklySchedule.json'
-import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
+import { formatScheduleDate, studySchedule, type WeeklyVerse } from './weeklySchedule'
 import {
   deletePracticeRecording,
   practiceKey,
@@ -17,6 +16,7 @@ import PracticeRecordings from './PracticeRecordings'
 import { manualAttribution, weeklyAttribution } from './scriptureAttribution'
 import { ManualAttribution, ManualTranslationTag } from './ManualAttribution'
 import WeeklyAttribution from './WeeklyAttribution'
+import { restrictedAudioMessage, weeklyTranslation } from './translationLimits'
 import './Practice.css'
 
 type PracticeVerse = {
@@ -42,7 +42,7 @@ type Props = {
 }
 
 const MAX_SECONDS = 180
-const years = Array.from(new Set(weeklySchedule.map((verse) => verse.year))).sort((a, b) => b - a)
+const years = Array.from(new Set(studySchedule.map((verse) => verse.year))).sort((a, b) => b - a)
 type PracticeSection = 'practice' | 'recordings' | 'progress'
 
 function PracticeLayout({ section, busy, onNavigate, selectionSource, onChooseSource, children }: {
@@ -123,6 +123,7 @@ function Practice({ treasures, folders, favoriteIds, onListenTreasure, onListenW
   const takeAudioRef = useRef<HTMLAudioElement | null>(null)
   const savedAudioRef = useRef<HTMLAudioElement | null>(null)
   const current = session[index]
+  const currentAudioRestriction = current ? restrictedAudioMessage(current.weekly ? weeklyTranslation(current.weekly.reference) : current.translation) : null
   const busy = status !== 'idle'
 
   useEffect(() => {
@@ -183,8 +184,8 @@ function Practice({ treasures, folders, favoriteIds, onListenTreasure, onListenW
   }, [saved])
 
   const recalledCount = recalledVerses(treasures, recalls).length
-  const levels = Array.from(new Set(weeklySchedule.filter((verse) => verse.year === year).map((verse) => verse.audience)))
-  const weeks = Array.from(new Set(weeklySchedule.filter((verse) => verse.year === year && verse.audience === level).map((verse) => verse.week))).sort((a, b) => a - b)
+  const levels = Array.from(new Set(studySchedule.filter((verse) => verse.year === year).map((verse) => verse.audience)))
+  const weeks = Array.from(new Set(studySchedule.filter((verse) => verse.year === year && verse.audience === level).map((verse) => verse.week))).sort((a, b) => a - b)
   const treasureOptions: PracticeVerse[] = treasures.map((verse) => ({
     ...verse,
     source: 'treasures',
@@ -209,12 +210,12 @@ function Practice({ treasures, folders, favoriteIds, onListenTreasure, onListenW
           return verse ? [verse] : []
         }
         if (id.startsWith('weekly:')) {
-          const verse = weeklySchedule.find((item) => item.id === id.slice(7))
+          const verse = studySchedule.find((item) => item.id === id.slice(7))
           return verse ? [weeklyOption(verse)] : []
         }
         return []
       })
-      : weeklySchedule.filter((verse) => verse.year === year && verse.audience === level && (week === 'all' || verse.week === Number(week))).map(weeklyOption)
+      : studySchedule.filter((verse) => verse.year === year && verse.audience === level && (week === 'all' || verse.week === Number(week))).map(weeklyOption)
   const search = query.trim().toLocaleLowerCase()
   const visible = available.filter((verse) => (
     [verse.reference, verse.text, verse.translation, verse.detail, verse.weekly?.type ?? '']
@@ -258,6 +259,7 @@ function Practice({ treasures, folders, favoriteIds, onListenTreasure, onListenW
   }
 
   async function startRecording() {
+    if (currentAudioRestriction) { setMessage(currentAudioRestriction); return }
     if (take && !window.confirm('Discard this unsaved recording and start again?')) return
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setMessage('Recording is not supported in this browser. Use a secure connection and a supported browser.')
@@ -330,7 +332,7 @@ function Practice({ treasures, folders, favoriteIds, onListenTreasure, onListenW
   }
 
   async function saveTake() {
-    if (!current || !take || loadingSaved || savedLoadFailed) return
+    if (!current || !take || loadingSaved || savedLoadFailed || currentAudioRestriction) return
     if (saved && !window.confirm('Replace the saved recording for this verse? Your existing recording will be permanently deleted.')) return
     setStatus('saving')
     setMessage('')
@@ -539,16 +541,16 @@ function Practice({ treasures, folders, favoriteIds, onListenTreasure, onListenW
           </article>
           <section className="practice-recorder" aria-label="Practice recording">
             <div className="practice-record-controls">
-            <button type="button" className="practice-listen" disabled={busy} onClick={() => {
+            <button type="button" className="practice-listen" disabled={busy || Boolean(currentAudioRestriction)} onClick={() => {
               takeAudioRef.current?.pause()
               savedAudioRef.current?.pause()
               if (current.weekly) onListenWeekly(current.weekly)
               else onListenTreasure(current.id)
             }}>▶ Listen to verse</button>
-            <button type="button" className={`practice-microphone${status === 'recording' ? ' is-recording' : ''}`} disabled={status !== 'idle' && status !== 'recording'} onClick={status === 'recording' ? stopRecording : startRecording} aria-label={status === 'recording' ? 'Stop recording' : 'Start recording'}>
+            <button type="button" className={`practice-microphone${status === 'recording' ? ' is-recording' : ''}`} disabled={Boolean(currentAudioRestriction) || (status !== 'idle' && status !== 'recording')} onClick={status === 'recording' ? stopRecording : startRecording} aria-label={status === 'recording' ? 'Stop recording' : 'Start recording'}>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" /></svg>
             </button>
-            <p>{status === 'recording' ? 'Recording… tap to stop' : status === 'requesting' ? 'Waiting for microphone permission…' : status === 'processing' ? 'Preparing your recording…' : 'Tap to start recording'}</p>
+            <p>{currentAudioRestriction ?? (status === 'recording' ? 'Recording… tap to stop' : status === 'requesting' ? 'Waiting for microphone permission…' : status === 'processing' ? 'Preparing your recording…' : 'Tap to start recording')}</p>
             <p className="practice-timer" aria-label={`Recording time ${formatTime(seconds)} of 03:00`}>{formatTime(seconds)} / 03:00</p>
             </div>
             <div className="practice-record-actions">
@@ -559,11 +561,11 @@ function Practice({ treasures, folders, favoriteIds, onListenTreasure, onListenW
               onStartRecording()
             }}>Your browser cannot play this recording.</audio><button type="button" disabled={busy} onClick={() => { setTake(null); setSeconds(0); setMessage('Recording discarded.') }}>Delete recording</button></div>}
             <button type="button" className="practice-primary" disabled={!take || busy || loadingSaved || savedLoadFailed} onClick={() => void saveTake()}>✓ Save &amp; Mark as Recalled</button>
-            {saved && savedUrl && <div className="practice-saved"><strong>Saved recording · {formatTime(saved.duration)}</strong><audio ref={savedAudioRef} controls src={savedUrl} onPlay={() => {
+            {saved && savedUrl && <div className="practice-saved"><strong>Saved recording · {formatTime(saved.duration)}</strong>{!currentAudioRestriction && <audio ref={savedAudioRef} controls src={savedUrl} onPlay={() => {
               if (busy) { savedAudioRef.current?.pause(); return }
               takeAudioRef.current?.pause()
               onStartRecording()
-            }}>Your browser cannot play this recording.</audio><button type="button" disabled={busy} onClick={() => void deleteSaved()}>Delete saved recording</button></div>}
+            }}>Your browser cannot play this recording.</audio>}<button type="button" disabled={busy} onClick={() => void deleteSaved()}>Delete saved recording</button></div>}
             </div>
             <p className="practice-small">No score, just an opportunity to remember. Recordings expire after 30 days and are deleted while the app is open or next time it opens.</p>
             {current.isManual && current.translation.trim().toUpperCase() === 'NET' && (

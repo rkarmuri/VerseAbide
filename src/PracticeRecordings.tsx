@@ -10,6 +10,7 @@ import {
   type PracticeRecordingSummary,
 } from './practiceStorage'
 import type { PracticeTreasure } from './recallProgress'
+import { restrictedAudioMessage, weeklyTranslation } from './translationLimits'
 
 type Props = {
   treasures: PracticeTreasure[]
@@ -68,6 +69,15 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
     return weekly ? `Week ${weekly.week} · ${formatScheduleDate(weekly.date)} · Recorded ${recorded}` : `Recorded ${recorded}`
   }
 
+  function audioRestriction(item: PracticeRecordingSummary) {
+    if (item.source === 'treasures') {
+      const verse = treasures.find((entry) => entry.id === item.verseId)
+      return verse ? restrictedAudioMessage(verse.translation) : 'Playback is unavailable because the verse translation could not be found.'
+    }
+    const verse = weeklySchedule.find((entry) => entry.id === item.verseId)
+    return verse ? restrictedAudioMessage(weeklyTranslation(verse.reference)) : 'Playback is unavailable because the verse translation could not be found.'
+  }
+
   function stopAudio() {
     requestRef.current += 1
     audioRef.current?.pause()
@@ -117,6 +127,8 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
   }
 
   async function play(item: PracticeRecordingSummary) {
+    const restriction = audioRestriction(item)
+    if (restriction) { setMessage(restriction); return }
     if (playingId === item.id) { stopAudio(); return }
     stopAudio()
     const request = requestRef.current
@@ -182,6 +194,8 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
 
   async function download() {
     if (!selected || busy) return
+    const restriction = audioRestriction(selected)
+    if (restriction) { setMessage(restriction); return }
     setBusy(true)
     try {
       const recording = await readPracticeRecording(selected.source, selected.verseId)
@@ -212,8 +226,8 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
         <ul className="practice-recording-list">
           {visible.map((item) => (
             <li key={item.id}>
-              <button type="button" className="practice-round-play" onClick={() => void play(item)} aria-label={`${playingId === item.id ? 'Stop' : 'Play'} ${item.name || reference(item)}`}>{playingId === item.id ? '■' : '▶'}</button>
-              <div><strong>{item.name || reference(item)}</strong>{item.name && <small>{reference(item)}</small>}<small>{detail(item)}</small></div>
+              <button type="button" className="practice-round-play" disabled={Boolean(audioRestriction(item))} onClick={() => void play(item)} aria-label={`${playingId === item.id ? 'Stop' : 'Play'} ${item.name || reference(item)}`}>{playingId === item.id ? '■' : '▶'}</button>
+              <div><strong>{item.name || reference(item)}</strong>{item.name && <small>{reference(item)}</small>}<small>{detail(item)}</small>{audioRestriction(item) && <small>{audioRestriction(item)}</small>}</div>
               <span className="practice-recording-duration">{formatTime(item.duration)}</span>
               <button type="button" className="practice-recording-menu" aria-label={`Options for ${item.name || reference(item)}`} onClick={() => { setSelected(item); setRenaming(false); setMessage('') }}>⋮</button>
             </li>
@@ -233,10 +247,11 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
             </form>
           ) : (
             <div className="practice-actions">
-              <button type="button" disabled={busy} onClick={() => { void play(selected); closeSelected() }}>{playingId === selected.id ? '■ Stop Recording' : '▶ Play Recording'}</button>
+              <button type="button" disabled={busy || Boolean(audioRestriction(selected))} onClick={() => { void play(selected); closeSelected() }}>{playingId === selected.id ? '■ Stop Recording' : '▶ Play Recording'}</button>
               <button type="button" disabled={busy} onClick={() => { setName(selected.name || reference(selected)); setRenaming(true) }}>✎ Rename</button>
-              <button type="button" disabled={busy} onClick={() => void download()}>↓ Save to Device</button>
+              <button type="button" disabled={busy || Boolean(audioRestriction(selected))} onClick={() => void download()}>↓ Save to Device</button>
               <button type="button" className="practice-delete" disabled={busy} onClick={() => void remove()}>× Delete Recording</button>
+              {audioRestriction(selected) && <p>{audioRestriction(selected)}</p>}
             </div>
           )}
           {message && <p className="practice-dialog-message" role="status">{message}</p>}

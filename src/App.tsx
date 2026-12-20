@@ -25,8 +25,8 @@ import {
 } from './apiBible'
 import { esvBooks, esvChapters, esvVerses, fetchEsvAudio, fetchEsvVerse, validateEsvStorage } from './esv'
 import { silentAudio } from './silentAudio'
-import HomeDashboard from './HomeDashboard'
-import WeeklyVerses from './WeeklyVerses'
+import HomeDashboard, { type HomeFoundationVerse } from './HomeDashboard'
+import StudyVerses from './StudyVerses'
 import Practice from './Practice'
 import { deleteExpiredPracticeRecordings, deleteTreasurePracticeHistory } from './practiceStorage'
 import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
@@ -35,6 +35,7 @@ import { RepeatIcon, ShuffleIcon } from './PlayerIcons'
 import PlayerQueue from './PlayerQueue'
 import { moveInOrder } from './playlistOrder'
 import { manualAttribution, manualTranslationTag, weeklyAttribution } from './scriptureAttribution'
+import { countTranslationVerses, restrictedAudioMessage, translationLimits, validateTranslationChange, type LimitedTranslation } from './translationLimits'
 import { ManualAttribution, ManualTranslationTag } from './ManualAttribution'
 import WeeklyAttribution from './WeeklyAttribution'
 import ReferencePage from './ReferencePage'
@@ -51,12 +52,19 @@ import AiVoiceReadyDialog from './AiVoiceReadyDialog'
 import { loadRandomBibleFact, type BibleFact } from './bibleFacts'
 import './App.css'
 
+const homeFeatureIcons = {
+  '/verses': 'M4 5h16v16H4zM4 9h16M8 3v4M16 3v4M8 13h2m4 0h2M8 17h2',
+  '/my-verses': 'M16 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v2M6.5 7h5M6.5 10h3M6.5 13h2M10 15l8-8a2 2 0 0 1 2.8 2.8l-8 8-3.8 1zM17 8.5l2.5 2.5',
+  '/practice': 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6',
+  '/reference': 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13',
+} as const
+
 const destinations = [
   { path: '/', label: 'Home', icon: 'M3 10 12 3l9 7M5 9v11h14V9M9 20v-6h6v6' },
-  { path: '/verses', label: 'Weekly Verses', icon: 'M4 5h16v16H4zM4 9h16M8 3v4M16 3v4M8 13h2m4 0h2M8 17h2' },
-  { path: '/my-verses', label: 'My Treasures', icon: 'M16 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v2M6.5 7h5M6.5 10h3M6.5 13h2M10 15l8-8a2 2 0 0 1 2.8 2.8l-8 8-3.8 1zM17 8.5l2.5 2.5' },
-  { path: '/practice', label: 'Practice', icon: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6' },
-  { path: '/reference', label: 'Reference', icon: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13' },
+  { path: '/verses', label: 'Study Verses', icon: homeFeatureIcons['/verses'] },
+  { path: '/my-verses', label: 'My Treasures', icon: homeFeatureIcons['/my-verses'] },
+  { path: '/practice', label: 'Practice', icon: homeFeatureIcons['/practice'] },
+  { path: '/reference', label: 'Reference', icon: homeFeatureIcons['/reference'] },
 ] as const
 
 const versePlayCounts = [1, 2, 3, 4]
@@ -592,7 +600,7 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 function parseWeeklyReference(reference: string): { reference: string; translation: string } {
-  const match = /,\s*(NASB|NLT|ESV)\s*$/i.exec(reference)
+  const match = /,\s*(NASB|NLT|NKJV|TLB|ESV)\s*$/i.exec(reference)
   return {
     reference: match ? reference.slice(0, match.index) : reference,
     translation: match?.[1] ?? '',
@@ -662,6 +670,7 @@ function App() {
     }
   })
   const [scriptures, setScriptures] = useState(initialData.scriptures)
+  const translationCounts = useMemo(() => countTranslationVerses(scriptures), [scriptures])
   const [favoriteIds, setFavoriteIds] = useState(initialData.favorites)
   const [isFavoritesView, setIsFavoritesView] = useState(false)
   const [isBrowsingEmptyLibrary, setIsBrowsingEmptyLibrary] = useState(false)
@@ -752,6 +761,7 @@ function App() {
     album: null,
   })
   const weeklyQueueRef = useRef<WeeklyPlayerScripture[]>([])
+  const homeQueueRef = useRef<Scripture[]>([])
   const favoriteQueueRef = useRef<string[]>([])
   const weeklyAlbumQueueRef = useRef<number | null>(null)
   const preparedQueueRef = useRef(false)
@@ -1054,10 +1064,10 @@ function App() {
     filteredScriptures.find((scripture) => scripture.id === selectedId) ??
     filteredScriptures[0]
   const prewarmPathname = pathname === '/settings' ? window.history.state?.settingsReturnTo : pathname
-  const prewarmScripture = prewarmPathname === '/my-verses' && selectedScripture && !selectedScripture.audioId &&
+  const prewarmScripture = prewarmPathname === '/my-verses' && selectedScripture && !selectedScripture.audioId && !restrictedAudioMessage(selectedScripture.translation) &&
     (selectedScripture.isManual || selectedScripture.translation.trim().toUpperCase() !== 'ESV')
     ? selectedScripture : null
-  const prewarmWeekly = prewarmPathname === '/verses' ? weeklyPrewarm : null
+  const prewarmWeekly = prewarmPathname === '/verses' && weeklyPrewarm && !restrictedAudioMessage(parseWeeklyReference(weeklyPrewarm.reference).translation) ? weeklyPrewarm : null
   const prewarmText = prewarmScripture?.text ?? prewarmWeekly?.text
   const prewarmReference = prewarmScripture?.reference ??
     (prewarmWeekly ? parseWeeklyReference(prewarmWeekly.reference).reference : undefined)
@@ -1079,7 +1089,9 @@ function App() {
   )
   const playingScripture = scriptures.find(
     (scripture) => scripture.id === player.scriptureIds[player.index],
-  ) ?? playingWeeklyScripture
+  ) ?? playingWeeklyScripture ?? homeQueueRef.current.find(
+    (scripture) => scripture.id === player.scriptureIds[player.index],
+  )
   useEffect(() => {
     const runtime = kokoroRuntimeRef.current
     if (!runtime || !kokoroModelPrepared || speechEngine !== 'kokoro' ||
@@ -1089,8 +1101,9 @@ function App() {
       : player.isLoop && player.scriptureIds.length > 1 ? 0 : -1
     const nextId = player.scriptureIds[nextIndex]
     const next = scripturesRef.current.find(scripture => scripture.id === nextId) ??
-      weeklyQueueRef.current.find(scripture => scripture.id === nextId)
-    if (!next) return
+      weeklyQueueRef.current.find(scripture => scripture.id === nextId) ??
+      homeQueueRef.current.find(scripture => scripture.id === nextId)
+    if (!next || restrictedAudioMessage(next.translation)) return
     const spokenReference = formatSpokenReference(next.reference)
     const usesNarration = next.audioId || (next.translation.trim().toUpperCase() === 'ESV' && !next.isManual)
     try {
@@ -1641,6 +1654,12 @@ function App() {
     allowKokoro = true,
     nativeFallbackNotice?: string,
   ): boolean {
+    const restriction = restrictedAudioMessage(scripture.translation)
+    if (restriction) {
+      stopPlaylist()
+      setAudioMessage(restriction)
+      return false
+    }
     if (!repeating) {
       currentPlayRef.current = 1
       unlockAudioElement(scripture)
@@ -1845,6 +1864,39 @@ function App() {
     speakScripture(scripture, true)
   }
 
+  function playHomeFoundation(verse: HomeFoundationVerse) {
+    const id = `home:${verse.id}`
+    const current = playerRef.current
+    if (current.isPlaying && current.scriptureIds[current.index] === id) {
+      togglePlaylistPlayback()
+      return
+    }
+    const scripture: Scripture = {
+      id,
+      reference: verse.reference,
+      translation: 'NASB',
+      text: verse.text,
+      folderId: null,
+      tags: [],
+      audioId: null,
+      isManual: true,
+      practiceCount: 0,
+      rememberedCount: 0,
+      lastPracticedAt: null,
+    }
+    homeQueueRef.current = [scripture]
+    weeklyAlbumQueueRef.current = null
+    preparedQueueRef.current = false
+    updatePlayer((state) => ({
+      ...state, scriptureIds: [scripture.id], index: 0, source: 'Three truths', isPlaying: true, isPaused: false,
+    }))
+    setIsPracticing(false)
+    setIsRevealed(false)
+    if (!speakScripture(scripture, true)) {
+      updatePlayer((state) => ({ ...state, isPlaying: false, isPaused: false }))
+    }
+  }
+
   function playWeeklyVerse(verse: WeeklyVerse, queue: WeeklyVerse[], restart = false) {
     const id = `weekly:${verse.id}`
     const current = playerRef.current
@@ -1912,7 +1964,9 @@ function App() {
     const preparedVerse = preparedQueueRef.current
       ? scripturesRef.current.find((verse) => verse.id === current.scriptureIds[current.index])
       : undefined
-    const queuedVerse = weeklyVerse ?? preparedVerse
+    const queuedVerse = weeklyVerse ?? homeQueueRef.current.find(
+      (verse) => verse.id === current.scriptureIds[current.index],
+    ) ?? preparedVerse
     if (queuedVerse) {
       updatePlayer((state) => ({ ...state, isPlaying: true, isPaused: false }))
       preparedQueueRef.current = false
@@ -1994,6 +2048,8 @@ function App() {
     const nextScripture = scripturesRef.current.find(
       (scripture) => scripture.id === current.scriptureIds[nextIndex],
     ) ?? weeklyQueueRef.current.find(
+      (scripture) => scripture.id === current.scriptureIds[nextIndex],
+    ) ?? homeQueueRef.current.find(
       (scripture) => scripture.id === current.scriptureIds[nextIndex],
     )
     if (!nextScripture) {
@@ -2139,6 +2195,10 @@ function App() {
     copyright?: string,
     isManual = false,
   ): Promise<void> {
+    const limitError = validateTranslationChange(scriptures, [...scriptures, { reference, translation }], translation, false)
+    if (limitError) throw new Error(limitError)
+    const audioRestriction = restrictedAudioMessage(translation)
+    if (audioFile && audioRestriction) throw new Error(`${audioRestriction} Remove the attached audio to save this verse.`)
     if (isEsvTranslation(translation)) {
       validateEsvStorage([
         ...scriptures.filter((item) => isEsvTranslation(item.translation)).map((item) => item.reference),
@@ -2516,6 +2576,13 @@ function App() {
     if (!cleanReference || !cleanTranslation || !cleanText) {
       return 'Add a reference, translation, and verse text.'
     }
+    const limitError = validateTranslationChange(
+      scriptures,
+      [...scriptures.filter((item) => item.id !== target.id), { reference: cleanReference, translation: cleanTranslation }],
+      cleanTranslation,
+      true,
+    )
+    if (limitError) return limitError
     if (isEsvTranslation(cleanTranslation)) {
       try {
         validateEsvStorage([
@@ -3124,6 +3191,17 @@ function App() {
       </header>
 
       <main className="page-content">
+        {(Object.keys(translationLimits) as LimitedTranslation[]).map((code) => {
+          const { count, uncounted, completeBooks } = translationCounts[code]
+          if (count < translationLimits[code] - 10 && !uncounted.length && !completeBooks.length) return null
+          return (
+            <div className="notice translation-limit-notice" role="status" key={code}>
+              {count >= translationLimits[code] - 10 && <p>{code}: {uncounted.length ? 'At least ' : ''}{count} of {translationLimits[code]} distinct verses, including bundled and saved verses on this device.</p>}
+              {uncounted.length > 0 && <p>Cannot count these {code} references: {uncounted.join(', ')}. Correct them to verify the limit.</p>}
+              {completeBooks.length > 0 && <p>{code} includes a complete Bible book ({completeBooks.join(', ')}). Remove verses to comply with the restriction.</p>}
+            </div>
+          )
+        })}
         {storageMessage && !isPlayerOpen && !isVoiceSetupOpen && (
           <p className="notice" role="status">{storageMessage}</p>
         )}
@@ -3135,6 +3213,9 @@ function App() {
         {pathname === '/' && (
           <HomeDashboard
             onNavigate={followDestination}
+            onPlayFoundation={playHomeFoundation}
+            featureIcons={homeFeatureIcons}
+            playingFoundationId={player.isPlaying && !player.isPaused && playingScripture?.id.startsWith('home:') ? playingScripture.id.slice(5) : null}
           />
         )}
         {pathname === '/my-verses' && !isBrowsingEmptyLibrary && (
@@ -3247,7 +3328,7 @@ function App() {
           </section>
         )}
         {pathname === '/verses' && (
-          <WeeklyVerses
+          <StudyVerses
             onPlay={playWeeklyVerse}
             onPrewarm={setWeeklyPrewarm}
             onTogglePlayback={togglePlaylistPlayback}
@@ -4322,7 +4403,7 @@ function App() {
             </button>
             <div>
               <h2 id="expanded-player-title">Verse Player</h2>
-              <p>{playingScripture?.id.startsWith('weekly:') ? player.source : folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}</p>
+              <p>{playingScripture?.id.startsWith('weekly:') || playingScripture?.id.startsWith('home:') ? player.source : folderById.get(playerScripture.folderId ?? '')?.name ?? 'No folder'}</p>
             </div>
             <button
               ref={playerSettingsButtonRef}
@@ -4433,10 +4514,10 @@ function App() {
               {isEsvTranslation(playerScripture.translation) && (
                 <EsvAttribution className="expanded-copyright" />
               )}
-              {playingWeeklyScripture && weeklyAttribution(`${playerScripture.reference}, ${playerScripture.translation}`) && (
+              {(playingWeeklyScripture || playerScripture.id.startsWith('home:')) && weeklyAttribution(`${playerScripture.reference}, ${playerScripture.translation}`) && (
                 <p className="expanded-copyright"><WeeklyAttribution reference={`${playerScripture.reference}, ${playerScripture.translation}`} /></p>
               )}
-              {!playingWeeklyScripture && playerScripture.isManual && manualAttribution(playerScripture.translation) && (
+              {!playingWeeklyScripture && !playerScripture.id.startsWith('home:') && playerScripture.isManual && manualAttribution(playerScripture.translation) && (
                 <p className="expanded-copyright"><ManualAttribution translation={playerScripture.translation} /></p>
               )}
             </div>
@@ -4453,9 +4534,9 @@ function App() {
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
                   Go to reference
                 </button>
-                <button type="button" className="player-favorite" aria-label={favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} aria-pressed={favoriteIds.includes(playerFavoriteId)} onClick={() => toggleFavorite(playerFavoriteId)}>
+                {!playerScripture.id.startsWith('home:') && <button type="button" className="player-favorite" aria-label={favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} aria-pressed={favoriteIds.includes(playerFavoriteId)} onClick={() => toggleFavorite(playerFavoriteId)}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg>
-                </button>
+                </button>}
               </div>
               <div className="expanded-player-options">
                 <div className="expanded-settings">
@@ -4542,10 +4623,10 @@ function App() {
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
                   Go to reference <span aria-hidden="true">›</span>
                 </button>
-                <button type="button" onClick={() => toggleFavorite(playerFavoriteId)} aria-pressed={favoriteIds.includes(playerFavoriteId)}>
+                {!playerScripture.id.startsWith('home:') && <button type="button" onClick={() => toggleFavorite(playerFavoriteId)} aria-pressed={favoriteIds.includes(playerFavoriteId)}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 7 6 1 12 7c6-6 13 0 8 5z" /></svg>
                   {favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} <span aria-hidden="true">›</span>
-                </button>
+                </button>}
                 <button type="button" onClick={() => {
                   closePlayerSettings(openAiVoiceSetupFromPlayer)
                 }}>
@@ -4955,6 +5036,8 @@ function AddScriptureForm({
       stopPreview()
       return
     }
+    const restriction = restrictedAudioMessage(entryMode === 'manual' ? manualTranslation : selectedBibleCode)
+    if (restriction) { setError(restriction); return }
     if (!previewSpeech) return
     stopPreview()
     onStartPreview()
@@ -5040,6 +5123,8 @@ function AddScriptureForm({
       stopPreview()
       return
     }
+    const restriction = restrictedAudioMessage(entryMode === 'manual' ? manualTranslation : selectedBibleCode)
+    if (restriction) { setError(restriction); return }
     if (!audioFile) return
 
     stopPreview()
@@ -5616,7 +5701,10 @@ function AddScriptureForm({
                     id="manual-translation"
                     autoFocus
                     value={manualTranslation}
-                    onChange={(event) => setManualTranslation(event.target.value)}
+                    onChange={(event) => {
+                      if (isVoicePreviewing || isRecordingPreviewing) stopPreview()
+                      setManualTranslation(event.target.value)
+                    }}
                     placeholder="e.g., NASB, NLT, ESV, TPT"
                     required
                   />

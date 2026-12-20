@@ -67,7 +67,7 @@ function WeeklyAlbum({ year, verses, onBack, onPlay, onPrewarm, onTogglePlayback
   return (
     <div className="weekly-page weekly-album-view">
       <button className="weekly-album-back" type="button" onClick={onBack}>
-        <span aria-hidden="true">←</span> All weekly albums
+        <span aria-hidden="true">←</span> Study Verses
       </button>
       <header className="weekly-album-header">
         <div className="weekly-album-cover" aria-hidden="true">

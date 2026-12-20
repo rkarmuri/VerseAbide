@@ -8,7 +8,8 @@ A local-first scripture memorization app: collect verses, listen to them, and pr
 - **Listening:** ESV narration, device voice, an optional Kokoro AI voice, or your own uploaded recording. Repeat each verse, play folders as playlists with shuffle and repeat, and set the speed from 0.5× to 2×.
 - **Preview before saving:** Bible-picker verses use ESV audio; manually entered verses use the selected device or AI voice.
 - **Practice:** recall verses, record attempts, and track progress.
-- **Weekly Verses:** the church's weekly memory schedule, filterable by level, promises, or commands.
+- **Study Verses:** the church's weekly memory schedule, filterable by level, promises, or commands. Scripture collections are coming later for reading and listening, not Practice.
+- **Translation limits:** NASB is limited to 1,000 distinct verses; NLT, NKJV, and TLB to 500 each, including bundled and locally saved verses. Complete books are blocked. Playback and recording for NLT, NKJV, and TLB are disabled pending permission. Percentage and other licensing conditions are not checked automatically.
 - **Reference:** read and highlight bundled WEB, ASV, KJV, and BSB chapters.
 - **Responsive:** works on mobile, tablet, and desktop, with light, dark, or system appearance.
 
@@ -31,7 +32,7 @@ npm run dev
 | `ESV_API_KEY` | ESV verses and narration ([Crossway ESV API](https://api.esv.org/)) |
 | `API_BIBLE_KEY` | Other translations ([API.Bible](https://scripture.api.bible/)) |
 
-Manual entry, the bundled Weekly Verses, and Reference work without keys. Keep keys server-side: never commit `.env.local` or expose keys through `VITE_` variables. The `/api/bible` and `/api/esv` endpoints proxy the provider requests.
+Manual entry, the bundled Study Verses, and Reference work without keys. Keep keys server-side: never commit `.env.local` or expose keys through `VITE_` variables. The `/api/bible` and `/api/esv` endpoints proxy the provider requests.
 
 ## Deploy
 
