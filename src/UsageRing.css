@@ -1,0 +1,4 @@
+.usage-ring { position: relative; display: grid; width: 76px; height: 76px; flex: none; place-items: center; color: var(--ink); font-size: 13px; font-weight: 700; }
+.usage-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 8; }
+.usage-ring-track { stroke: var(--surface-border); }
+.usage-ring-progress { stroke: var(--green); }

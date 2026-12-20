@@ -1,0 +1,14 @@
+.about-dialog.storage-usage-dialog { width: min(840px, calc(100% - 32px)); }
+.storage-usage-content h3:not(:first-child) { margin-top: 22px; }
+.storage-usage-content > p { margin: 0 0 12px; }
+.storage-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.storage-stat { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface-alt); overflow-wrap: anywhere; }
+.storage-stat > div:first-child { min-width: 0; }
+.storage-stat p { margin: 4px 0 0; font-size: 12px; }
+.about-dialog-content .storage-usage-folders { gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+@media (min-width: 1024px) {
+  .about-dialog.storage-usage-dialog { width: min(920px, calc(100% - 32px)); }
+}
+@media (max-width: 480px) {
+  .about-dialog.storage-usage-dialog { width: calc(100% - 24px); }
+}

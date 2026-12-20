@@ -95,6 +95,33 @@ export async function readVerseAudio(id: string): Promise<Blob | null> {
   })
 }
 
+export async function readVerseAudioSizes(): Promise<Array<{ id: string; bytes: number }>> {
+  const database = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(RECORDINGS_STORE, 'readonly')
+    const request = transaction.objectStore(RECORDINGS_STORE).openCursor()
+    const sizes: Array<{ id: string; bytes: number }> = []
+    let invalid = false
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor) return
+      const recording = cursor.value as StoredRecording
+      if (typeof recording.id !== 'string' || Object.prototype.toString.call(recording.bytes) !== '[object ArrayBuffer]') {
+        invalid = true
+        transaction.abort()
+        return
+      }
+      sizes.push({ id: recording.id, bytes: recording.bytes.byteLength })
+      cursor.continue()
+    }
+    transaction.oncomplete = () => { database.close(); resolve(sizes) }
+    transaction.onabort = transaction.onerror = () => {
+      database.close()
+      reject(new Error(invalid ? 'An uploaded recording has an invalid size.' : 'Uploaded recording sizes could not be read.'))
+    }
+  })
+}
+
 export async function deleteVerseAudio(id: string): Promise<void> {
   const database = await openDatabase()
 

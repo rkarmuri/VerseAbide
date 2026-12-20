@@ -108,6 +108,23 @@ describe('practice and recall', () => {
     expect(screen.getByRole('checkbox', { name: /Psalm 23:1/ })).toBeInTheDocument()
   })
 
+  it('offers only current weekly years and excludes older weekly favorites from practice', async () => {
+    const current = weeklySchedule.find((verse) => verse.year === 2027)
+    if (!current) throw new Error('Expected a current weekly verse.')
+    const user = userEvent.setup()
+    render(<Practice treasures={[treasure]} folders={[]} favoriteIds={['weekly:2025-1-Adults & Youth', `weekly:${current.id}`, `treasure:${treasure.id}`]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
+    expect(screen.queryByText('Curated Passages for Deeper Study')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sermon on the Mount')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /From Weekly Verses/ }))
+    const year = screen.getByRole('combobox', { name: 'Year' })
+    expect(within(year).getAllByRole('option').map((option) => option.textContent)).toEqual(['2027'])
+    await user.click(screen.getByRole('button', { name: '← Back' }))
+    await user.click(screen.getByRole('button', { name: /From Favorites/ }))
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+    expect(screen.getByRole('checkbox', { name: /Psalm 23:1/ })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /Deuteronomy 30:11/ })).toBeInTheDocument()
+  })
+
   it('records, previews, saves, replaces and deletes without losing recalled progress', async () => {
     const user = userEvent.setup()
     const view = renderPractice()
@@ -197,8 +214,20 @@ describe('practice and recall', () => {
     expect(await screen.findByText(/Microphone access was denied/)).toBeInTheDocument()
   })
 
+  it.each(['NLT', 'NKJV', 'TLB'])('disables listening and recording for %s verses', async (translation) => {
+    const user = userEvent.setup()
+    render(<Practice treasures={[{ ...treasure, translation }]} folders={[]} favoriteIds={[]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /From My Treasures/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Psalm 23:1/ }))
+    await user.click(screen.getByRole('button', { name: 'Practice 1 verse' }))
+    expect(screen.getByRole('button', { name: /Listen to verse/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Start recording' })).toBeDisabled()
+    expect(screen.getByText(`${translation} playback and recording are unavailable until permission is confirmed.`)).toBeInTheDocument()
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled()
+  })
+
   it('practices mixed favorites using their original sources even when IDs match', async () => {
-    const weekly = weeklySchedule.find((item) => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
+    const weekly = weeklySchedule.find((item) => item.year === 2027 && item.week === 1 && item.audience === 'Adults & Youth')
     if (!weekly) throw new Error('Expected the first weekly verse.')
     const user = userEvent.setup()
     const onListenTreasure = vi.fn()

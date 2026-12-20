@@ -7,7 +7,7 @@ import { readPracticeRecording, readPracticeRecalls, savePracticeRecording } fro
 import * as practiceStorage from './practiceStorage'
 
 const treasure = { id: 'one', reference: 'Psalm 23:1', translation: 'ESV', text: 'The Lord is my shepherd.', rememberedCount: 1 }
-const weeklyId = '2026-1-Adults & Youth'
+const weeklyId = '2027-1-Adults & Youth'
 const audioInstances: MockAudio[] = []
 
 class MockAudio {
@@ -87,6 +87,28 @@ describe('practice recordings and progress', () => {
     await user.click(screen.getByRole('button', { name: 'Save name' }))
     expect(await screen.findByText(/could not be renamed/)).toBeInTheDocument()
     expect((await readPracticeRecording('treasures', 'one'))?.name).toBeUndefined()
+  })
+
+  it('preserves restricted recordings but disables playback and download', async () => {
+    await savePracticeRecording('treasures', 'one', new Blob(['personal']), 12)
+    const user = userEvent.setup()
+    render(<PracticeRecordings treasures={[{ ...treasure, translation: 'TLB' }]} onBack={vi.fn()} onStartPlayback={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: 'Play Psalm 23:1' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Options for Psalm 23:1' }))
+    const dialog = screen.getByRole('dialog', { name: 'Psalm 23:1' })
+    expect(within(dialog).getByRole('button', { name: /Play Recording/ })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: /Save to Device/ })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: /Delete Recording/ })).toBeEnabled()
+    expect(await readPracticeRecording('treasures', 'one')).not.toBeNull()
+  })
+
+  it('preserves recordings for removed weekly verses but disables playback', async () => {
+    const removedId = '2026-1-Adults & Youth'
+    await savePracticeRecording('weekly', removedId, new Blob(['recording']), 12)
+    render(<PracticeRecordings treasures={[]} onBack={vi.fn()} onStartPlayback={vi.fn()} />)
+    expect(await screen.findByText('Weekly verse no longer available')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Play Weekly verse no longer available' })).toBeDisabled()
+    expect(await readPracticeRecording('weekly', removedId)).not.toBeNull()
   })
 
   it('slides recording options closed before dismissing them on mobile', async () => {

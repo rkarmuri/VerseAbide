@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import weeklySchedule from './weeklySchedule.json'
-import { formatScheduleDate, type WeeklyVerse } from './weeklySchedule'
+import { formatScheduleDate, studySchedule, type WeeklyVerse } from './weeklySchedule'
 import WeeklyAlbum from './WeeklyAlbum'
 import { WeeklyCardAttribution } from './WeeklyAttribution'
-import './WeeklyVerses.css'
-
-const albumYears = Array.from(new Set(weeklySchedule.map((verse) => verse.year))).sort((a, b) => b - a)
-const yearIcons: Record<number, string> = {
-  2027: 'M12 3v18M3 12h18M5.6 5.6l12.8 12.8m0-12.8L5.6 18.4',
-  2026: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-14v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4',
-  2025: 'M12 21v-9M12 15C7 15 4 12 4 7c5 0 8 2 8 6M12 12c0-4 3-6 8-6 0 5-3 8-8 8',
-  2024: 'm12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7Z',
-  2023: 'M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13',
-}
+import { studyCollections, type StudyCollection } from './studyCollections'
+import './StudyVerses.css'
 
 function localDateKey() {
   const now = new Date()
@@ -23,18 +15,21 @@ type Props = {
   onPlay: (verse: WeeklyVerse, queue: WeeklyVerse[], restart?: boolean) => void
   onPrewarm: (verse: WeeklyVerse | null) => void
   onTogglePlayback: () => void
+  onPlayCollection: (collection: StudyCollection) => void
+  activeCollectionId: string | null
   activeAlbumYear: number | null
   isPaused: boolean
   playingId: string | null
   isPlaying: boolean
   canPlay: boolean
+  canPlayCollection: boolean
   isShuffle: boolean
   isLoop: boolean
   onToggleShuffle: () => void
   onToggleLoop: () => void
 }
 
-function WeeklyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
+function StudyVerses({ onPlay, onPrewarm, onTogglePlayback, onPlayCollection, activeCollectionId, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, canPlayCollection, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
   const [direction, setDirection] = useState<'next' | 'prev'>('next')
   const [paused, setPaused] = useState(false)
   const [touchStart, setTouchStart] = useState<number | null>(null)
@@ -54,7 +49,6 @@ function WeeklyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, is
     return weeklySchedule.filter((verse) => verse.date === date)
   }, [today])
 
-  const albums = albumYears
   const index = Math.min(slide, Math.max(visible.length - 1, 0))
   const current = visible[index]
 
@@ -77,16 +71,12 @@ function WeeklyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, is
     return () => window.clearInterval(timer)
   }, [albumYear, paused, visible.length, slide])
 
-  function selectYear(next: number) {
-    setAlbumYear(next)
-  }
-
   if (albumYear !== null) {
     return (
       <WeeklyAlbum
         key={albumYear}
         year={albumYear}
-        verses={weeklySchedule.filter((verse) => verse.year === albumYear)}
+        verses={studySchedule.filter((verse) => verse.year === albumYear)}
         onBack={() => setAlbumYear(null)}
         onPlay={onPlay}
         onPrewarm={onPrewarm}
@@ -110,7 +100,7 @@ function WeeklyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, is
         <svg className="weekly-leaf" aria-hidden="true" viewBox="0 0 120 90">
           <path d="M4 86C30 62 58 36 112 6M40 58c-14-1-22-9-24-20 13 1 21 8 24 20Zm20-18c-11-6-15-17-12-28 12 6 16 16 12 28Zm20-14c-3-12 2-20 12-24 5 11 0 20-12 24Z" />
         </svg>
-        <p className="weekly-kicker">Weekly Verses</p>
+        <p className="weekly-kicker">Study Verses</p>
         <h1 id="weekly-title">Church Scripture Memory</h1>
         <p className="weekly-sub">Promises and commands for our church family.</p>
 
@@ -183,37 +173,36 @@ function WeeklyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, is
             ))}
           </div>
         )}
+        <button type="button" className="weekly-view-album" onClick={() => setAlbumYear(2027)}>
+          View 2027 Weekly Verses <span aria-hidden="true">→</span>
+        </button>
       </section>
 
-      <section className="weekly-intro" aria-label="About Weekly Verses">
-        <div className="weekly-intro-heading">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21v-9M12 15C7 15 4 12 4 7c5 0 8 2 8 6M12 12c0-4 3-6 8-6 0 5-3 8-8 8" /></svg>
-          <span>Growing Together in His Word</span>
-        </div>
-        <div className="weekly-intro-body">
-          <p>We invite you to join our church family as we memorize these Scriptural promises and commands.</p>
-          <p>The purpose of this discipline is primarily to help us remember what God has said and where to find it in the Bible.</p>
-          <p>Please take the time to read the entire verse and, more importantly, to obey it! The Holy Spirit will help us.</p>
-        </div>
-      </section>
-
-      <section className="weekly-albums" aria-labelledby="weekly-albums-title">
-        <p className="weekly-kicker">Explore the collection</p>
-        <h2 id="weekly-albums-title">Weekly Verse Albums</h2>
-        <div className="weekly-album-grid">
-          {albums.map((albumYear) => (
-            <button
-              key={albumYear}
-              type="button"
-              className="weekly-album"
-              aria-label={`Open ${albumYear} weekly verses`}
-              onClick={() => selectYear(albumYear)}
-            >
-              <svg className="weekly-album-icon" aria-hidden="true" viewBox="0 0 24 24"><path d={yearIcons[albumYear]} /></svg>
-              <strong>{albumYear}</strong>
-              <span>{new Set(weeklySchedule.filter((verse) => verse.year === albumYear).map((verse) => verse.week)).size} weeks</span>
-                            <svg className="weekly-album-hills" aria-hidden="true" viewBox="0 0 200 60" preserveAspectRatio="none"><path d="M0 30C40 18 80 38 120 30s60-16 80-12v42H0Z" /></svg>
-            </button>
+      <section className="study-collections" aria-labelledby="study-collections-title">
+        <p className="weekly-kicker">Collections</p>
+        <h2 id="study-collections-title">Curated Passages for Deeper Study</h2>
+        <p className="study-collections-note">More collections are coming soon.</p>
+        <div className="study-collection-grid">
+          {studyCollections.map((collection) => (
+            <div className="study-collection-card" key={collection.title}>
+              <div className="study-collection-header">
+                <svg className="study-collection-icon" aria-hidden="true" viewBox="0 0 24 24"><path d={collection.icon} /></svg>
+                <button
+                  className="study-collection-play"
+                  type="button"
+                  disabled={!collection.passage || !canPlayCollection}
+                  aria-label={!collection.passage ? `Play ${collection.title} (coming soon)` : `${activeCollectionId === collection.id && isPlaying ? 'Pause' : 'Play'} ${collection.title}`}
+                  title={!collection.passage ? 'Playback coming soon' : undefined}
+                  onClick={() => onPlayCollection(collection)}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d={activeCollectionId === collection.id && isPlaying ? 'M8 5h3v14H8zM14 5h3v14h-3z' : 'M8 4 20 12 8 20z'} /></svg>
+                </button>
+              </div>
+              <div>
+                <h3>{collection.title}</h3>
+                <p>{collection.reference}</p>
+              </div>
+            </div>
           ))}
         </div>
       </section>
@@ -221,4 +210,4 @@ function WeeklyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, is
   )
 }
 
-export default WeeklyVerses
+export default StudyVerses

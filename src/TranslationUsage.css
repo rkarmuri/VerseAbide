@@ -1,0 +1,25 @@
+.about-dialog.translation-usage-dialog {
+  width: min(840px, calc(100% - 32px));
+}
+
+.translation-usage-content { padding: 24px; }
+.translation-usage-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+.translation-usage-heading p { margin: 0; }
+.translation-usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.translation-usage-card { min-width: 0; padding: 16px; border: 1px solid var(--surface-border); border-radius: 14px; background: var(--surface-alt); overflow-wrap: anywhere; }
+.translation-usage-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.translation-usage-card-heading h4 { margin: 0; font-size: 17px; }
+.translation-usage-card p { margin: 10px 0 0; font-size: 12px; }
+.translation-usage-card .translation-usage-count { color: var(--ink); font-size: 14px; font-weight: 700; }
+.translation-usage-card .translation-usage-warning { color: var(--ink); font-weight: 700; }
+.translation-usage-notes { margin-top: 20px; }
+.translation-usage-notes h4 { margin: 0; font-size: 14px; }
+
+@media (min-width: 1024px) {
+  .about-dialog.translation-usage-dialog { width: min(920px, calc(100% - 32px)); }
+}
+@media (max-width: 480px) {
+  .about-dialog.translation-usage-dialog { width: calc(100% - 24px); }
+  .translation-usage-content { padding: 18px; }
+  .translation-usage-grid { grid-template-columns: 1fr; }
+}

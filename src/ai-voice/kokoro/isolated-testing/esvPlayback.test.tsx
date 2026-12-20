@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../../../App'
 import weeklySchedule from '../../../weeklySchedule.json'
+import { studyCollections } from '../../../studyCollections'
 import * as bibleFacts from '../../../bibleFacts'
 import type { KokoroPlaybackCallbacks } from '../production/appRuntime'
 import type { PlaybackStatus } from '../production/controller'
@@ -206,7 +207,7 @@ it('returns home with a celebration after a returning user prepares from the fac
   await user.click(within(setup).getByRole('button', { name: 'Prepare local voice' }))
   const celebration = await screen.findByRole('dialog', { name: 'Your AI voice is ready!' })
   expect(window.location.pathname).toBe('/')
-  expect(screen.getByRole('heading', { name: 'Let His Word live in you.' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Welcome to VerseAbide' })).toBeInTheDocument()
   expect(screen.queryByRole('dialog', { name: 'Voice setup' })).not.toBeInTheDocument()
   await user.click(within(celebration).getByRole('button', { name: /Explore VerseAbide/ }))
   expect(screen.queryByRole('dialog', { name: 'Your AI voice is ready!' })).not.toBeInTheDocument()
@@ -472,6 +473,33 @@ it.each(['af_heart', 'am_michael'])('combines the reference and text for a manua
   expect(kokoro.play).toHaveBeenCalledWith('Example verse.', voice, expect.any(Object), 'John chapter 3 verse 16')
 })
 
+it('follows collection verses when Kokoro audio starts and prepares the next verse', async () => {
+  kokoro.activeVersion.mockResolvedValue('kokoro-20261209-v1')
+  const collection = studyCollections.find((item) => item.id === 'psalm-38')
+  if (!collection?.passage) throw new Error('Expected the Psalm collection.')
+  const passage = collection.passage
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
+  await screen.findByText('AI voice is ready')
+  await closeVoiceSetup(user)
+  await user.click(screen.getByRole('link', { name: 'Study Verses' }))
+  await user.click(screen.getByRole('button', { name: 'Play A Heart That Cries Out for Mercy' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Verse Player' }))
+  const reading = dialog.getByRole('region', { name: 'A Heart That Cries Out for Mercy passage' })
+  expect(kokoro.play).toHaveBeenLastCalledWith(passage.verses[0].text, 'af_heart', expect.any(Object), undefined)
+  expect(reading.querySelector('[aria-current="true"]')).toBeNull()
+  act(() => onStatus?.({ mode: 'playing', sequence: 0, total: 1, ready: 0, inFlight: true, buffering: false, ttfaMs: null }))
+  expect(dialog.getByRole('button', { name: 'Play Psalm 38:1' })).toHaveAttribute('aria-current', 'true')
+  await waitFor(() => expect(kokoro.prepareUpcoming).toHaveBeenCalledWith(passage.verses[1].text, 'af_heart', undefined))
+
+  await user.click(dialog.getByRole('button', { name: 'Play Psalm 38:12' }))
+  expect(kokoro.play).toHaveBeenLastCalledWith(passage.verses[11].text.replace(/\[[a-z]\]/gi, ''), 'af_heart', expect.any(Object), undefined)
+})
+
 it('previews a manually entered verse with the selected AI voice and stops it when edited or closed', async () => {
   kokoro.activeVersion.mockResolvedValue('test-version')
   const user = userEvent.setup()
@@ -561,16 +589,16 @@ it('keeps ESV audio for Bible-picker previews when AI voice is selected', async 
 })
 
 it('combines the reference and text for a weekly verse', async () => {
-  const verse = weeklySchedule.find(item => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
-  if (!verse) throw new Error('Expected the first 2026 adult verse.')
+  const verse = weeklySchedule.find(item => item.year === 2027 && item.week === 1 && item.audience === 'Adults & Youth')
+  if (!verse) throw new Error('Expected the first 2027 adult verse.')
   const user = userEvent.setup()
   render(<App />)
   await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
   await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
   await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'Weekly Verses' }))
-  await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+  await user.click(screen.getByRole('link', { name: 'Study Verses' }))
+  await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
   await user.click(screen.getByRole('button', { name: `Play ${verse.reference}, week 1, Adults & Youth` }))
   expect(kokoro.play).toHaveBeenCalledWith(verse.text, 'af_heart', expect.any(Object), 'Deuteronomy chapter 30 verse 11')
 })
@@ -659,11 +687,11 @@ it('prepares the selected manual and weekly verses only after the model is ready
   await openTreasures(user)
   await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith('Example verse.', 'af_heart', 'John chapter 3 verse 16'))
 
-  const verse = weeklySchedule.find(item => item.year === 2026 && item.week === 1 && item.audience === 'Adults & Youth')
-  if (!verse) throw new Error('Expected the first 2026 adult verse.')
+  const verse = weeklySchedule.find(item => item.year === 2027 && item.week === 1 && item.audience === 'Adults & Youth')
+  if (!verse) throw new Error('Expected the first 2027 adult verse.')
   await closeVoiceSetup(user)
-  await user.click(screen.getByRole('link', { name: 'Weekly Verses' }))
-  await user.click(screen.getByRole('button', { name: 'Open 2026 weekly verses' }))
+  await user.click(screen.getByRole('link', { name: 'Study Verses' }))
+  await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
   await waitFor(() => expect(kokoro.prewarm).toHaveBeenCalledWith(verse.text, 'af_heart', 'Deuteronomy chapter 30 verse 11'))
   expect(kokoro.cancelPrewarm).toHaveBeenCalled()
 })
