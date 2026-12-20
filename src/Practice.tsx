@@ -28,11 +28,13 @@ type PracticeVerse = {
   detail: string
   copyright?: string
   isManual?: boolean
+  folderId?: string | null
   weekly?: WeeklyVerse
 }
 
 type Props = {
   treasures: PracticeTreasure[]
+  folders: Array<{ id: string | null; name: string }>
   favoriteIds: string[]
   onListenTreasure: (id: string) => void
   onListenWeekly: (verse: WeeklyVerse) => void
@@ -43,10 +45,12 @@ const MAX_SECONDS = 180
 const years = Array.from(new Set(weeklySchedule.map((verse) => verse.year))).sort((a, b) => b - a)
 type PracticeSection = 'practice' | 'recordings' | 'progress'
 
-function PracticeLayout({ section, busy, onNavigate, children }: {
+function PracticeLayout({ section, busy, onNavigate, selectionSource, onChooseSource, children }: {
   section: PracticeSection
   busy: boolean
   onNavigate: (section: PracticeSection) => void
+  selectionSource?: PracticeSource
+  onChooseSource?: (source: PracticeSource) => void
   children: ReactNode
 }) {
   const items = [
@@ -55,7 +59,7 @@ function PracticeLayout({ section, busy, onNavigate, children }: {
     { id: 'progress', label: 'Progress', icon: 'M4 20h16M6 17v-4h3v4M11 17V8h3v9M16 17V4h3v13' },
   ] as const
   return (
-    <div className="practice-page">
+    <div className={`practice-page${selectionSource ? ' is-choosing-verses' : ''}`}>
       <div className="practice-layout">
         <nav className="practice-sidebar" aria-label="Practice sections">
           {items.map((item) => (
@@ -63,6 +67,17 @@ function PracticeLayout({ section, busy, onNavigate, children }: {
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d={item.icon} /></svg><span>{item.label}</span>
             </button>
           ))}
+          {selectionSource && onChooseSource && (
+            <div className="practice-sidebar-sources">
+              <p>Practice from</p>
+              <button type="button" aria-pressed={selectionSource === 'treasures'} onClick={() => onChooseSource('treasures')}>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v10H3z" /></svg><span>My Treasures</span>
+              </button>
+              <button type="button" aria-pressed={selectionSource === 'weekly'} onClick={() => onChooseSource('weekly')}>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4zM4 9h16M8 3v4M16 3v4" /></svg><span>Weekly Verses</span>
+              </button>
+            </div>
+          )}
         </nav>
         <div className="practice-main">{children}</div>
       </div>
@@ -74,12 +89,14 @@ function formatTime(seconds: number) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function Practice({ treasures, favoriteIds, onListenTreasure, onListenWeekly, onStartRecording }: Props) {
+function Practice({ treasures, folders, favoriteIds, onListenTreasure, onListenWeekly, onStartRecording }: Props) {
   const [source, setSource] = useState<PracticeSource | 'favorites' | null>(null)
   const [section, setSection] = useState<PracticeSection>('practice')
   const [year, setYear] = useState(years[0])
   const [level, setLevel] = useState('Adults & Youth')
   const [week, setWeek] = useState('all')
+  const [folderFilter, setFolderFilter] = useState('all')
+  const [selectionView, setSelectionView] = useState<'grid' | 'list'>('grid')
   const [chosen, setChosen] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [session, setSession] = useState<PracticeVerse[]>([])
@@ -168,7 +185,11 @@ function Practice({ treasures, favoriteIds, onListenTreasure, onListenWeekly, on
   const recalledCount = recalledVerses(treasures, recalls).length
   const levels = Array.from(new Set(weeklySchedule.filter((verse) => verse.year === year).map((verse) => verse.audience)))
   const weeks = Array.from(new Set(weeklySchedule.filter((verse) => verse.year === year && verse.audience === level).map((verse) => verse.week))).sort((a, b) => a - b)
-  const treasureOptions: PracticeVerse[] = treasures.map((verse) => ({ ...verse, source: 'treasures', detail: 'My Treasures' }))
+  const treasureOptions: PracticeVerse[] = treasures.map((verse) => ({
+    ...verse,
+    source: 'treasures',
+    detail: `My Treasures · ${verse.folderId ? folders.find((folder) => folder.id === verse.folderId)?.name ?? 'Folder unavailable' : 'No folder'}`,
+  }))
   const weeklyOption = (verse: WeeklyVerse): PracticeVerse => ({
         id: verse.id,
         source: 'weekly',
@@ -178,8 +199,9 @@ function Practice({ treasures, favoriteIds, onListenTreasure, onListenWeekly, on
         detail: `${verse.audience} · Week ${verse.week} · ${formatScheduleDate(verse.date)}`,
         weekly: verse,
       })
+  const selectedFolder = folders.find((folder) => (folder.id ? `folder:${folder.id}` : `topic:${folder.name}`) === folderFilter)
   const available: PracticeVerse[] = source === 'treasures'
-    ? treasureOptions
+    ? folderFilter === 'all' ? treasureOptions : treasureOptions.filter((verse) => selectedFolder?.id != null && verse.folderId === selectedFolder.id)
     : source === 'favorites'
       ? favoriteIds.flatMap((id) => {
         if (id.startsWith('treasure:')) {
@@ -199,12 +221,14 @@ function Practice({ treasures, favoriteIds, onListenTreasure, onListenWeekly, on
       .some((value) => value.toLocaleLowerCase().includes(search))
   ))
   const allVisibleChosen = visible.length > 0 && visible.every((verse) => chosen.includes(practiceKey(verse.source, verse.id)))
+  const enhancedSelection = !current && (source === 'weekly' || source === 'treasures')
 
   function chooseSource(next: PracticeSource | 'favorites') {
     if (current && !leaveSession()) return
     setSource(next)
     setChosen([])
     setQuery('')
+    setFolderFilter('all')
     setMessage('')
   }
 
@@ -388,7 +412,7 @@ function Practice({ treasures, favoriteIds, onListenTreasure, onListenWeekly, on
   }
 
   return (
-    <PracticeLayout section={section} busy={busy} onNavigate={navigateSection}>
+    <PracticeLayout section={section} busy={busy} onNavigate={navigateSection} selectionSource={enhancedSelection ? source : undefined} onChooseSource={chooseSource}>
         <>
           <header className={`practice-heading${current ? ' practice-dashboard-heading' : ''}`}>
             <span className="practice-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" /></svg></span>
@@ -417,9 +441,10 @@ function Practice({ treasures, favoriteIds, onListenTreasure, onListenWeekly, on
               </div>
             </section>
           ) : (
-            <section className="practice-selection" aria-labelledby="practice-select-title">
+            <section className={`practice-selection${enhancedSelection ? ' is-enhanced' : ''}`} aria-labelledby="practice-select-title">
               <button type="button" className="practice-back" onClick={() => { setSource(null); setChosen([]); setQuery(''); setMessage('') }}>← Back</button>
               <h2 id="practice-select-title">From {source === 'weekly' ? 'Weekly Verses' : source === 'favorites' ? 'Favorites' : 'My Treasures'}</h2>
+              <div className="practice-selection-filters">
               {source === 'weekly' && (
                 <div className="practice-filters">
                   <label>Year<select value={year} onChange={(event) => { setYear(Number(event.target.value)); setWeek('all'); setChosen([]) }}>{years.map((item) => <option key={item}>{item}</option>)}</select></label>
@@ -427,32 +452,65 @@ function Practice({ treasures, favoriteIds, onListenTreasure, onListenWeekly, on
                   <label>Week<select value={week} onChange={(event) => { setWeek(event.target.value); setChosen([]) }}><option value="all">All weeks</option>{weeks.map((item) => <option value={item} key={item}>Week {item}</option>)}</select></label>
                 </div>
               )}
+              {source === 'treasures' && (
+                <div className="practice-filters">
+                  <label>Folder<select value={folderFilter} onChange={(event) => { setFolderFilter(event.target.value); setChosen([]) }}>
+                    <option value="all">All folders</option>
+                    {folders.map((folder) => <option key={folder.id ? `folder:${folder.id}` : `topic:${folder.name}`} value={folder.id ? `folder:${folder.id}` : `topic:${folder.name}`}>{folder.name}</option>)}
+                  </select></label>
+                </div>
+              )}
               <label className="practice-search">
                 <span>Search verses</span>
                 <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Reference, verse, or keyword" />
               </label>
+              </div>
               {available.length ? (
                 <>
                   <div className="practice-selection-heading">
-                    <h3>Select verses</h3>
+                    <h3><span className="practice-selection-mobile-title">Select verses</span>{enhancedSelection && <span className="practice-selection-desktop-title">Verses ({visible.length})</span>}</h3>
+                    {enhancedSelection && <span className="practice-selected-count">{chosen.length} selected</span>}
                     {visible.length > 0 && <button type="button" onClick={() => setChosen((selected) => allVisibleChosen ? selected.filter((id) => !visible.some((verse) => practiceKey(verse.source, verse.id) === id)) : [...selected, ...visible.map((verse) => practiceKey(verse.source, verse.id)).filter((id) => !selected.includes(id))])}>{allVisibleChosen ? 'Clear all' : 'Select all'}</button>}
+                    {enhancedSelection && <div className="practice-view-toggle" role="group" aria-label="Verse selection layout">
+                      <button type="button" aria-label="Grid view" aria-pressed={selectionView === 'grid'} onClick={() => setSelectionView('grid')}><svg aria-hidden="true" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" /><rect x="12" y="3" width="5" height="5" /><rect x="3" y="12" width="5" height="5" /><rect x="12" y="12" width="5" height="5" /></svg></button>
+                      <button type="button" aria-label="List view" aria-pressed={selectionView === 'list'} onClick={() => setSelectionView('list')}><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1" /></svg></button>
+                    </div>}
                   </div>
                   {visible.length ? (
-                    <div className="practice-verse-list">
+                    <div className={`practice-verse-list${enhancedSelection ? ` is-${selectionView}` : ''}`}>
                       {visible.map((verse) => (
-                        <label className="practice-verse-option" key={practiceKey(verse.source, verse.id)}>
-                          <input type="checkbox" checked={chosen.includes(practiceKey(verse.source, verse.id))} onChange={(event) => {
-                            const key = practiceKey(verse.source, verse.id)
-                            setChosen(event.target.checked ? [...chosen, key] : chosen.filter((id) => id !== key))
-                          }} />
-                          <span><strong>{verse.reference}{verse.translation ? ` · ${verse.translation}` : ''}</strong><small>{verse.detail}</small></span>
-                        </label>
+                        <div className="practice-verse-card" key={practiceKey(verse.source, verse.id)}>
+                          <label className="practice-verse-option">
+                            <input type="checkbox" checked={chosen.includes(practiceKey(verse.source, verse.id))} onChange={(event) => {
+                              const key = practiceKey(verse.source, verse.id)
+                              setChosen(event.target.checked ? [...chosen, key] : chosen.filter((id) => id !== key))
+                            }} />
+                            <span className="practice-verse-copy">
+                              <strong>{verse.reference}{verse.translation ? ` · ${verse.translation}` : ''}</strong>
+                              {enhancedSelection && <span className="practice-verse-excerpt">{verse.text}</span>}
+                              <small>{verse.detail}</small>
+                            </span>
+                          </label>
+                          {enhancedSelection && (verse.copyright || (verse.weekly && weeklyAttribution(verse.weekly.reference)) || (verse.isManual && manualAttribution(verse.translation)) || verse.translation.trim().toUpperCase() === 'ESV') && (
+                            <details className="practice-card-attribution">
+                              <summary>Copyright notice</summary>
+                              {verse.copyright && <small>{verse.copyright} </small>}
+                              {verse.weekly && <small><WeeklyAttribution reference={verse.weekly.reference} /></small>}
+                              {verse.isManual && <small><ManualAttribution translation={verse.translation} /></small>}
+                              {verse.translation.trim().toUpperCase() === 'ESV' && <small> ESV® Bible © 2001 Crossway. Used by permission. All rights reserved. <a href="/copyright.html">Copyright</a></small>}
+                            </details>
+                          )}
+                        </div>
                       ))}
                     </div>
                   ) : <p>No verses match your search.</p>}
-                  <button type="button" className="practice-primary" disabled={!chosen.length} onClick={beginSession}>Practice {chosen.length} {chosen.length === 1 ? 'verse' : 'verses'}</button>
+                  <div className="practice-selection-footer">
+                    {enhancedSelection && <span className="practice-selection-total">{chosen.length} {chosen.length === 1 ? 'verse' : 'verses'} selected</span>}
+                    <button type="button" className="practice-primary" disabled={!chosen.length} onClick={beginSession}>Practice {chosen.length} {chosen.length === 1 ? 'verse' : 'verses'}</button>
+                    {enhancedSelection && <button type="button" className="practice-clear-selection" disabled={!chosen.length} onClick={() => setChosen([])}>Clear selection</button>}
+                  </div>
                 </>
-              ) : <p className="practice-empty">{source === 'treasures' ? 'No verses here yet. Add verses to My Treasures to practice them.' : source === 'favorites' ? 'No favorites yet. Use the heart in the player to add a verse.' : 'No verses available for these filters.'}</p>}
+              ) : <p className="practice-empty">{source === 'treasures' ? folderFilter === 'all' ? 'No verses here yet. Add verses to My Treasures to practice them.' : 'No verses in this folder yet.' : source === 'favorites' ? 'No favorites yet. Use the heart in the player to add a verse.' : 'No verses available for these filters.'}</p>}
             </section>
           )}
         </>

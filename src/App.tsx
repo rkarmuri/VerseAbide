@@ -110,21 +110,22 @@ function animatePanel(
   onFinish?: () => void,
   fromCurrent = false,
   duration = 240,
+  closedOffset = '100%',
 ): Animation | null {
   const start = opening && !fromCurrent && previous?.playState !== 'running'
-    ? 'translateY(100%)'
+    ? `translateY(${closedOffset})`
     : getComputedStyle(element).transform
   previous?.cancel()
   if (
     typeof element.animate !== 'function' ||
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   ) {
-    if (fromCurrent) element.style.transform = opening ? 'translateY(0)' : 'translateY(100%)'
+    if (fromCurrent) element.style.transform = opening ? 'translateY(0)' : `translateY(${closedOffset})`
     onFinish?.()
     return null
   }
   const animation = element.animate(
-    [{ transform: start }, { transform: opening ? 'translateY(0)' : 'translateY(100%)' }],
+    [{ transform: start }, { transform: opening ? 'translateY(0)' : `translateY(${closedOffset})` }],
     { duration, easing: opening ? 'ease-out' : 'ease-in', fill: 'forwards' },
   )
   if (onFinish) animation.onfinish = onFinish
@@ -183,6 +184,8 @@ type Scripture = {
   lastRememberedAt?: string
   lastPracticedAt: string | null
 }
+
+type FolderChoice = { id: string | null; name: string; icon: FolderIconId }
 
 type WeeklyPlayerScripture = Scripture & {
   schedule: Pick<WeeklyVerse, 'audience' | 'date' | 'week' | 'type'>
@@ -669,7 +672,7 @@ function App() {
   const [folderQuery, setFolderQuery] = useState('')
   const [libraryView, setLibraryView] = useState<'list' | 'grid'>('list')
   const [libraryEditingId, setLibraryEditingId] = useState<string | null>(null)
-  const [libraryNotice, setLibraryNotice] = useState('')
+  const [libraryNotice, setLibraryNoticeState] = useState<{ text: string; autoDismiss: boolean } | null>(null)
   const [selectedId, setSelectedId] = useState(
     initialData.scriptures[0]?.id ?? '',
   )
@@ -1010,6 +1013,13 @@ function App() {
   }, [])
 
   const folderById = new Map(folders.map((folder) => [folder.id, folder]))
+  const folderChoices: FolderChoice[] = [
+    ...folders.map(({ id, name, icon }) => ({
+      id, name, icon: treasureTopics.find((topic) => topic.name.toLocaleLowerCase() === name.toLocaleLowerCase())?.icon ?? icon ?? 'folder',
+    })),
+    ...treasureTopics.filter((topic) => !folders.some((folder) => folder.name.toLocaleLowerCase() === topic.name.toLocaleLowerCase()))
+      .map((topic) => ({ id: null, name: topic.name, icon: topic.icon })),
+  ]
   const mobileFolderSearch = isMobileLibrary && mobileLibraryView === 'playlists' ? folderQuery.trim().toLocaleLowerCase() : ''
   const matchingScriptures = scriptures.filter((scripture) => {
     const matchesFolder =
@@ -1410,6 +1420,16 @@ function App() {
     },
     [stopUploadedAudio],
   )
+
+  useEffect(() => {
+    if (!libraryNotice?.autoDismiss) return
+    const timer = window.setTimeout(() => setLibraryNoticeState(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [libraryNotice])
+
+  function setLibraryNotice(text: string, autoDismiss = false) {
+    setLibraryNoticeState(text ? { text, autoDismiss } : null)
+  }
 
   function saveScriptures(nextScriptures: Scripture[], applyOnFailure = true): boolean {
     try {
@@ -2440,6 +2460,35 @@ function App() {
     )
   }
 
+  function moveScriptureToChoice(target: Scripture, choice: FolderChoice) {
+    setLibraryNotice('')
+    let folderId = choice.id
+    if (!folderId) {
+      const topic = treasureTopics.find((item) => item.name === choice.name)
+      if (!topic) {
+        setStorageMessage('This folder is no longer available. Please choose another folder.')
+        return
+      }
+      const folder = { id: crypto.randomUUID(), name: topic.name, icon: topic.icon, description: topic.description }
+      if (!saveFolders([...folders, folder], false)) {
+        setLibraryNotice('Move failed. Check your browser storage settings.')
+        return
+      }
+      folderId = folder.id
+    } else if (!folderById.has(folderId)) {
+      setStorageMessage('This folder is no longer available. Please choose another folder.')
+      return
+    }
+    stopPlaylist(true)
+    if (saveScriptures(scriptures.map((scripture) =>
+      scripture.id === target.id ? { ...scripture, folderId } : scripture,
+    ), false)) {
+      setLibraryNotice(`${target.reference} moved to ${choice.name}.`, true)
+    } else {
+      setLibraryNotice('Move failed. Check your browser storage settings.')
+    }
+  }
+
   function reorderFolderVerses(folderId: string, orderedIds: string[]) {
     const folder = folders.find((item) => item.id === folderId)
     if (!folder) return
@@ -2609,7 +2658,7 @@ function App() {
     }
     if (dialog?.open) {
       dialog.classList.add('is-closing')
-      playerSettingsAnimationRef.current = animatePanel(dialog, false, playerSettingsAnimationRef.current, finishClosing, false, isMobileLibrary ? 280 : 240)
+      playerSettingsAnimationRef.current = animatePanel(dialog, false, playerSettingsAnimationRef.current, finishClosing, false, 280, '100vh')
     } else {
       finishClosing()
     }
@@ -3216,6 +3265,7 @@ function App() {
         {pathname === '/practice' && (
           <Practice
             treasures={scriptures}
+            folders={folderChoices}
             favoriteIds={favoriteIds}
             onListenTreasure={playPracticeTreasure}
             onListenWeekly={(verse) => {
@@ -3624,7 +3674,6 @@ function App() {
                     </button>
                     <FolderActions
                       folder={folder}
-                      isMobile={isMobileLibrary}
                       onRename={() => editFolder(folder)}
                       onDelete={() => requestFolderConfirmation(folder)}
                     />
@@ -3748,7 +3797,6 @@ function App() {
                       <div className="treasure-album-mobile-menu">
                         <FolderActions
                           folder={activeFolder}
-                          isMobile={isMobileLibrary}
                           onRename={() => editFolder(activeFolder)}
                           onDelete={() => requestFolderConfirmation(activeFolder)}
                           onAddVerse={() => setIsAdding(true)}
@@ -3938,8 +3986,7 @@ function App() {
                     )}
                     {folderListMode !== 'edit' && <VerseOptions
                       scripture={scripture}
-                      folders={folders}
-                      isMobile={isMobileLibrary}
+                      folders={folderChoices}
                       label="Verse options"
                       describedBy={`library-reference-${index}`}
                       className="verse-list-options"
@@ -3947,7 +3994,7 @@ function App() {
                         verseEditOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
                         setLibraryEditingId(scripture.id)
                       }}
-                      onMove={(folderId) => folderId === null ? requestVerseConfirmation('remove-folder', scripture) : moveScriptureToFolder(scripture, folderId)}
+                      onMove={(folder) => folder === null ? requestVerseConfirmation('remove-folder', scripture) : moveScriptureToChoice(scripture, folder)}
                       onDelete={() => requestVerseConfirmation('delete', scripture)}
                       onNotice={setLibraryNotice}
                     />}
@@ -3961,7 +4008,7 @@ function App() {
               )}
             </div>
             {folderListMode === 'reorder' && folderListReorder.notice && <p className="playlist-notice" role="status">{folderListReorder.notice}</p>}
-            {libraryNotice && <p className="playlist-notice" role="status">{libraryNotice}</p>}
+            {libraryNotice && <div className="library-notice" role="status"><span>{libraryNotice.text}</span><button type="button" aria-label="Dismiss notification" onClick={() => setLibraryNotice('')}>×</button></div>}
             <p className="local-note">
               <span aria-hidden="true">⌂</span> Saved privately on this device
             </p>
@@ -4489,7 +4536,7 @@ function App() {
             <div className="player-settings-content">
               <div className="player-settings-links">
                 <button type="button" onClick={() => {
-                  if (isMobileLibrary && parseReference(playerScripture.reference)) closePlayerSettings(() => openPlayerReference(playerScripture))
+                  if (parseReference(playerScripture.reference)) closePlayerSettings(() => openPlayerReference(playerScripture))
                   else openPlayerReference(playerScripture)
                 }}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
@@ -4500,8 +4547,7 @@ function App() {
                   {favoriteIds.includes(playerFavoriteId) ? 'Remove from Favorites' : 'Add to Favorites'} <span aria-hidden="true">›</span>
                 </button>
                 <button type="button" onClick={() => {
-                  if (isMobileLibrary) closePlayerSettings(openAiVoiceSetupFromPlayer)
-                  else openAiVoiceSetupFromPlayer()
+                  closePlayerSettings(openAiVoiceSetupFromPlayer)
                 }}>
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>
                   AI voice setup <span aria-hidden="true">›</span>
@@ -5794,8 +5840,11 @@ function copyableVerse(scripture: Scripture) {
     : `“${scripture.text}” — ${scripture.reference} (${scripture.translation})${notice}`
 }
 
-function MobileOptionsSheet({ title, onDismiss, children }: {
+function OptionsSheet({ title, verseReference, moveReference, copyReference, onDismiss, children }: {
   title: string
+  verseReference?: string
+  moveReference?: string
+  copyReference?: string
   onDismiss: () => void
   children: (close: (action?: () => void) => void) => ReactNode
 }) {
@@ -5825,7 +5874,7 @@ function MobileOptionsSheet({ title, onDismiss, children }: {
   return createPortal(
     <dialog
       ref={dialogRef}
-      className="mobile-options-sheet"
+      className={`mobile-options-sheet${verseReference ? ' is-verse-options' : ''}${moveReference ? ' is-move-options' : ''}${copyReference ? ' is-copy-options' : ''}`}
       aria-label={title}
       onCancel={(event) => { event.preventDefault(); close() }}
       onKeyDown={(event) => {
@@ -5839,7 +5888,22 @@ function MobileOptionsSheet({ title, onDismiss, children }: {
     >
       <header className="mobile-options-heading">
         <span className="mobile-options-handle" aria-hidden="true" />
-        <h2>{title}</h2>
+        {moveReference || copyReference ? (
+          <div className="options-detail-heading">
+            <h2>{moveReference ? `Move ${moveReference}` : `Copy ${copyReference}`}</h2>
+            <p>{moveReference ? 'Choose a folder for this verse.' : 'Choose what you want to copy.'}</p>
+          </div>
+        ) : verseReference ? (
+          <>
+            <span className="verse-options-heading-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
+            </span>
+            <div className="verse-options-heading-copy">
+              <p>Verse options</p>
+              <h2>{verseReference}</h2>
+            </div>
+          </>
+        ) : <h2>{title}</h2>}
         <button type="button" aria-label="Close options" data-options-close onClick={() => close()}>×</button>
       </header>
       <div className="mobile-options-actions">{children(close)}</div>
@@ -5848,54 +5912,31 @@ function MobileOptionsSheet({ title, onDismiss, children }: {
   )
 }
 
-function VerseOptions({ scripture, folders, isMobile, label, describedBy, className = '', onEdit, onMove, onDelete, onNotice }: {
+function VerseOptions({ scripture, folders, label, describedBy, className = '', onEdit, onMove, onDelete, onNotice }: {
   scripture: Scripture
-  folders: ScriptureFolder[]
-  isMobile: boolean
+  folders: FolderChoice[]
   label: string
   describedBy?: string
   className?: string
   onEdit: () => void
-  onMove: (folderId: string | null) => void
+  onMove: (folder: FolderChoice | null) => void
   onDelete: () => void
-  onNotice: (message: string) => void
+  onNotice: (message: string, autoDismiss?: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const [moving, setMoving] = useState(false)
-  const [position, setPosition] = useState<{ right: number; top?: number; bottom?: number; maxHeight: number } | null>(null)
-  const actionsRef = useRef<HTMLDivElement | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
+  const [copying, setCopying] = useState(false)
+  const [folderSearch, setFolderSearch] = useState('')
+  const [selectedFolder, setSelectedFolder] = useState<FolderChoice | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
-  const otherFolders = folders.filter((folder) => folder.id !== scripture.folderId)
+  const copyRequestedRef = useRef(false)
+  const otherFolders = folders.filter((folder) => (!folder.id || folder.id !== scripture.folderId) && folder.name.toLocaleLowerCase().includes(folderSearch.trim().toLocaleLowerCase()))
+  const currentFolder = folders.find((folder) => folder.id === scripture.folderId)
 
-  useEffect(() => {
-    if (!open || isMobile) return
-    menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
-    function dismiss(event: PointerEvent) {
-      if (event.target instanceof Node && !actionsRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) {
-        setOpen(false)
-        setMoving(false)
-      }
-    }
-    function dismissOnScroll(event: Event) {
-      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
-      setOpen(false)
-      setMoving(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    document.addEventListener('scroll', dismissOnScroll, true)
-    window.addEventListener('resize', dismissOnScroll)
-    return () => {
-      document.removeEventListener('pointerdown', dismiss)
-      document.removeEventListener('scroll', dismissOnScroll, true)
-      window.removeEventListener('resize', dismissOnScroll)
-    }
-  }, [isMobile, open])
-
-  async function copyVerse() {
+  async function copyVerse(referenceOnly: boolean) {
     try {
-      await navigator.clipboard.writeText(copyableVerse(scripture))
-      onNotice(`Copied ${scripture.reference}.`)
+      await navigator.clipboard.writeText(referenceOnly ? scripture.reference : copyableVerse(scripture))
+      onNotice(`Copied ${scripture.reference}.`, true)
     } catch {
       onNotice('Copying is not available in this browser.')
     }
@@ -5904,66 +5945,102 @@ function VerseOptions({ scripture, folders, isMobile, label, describedBy, classN
   function dismiss() {
     setOpen(false)
     setMoving(false)
+    setCopying(false)
+    copyRequestedRef.current = false
+    setFolderSearch('')
+    setSelectedFolder(null)
     buttonRef.current?.focus()
   }
 
   function renderActions(close: (action?: () => void) => void) {
+    if (copying) {
+      function chooseCopy(referenceOnly: boolean) {
+        if (copyRequestedRef.current) return
+        copyRequestedRef.current = true
+        void copyVerse(referenceOnly)
+        close()
+      }
+      return (
+        <div className="copy-options-list">
+          <button type="button" className="copy-option" aria-label="Copy verse and reference" autoFocus onClick={() => chooseCopy(false)}>
+            <span className="copy-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2" /><path d="M16 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2" /></svg></span>
+            <span className="copy-option-text"><strong>Copy verse and reference</strong><span>Includes the full verse text and {scripture.reference}</span></span>
+            <svg className="copy-option-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+          </button>
+          <button type="button" className="copy-option" aria-label="Copy reference only" onClick={() => chooseCopy(true)}>
+            <span className="copy-option-icon" aria-hidden="true"><FolderIcon name="book" /></span>
+            <span className="copy-option-text"><strong>Copy reference only</strong><span>Copies just {scripture.reference}</span></span>
+            <svg className="copy-option-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+          </button>
+          <button type="button" className="copy-options-cancel" onClick={() => close()}>Cancel</button>
+        </div>
+      )
+    }
+    if (moving) {
+      return (
+        <div className="move-folder-picker">
+          <label className="move-folder-search">
+            <span className="visually-hidden">Find a folder</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>
+            <input type="search" placeholder="Find a folder" value={folderSearch} onChange={(event) => setFolderSearch(event.target.value)} />
+          </label>
+          <div className="move-folder-list" role="radiogroup" aria-label="Choose a folder. Select again to clear.">
+            {otherFolders.length ? otherFolders.map((folder) => {
+              const checked = selectedFolder?.id === folder.id && selectedFolder?.name === folder.name
+              return (
+                <label key={folder.id ?? `topic:${folder.name}`} className={`move-folder-row${checked ? ' is-selected' : ''}`}>
+                  <input type="radio" name={`move-folder-${scripture.id}`} checked={checked} onChange={() => setSelectedFolder(folder)} onClick={() => { if (checked) setSelectedFolder(null) }} onKeyDown={(event) => { if (checked && event.key === ' ') { event.preventDefault(); setSelectedFolder(null) } }} />
+                  <FolderIcon name={folder.icon} />
+                  <span>{folder.name}</span>
+                  {checked && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></svg>}
+                </label>
+              )
+            }) : <p>No folders match your search.</p>}
+          </div>
+          <button type="button" className="move-folder-submit" disabled={!selectedFolder} onClick={() => { if (selectedFolder) close(() => onMove(selectedFolder)) }}>Move Here</button>
+        </div>
+      )
+    }
+    function actionContent(name: string, description: string, icon: ReactNode) {
+      return (
+        <>
+          <span className="verse-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24">{icon}</svg></span>
+          <span className="verse-option-copy"><strong>{name}</strong><span>{description}</span></span>
+          <svg className="verse-option-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+        </>
+      )
+    }
+
     return (
       <>
-        {scripture.isManual && <button type="button" onClick={() => close(onEdit)}>Edit verse</button>}
-        <button type="button" aria-expanded={moving} onClick={() => setMoving(!moving)}>Move to another folder</button>
-        {moving && (
-          <div className="playlist-track-move-list" aria-label="Choose a folder">
-            {otherFolders.length > 0 ? otherFolders.map((folder) => (
-              <button type="button" key={folder.id} onClick={() => close(() => onMove(folder.id))}>{folder.name}</button>
-            )) : <p>Create another folder to move verses.</p>}
-          </div>
-        )}
-        {scripture.folderId && <button type="button" onClick={() => close(() => onMove(null))}>Remove from this folder</button>}
-        <button type="button" onClick={() => close(() => void copyVerse())}>Copy verse / reference</button>
-        <button className="is-danger" type="button" onClick={() => close(onDelete)}>Delete verse</button>
+        {scripture.isManual && <button type="button" aria-label="Edit verse" onClick={() => close(onEdit)}>{actionContent('Edit verse', 'Update this verse in your library', <path d="m4 20 4-.8L19 8.2 15.8 5 4.8 16zM14.8 6l3.2 3.2" />)}</button>}
+        <button type="button" aria-label="Move to another folder" aria-expanded={moving} onClick={() => setMoving(!moving)}>{actionContent('Move to another folder', 'Place this verse in a different folder', <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />)}</button>
+        {scripture.folderId && <button type="button" aria-label="Remove from this folder" onClick={() => close(() => onMove(null))}>{actionContent('Remove from this folder', currentFolder ? `Remove this verse from ${currentFolder.name}` : 'Remove this verse from its folder', <><path d="M13 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l2 2h2" /><path d="M12 13h9m-4-4 4 4-4 4" /></>)}</button>}
+        <button type="button" aria-label="Copy verse / reference" onClick={() => setCopying(true)}>{actionContent('Copy verse / reference', 'Copy the verse text and Bible reference', <><rect x="8" y="8" width="12" height="13" rx="2" /><path d="M16 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2" /></>)}</button>
+        <button className="is-danger" type="button" aria-label="Delete verse" onClick={() => close(onDelete)}>{actionContent('Delete verse', 'Permanently remove from your library', <><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6" /><path d="M10 10v7m4-7v7" /></>)}</button>
       </>
     )
   }
 
   return (
-    <div ref={actionsRef} className={`playlist-track-actions ${className}`} onKeyDown={(event) => {
-      if (event.key === 'Escape' && open && !isMobile) {
-        event.stopPropagation()
-        dismiss()
-      }
-    }}>
+    <div className={`playlist-track-actions ${className}`}>
       <button
         ref={buttonRef}
         className="playlist-track-menu-button"
         type="button"
         aria-label={label}
         aria-describedby={describedBy}
-        aria-haspopup={isMobile ? 'dialog' : undefined}
+        aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={(event) => {
-          const bounds = event.currentTarget.getBoundingClientRect()
-          const spaceAbove = bounds.top - 8
-          const spaceBelow = window.innerHeight - 90 - bounds.bottom
-          const opensUp = spaceBelow < 290 && spaceAbove > spaceBelow
-          setPosition({
-            right: Math.max(8, window.innerWidth - bounds.right),
-            ...(opensUp ? { bottom: window.innerHeight - bounds.top + 4 } : { top: bounds.bottom + 4 }),
-            maxHeight: Math.max(0, opensUp ? spaceAbove : spaceBelow),
-          })
+        onClick={() => {
           setOpen(!open)
           setMoving(false)
+          setCopying(false)
         }}
       >
         <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="4" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="10" cy="16" r="1.5" /></svg>
       </button>
-      {open && isMobile && <MobileOptionsSheet title={`Options for ${scripture.reference}`} onDismiss={dismiss}>{renderActions}</MobileOptionsSheet>}
-      {open && !isMobile && position && createPortal(
-        <div ref={menuRef} className="playlist-track-menu" style={position}>
-          {renderActions((action) => { dismiss(); action?.() })}
-        </div>,
-        document.body,
-      )}
+      {open && <OptionsSheet title={moving ? `Move ${scripture.reference}` : copying ? `Copy ${scripture.reference}` : `Options for ${scripture.reference}`} verseReference={moving || copying ? undefined : scripture.reference} moveReference={moving ? scripture.reference : undefined} copyReference={copying ? scripture.reference : undefined} onDismiss={dismiss}>{renderActions}</OptionsSheet>}
     </div>
   )
 }
@@ -6328,28 +6405,15 @@ function FolderDetailsDialog({
 
 type FolderActionsProps = {
   folder: ScriptureFolder
-  isMobile: boolean
   onRename: () => void
   onDelete: () => void
   onAddVerse?: () => void
   albumMenu?: boolean
 }
 
-function FolderActions({ folder, isMobile, onRename, onDelete, onAddVerse, albumMenu = false }: FolderActionsProps) {
+function FolderActions({ folder, onRename, onDelete, onAddVerse, albumMenu = false }: FolderActionsProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const actionsRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
-
-  useEffect(() => {
-    if (!isOpen || isMobile) return
-    function dismiss(event: PointerEvent) {
-      if (event.target instanceof Node && !actionsRef.current?.contains(event.target)) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [isMobile, isOpen])
 
   function close() {
     setIsOpen(false)
@@ -6367,27 +6431,13 @@ function FolderActions({ folder, isMobile, onRename, onDelete, onAddVerse, album
   }
 
   return (
-    <div
-      className={`folder-actions${isOpen ? ' is-open' : ''}`}
-      ref={actionsRef}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && isOpen && !isMobile) {
-          event.stopPropagation()
-          close()
-        }
-      }}
-      onBlur={(event) => {
-        if (!isMobile && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
-          setIsOpen(false)
-        }
-      }}
-    >
+    <div className={`folder-actions${isOpen ? ' is-open' : ''}`}>
       <button
         ref={buttonRef}
         className="folder-actions-button"
         type="button"
         aria-label={`${albumMenu ? 'Album options for' : 'Options for'} ${folder.name} folder`}
-        aria-haspopup={isMobile ? 'dialog' : undefined}
+        aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={() => {
           setIsOpen((open) => !open)
@@ -6399,12 +6449,7 @@ function FolderActions({ folder, isMobile, onRename, onDelete, onAddVerse, album
           <circle cx="16" cy="10" r="1.5" />
         </svg>
       </button>
-      {isOpen && isMobile && <MobileOptionsSheet title={`${folder.name} options`} onDismiss={close}>{renderActions}</MobileOptionsSheet>}
-      {isOpen && !isMobile && (
-        <div className="folder-action-menu">
-          {renderActions((action) => { close(); action?.() })}
-        </div>
-      )}
+      {isOpen && <OptionsSheet title={`${folder.name} options`} onDismiss={close}>{renderActions}</OptionsSheet>}
     </div>
   )
 }
