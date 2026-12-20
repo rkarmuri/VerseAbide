@@ -11,6 +11,7 @@ export type PracticeTreasure = {
   lastRememberedAt?: string
   copyright?: string
   isManual?: boolean
+  folderId?: string | null
 }
 
 export type RecallEntry = {

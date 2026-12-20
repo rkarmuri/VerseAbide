@@ -106,13 +106,13 @@ function PracticeRecordings({ treasures, onBack, onStartPlayback }: Props) {
     const dialog = dialogRef.current
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
-    slideDialogIn(dialog, window.matchMedia?.('(max-width: 760px)').matches ? 360 : 280)
+    slideDialogIn(dialog, 360)
     return () => { if (dialog.open && typeof dialog.close === 'function') dialog.close() }
   }, [selected])
 
   function closeSelected() {
     const dialog = dialogRef.current
-    if (dialog?.open) slideDialogOut(dialog, () => setSelected(null), window.matchMedia?.('(max-width: 760px)').matches ? 280 : 220)
+    if (dialog?.open) slideDialogOut(dialog, () => setSelected(null), 280)
     else setSelected(null)
   }
 
