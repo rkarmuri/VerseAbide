@@ -1,6 +1,7 @@
 import { bcv_parser } from 'bible-passage-reference-parser'
 import * as english from 'bible-passage-reference-parser/esm/lang/en.js'
 import weeklySchedule from './weeklySchedule.json'
+import { studyCollections } from './studyCollections'
 
 export const homeFoundationReferences = {
   colossians: 'Colossians 3:16',
@@ -97,6 +98,7 @@ const bundledReferences: VerseReference[] = [
     return match ? [{ reference: verse.reference.slice(0, match.index), translation: match[1] }] : []
   }),
   ...Object.values(homeFoundationReferences).map((reference) => ({ reference, translation: 'NASB' })),
+  ...studyCollections.flatMap(({ passage }) => passage ? [{ reference: passage.reference, translation: passage.translation }] : []),
 ]
 
 export function countTranslationVerses(saved: VerseReference[]): Record<LimitedTranslation, TranslationCount> {

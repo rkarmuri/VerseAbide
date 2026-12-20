@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { esvBooks, esvChapters, esvVerses, fetchEsvAudio, fetchEsvVerse, validateEsvStorage } from './esv'
+import { countEsvStorage, esvBooks, esvChapters, esvVerses, fetchEsvAudio, fetchEsvVerse, validateEsvStorage } from './esv'
 
 describe('ESV references and storage', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -19,6 +19,15 @@ describe('ESV references and storage', () => {
     expect(() => validateEsvStorage(['3 John 15', 'John 3:16-17'])).not.toThrow()
     expect(() => validateEsvStorage(['John 3:16 extra'])).toThrow('Cannot count')
     expect(() => validateEsvStorage(['John 3:16-999'])).toThrow('Cannot count')
+  })
+
+  it('reports duplicate and overlapping references, invalid references, and book limits', () => {
+    expect(countEsvStorage(['John 3:16-17', 'John 3:17', 'not a reference', '2 John 1-7'])).toEqual({
+      count: 10,
+      uncounted: ['not a reference'],
+      overLimitBooks: ['2 John'],
+    })
+    expect(() => validateEsvStorage(['not a reference', ...Array(501).fill('John 3:16')])).toThrow('Cannot count the ESV reference "not a reference"')
   })
 
   it('enforces the half-book limit for a short book', () => {

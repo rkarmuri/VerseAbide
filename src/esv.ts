@@ -3,6 +3,11 @@ import * as english from 'bible-passage-reference-parser/esm/lang/en.js'
 import type { ApiBibleBook, ApiBibleChapter, ApiBibleVerse, ApiBibleVerseResult } from './apiBible'
 
 const parser = new bcv_parser(english)
+export const ESV_STORAGE_LIMIT = 500
+
+export function isEsvTranslation(translation: string) {
+  return translation.trim().toUpperCase() === 'ESV'
+}
 parser.set_options({ osis_compaction_strategy: 'bcv' })
 const versification = parser.translation_info()
 const books = versification.books.slice(0, 66)
@@ -71,9 +76,10 @@ export async function fetchEsvAudio(reference: string): Promise<Blob> {
   return audio
 }
 
-export function validateEsvStorage(references: string[]): void {
+export function countEsvStorage(references: string[]) {
   const totals = new Map<string, number>()
   let total = 0
+  const uncounted: string[] = []
   const isInvalid = (valid: { valid: boolean; messages: object }) =>
     !valid.valid || Object.keys(valid.messages).some((message) =>
       message !== 'start_chapter_not_exist_in_single_chapter_book' && message !== 'start_chapter_1',
@@ -92,7 +98,10 @@ export function validateEsvStorage(references: string[]): void {
     const match = !invalid && parsed.length === 1 && parsed[0].indices[0] === 0 && parsed[0].indices[1] === text.length
       ? /^(\d?[A-Za-z]+)\.(\d+)\.(\d+)(?:-(\d?[A-Za-z]+)\.(\d+)\.(\d+))?$/.exec(parsed[0].osis)
       : null
-    if (!match) throw new Error(`Cannot count the ESV reference "${reference}". Remove it before saving ESV verses.`)
+    if (!match) {
+      uncounted.push(reference)
+      continue
+    }
     const startBook = books.indexOf(match[1])
     const endBook = books.indexOf(match[4] ?? match[1])
     const startChapter = Number(match[2])
@@ -100,7 +109,8 @@ export function validateEsvStorage(references: string[]): void {
     const endChapter = Number(match[5] ?? match[2])
     const endVerse = Number(match[6] ?? match[3])
     if (startBook < 0 || endBook < startBook) {
-      throw new Error(`Cannot count the ESV reference "${reference}". Remove it before saving ESV verses.`)
+      uncounted.push(reference)
+      continue
     }
     for (let bookIndex = startBook; bookIndex <= endBook; bookIndex += 1) {
       const book = books[bookIndex]
@@ -117,13 +127,20 @@ export function validateEsvStorage(references: string[]): void {
       totals.set(book, (totals.get(book) ?? 0) + count)
     }
   }
-  if (total > 500) throw new Error('The ESV storage limit is 500 verses. Remove ESV verses before adding another.')
+  const overLimitBooks: string[] = []
   for (const [book, count] of totals) {
     const bookSize = versification.chapters[book].reduce((sum, chapter) => sum + chapter, 0) -
       (omittedVerses[book]?.length ?? 0)
     if (count > Math.floor(bookSize / 2)) {
-      const name = names[books.indexOf(book)]
-      throw new Error(`The ESV storage limit is half of ${name}. Remove ESV verses from this book before adding another.`)
+      overLimitBooks.push(names[books.indexOf(book)])
     }
   }
+  return { count: total, uncounted, overLimitBooks }
+}
+
+export function validateEsvStorage(references: string[]): void {
+  const { count, uncounted, overLimitBooks } = countEsvStorage(references)
+  if (uncounted.length) throw new Error(`Cannot count the ESV reference "${uncounted[0]}". Remove it before saving ESV verses.`)
+  if (count > ESV_STORAGE_LIMIT) throw new Error('The ESV storage limit is 500 verses. Remove ESV verses before adding another.')
+  if (overLimitBooks.length) throw new Error(`The ESV storage limit is half of ${overLimitBooks[0]}. Remove ESV verses from this book before adding another.`)
 }

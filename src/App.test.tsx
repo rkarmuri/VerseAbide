@@ -24,6 +24,8 @@ import { LEGACY_AUDIO_DATABASE, legacyPreferenceKey } from './legacyStorage'
 import { readPracticeRecording, readPracticeRecalls, savePracticeRecording } from './practiceStorage'
 import * as localBible from './localBible'
 import weeklySchedule from './weeklySchedule.json'
+import { countTranslationVerses } from './translationLimits'
+import { studyCollections } from './studyCollections'
 
 const SCRIPTURES_KEY = 'scripture-memory.scriptures.v1'
 const FOLDERS_KEY = 'scripture-memory.folders.v1'
@@ -52,6 +54,7 @@ type MockUtterance = {
   volume: number
   lang: string
   voice: SpeechSynthesisVoice | null
+  onstart: (() => void) | null
   onend: (() => void) | null
   onerror: ((event: { error: string }) => void) | null
 }
@@ -61,6 +64,7 @@ class TestUtterance implements MockUtterance {
   volume = 1
   lang = ''
   voice: SpeechSynthesisVoice | null = null
+  onstart: (() => void) | null = null
   onend: (() => void) | null = null
   onerror: ((event: { error: string }) => void) | null = null
 
@@ -798,7 +802,7 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('button', { name: 'Play John 15:7 (NASB)' })).toBeVisible()
   })
 
-  it('shows the retained weekly album and placeholder collections', async () => {
+  it('shows the retained weekly album and collection cards', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     renderApp('/verses')
@@ -808,11 +812,27 @@ describe('VerseAbide application', () => {
     expect(screen.queryByText('Explore the collection')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Weekly Verse Albums' })).not.toBeInTheDocument()
     const collections = within(screen.getByRole('region', { name: 'Curated Passages for Deeper Study' }))
-    expect(collections.getByText('Collections are coming soon.')).toBeVisible()
-    for (const title of ['Sermon on the Mount', 'John 14', 'John 15', 'John 17', '1 John 1']) {
-      expect(collections.getByRole('heading', { name: title })).toBeVisible()
+    expect(collections.getByText('More collections are coming soon.')).toBeVisible()
+    const cards = [
+      ['The Word Became Flesh', 'John 1:1–18 · NASB 1995'],
+      ['Known, Loved, and Never Alone', 'Psalm 139 · NASB 1995'],
+      ['Life in the Spirit, Hope in Christ', 'Romans 8 · NASB 1995'],
+      ['Seek His Kingdom. Trust His Care.', 'Matthew 6:16–34 · NASB 1995'],
+      ['A Heart That Cries Out for Mercy', 'Psalm 38 · NASB 1995'],
+    ]
+    const icons = new Set<string>()
+    for (const [title, reference] of cards) {
+      const card = collections.getByRole('heading', { name: title }).closest('.study-collection-card')
+      expect(card).toBeVisible()
+      expect(card).toHaveTextContent(reference)
+      const button = collections.getByRole('button', { name: `Play ${title}` })
+      expect(button).toBeEnabled()
+      const icon = card?.querySelector('svg path')?.getAttribute('d')
+      expect(icon).toBeTruthy()
+      if (icon) icons.add(icon)
     }
-    expect(collections.queryAllByRole('button')).toHaveLength(0)
+    expect(icons.size).toBe(cards.length)
+    expect(collections.getAllByRole('button')).toHaveLength(cards.length)
     expect(screen.queryByText('Growing Together in His Word')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'View 2027 Weekly Verses' }))
     expect(screen.getByRole('button', { name: 'Play all' })).toBeEnabled()
@@ -837,6 +857,167 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Matthew 18:12, NASB' })).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Matthew 28:18, NASB' })).toBeVisible()
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('plays collections in passage order, follows the active verse, and ends with Amen', async () => {
+    renderApp('/verses')
+    const collection = studyCollections.find((item) => item.id === 'john-1')
+    if (!collection?.passage) throw new Error('Expected the John collection.')
+    await user.click(screen.getByRole('button', { name: 'Play The Word Became Flesh' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Verse Player' }))
+    const reading = dialog.getByRole('region', { name: 'The Word Became Flesh passage' })
+    const readingCard = reading.closest('.collection-reading')
+    expect(readingCard).toContainElement(dialog.getByRole('button', { name: 'Full screen' }))
+    await user.click(dialog.getByRole('button', { name: 'Full screen' }))
+    expect(screen.getByRole('dialog', { name: 'Verse Player' })).toHaveClass('is-maximized')
+    expect(dialog.getByRole('button', { name: 'Exit full screen' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(dialog.getByRole('button', { name: 'Exit full screen' }))
+    expect(screen.getByRole('dialog', { name: 'Verse Player' })).not.toHaveClass('is-maximized')
+    expect(dialog.getByRole('button', { name: 'Full screen' })).toHaveAttribute('aria-pressed', 'false')
+    expect(reading.querySelector('[aria-current="true"]')).toBeNull()
+    act(() => lastUtterance(speech.synthesis).onstart?.())
+    expect(reading.querySelector('[aria-current="true"]')).toHaveTextContent(collection.passage.verses[0].text)
+    expect(lastUtterance(speech.synthesis).text).toBe(collection.passage.verses[0].text)
+    expect(dialog.getByRole('button', { name: 'Shuffle verses' })).toBeDisabled()
+    expect(dialog.getByText(/NASB 1995 Scripture text/)).toBeVisible()
+
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    act(() => lastUtterance(speech.synthesis).onstart?.())
+    expect(reading.querySelector('[aria-current="true"]')).toHaveTextContent(collection.passage.verses[1].text)
+    expect(lastUtterance(speech.synthesis).text).toBe(collection.passage.verses[1].text)
+
+    fireEvent.wheel(reading, { deltaY: 100 })
+    const followPlayback = dialog.getByRole('button', { name: 'Follow playback' })
+    expect(followPlayback).toBeVisible()
+    expect(readingCard).toContainElement(followPlayback)
+    expect(followPlayback).toHaveTextContent(/^$/)
+    expect(followPlayback.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    reading.scrollTop = 100
+    fireEvent.click(dialog.getByRole('button', { name: 'Next verse' }))
+    expect(reading.scrollTop).toBe(100)
+    await user.click(followPlayback)
+    expect(dialog.queryByRole('button', { name: 'Follow playback' })).not.toBeInTheDocument()
+
+    for (let index = 2; index < collection.passage.verses.length; index += 1) {
+      fireEvent.click(dialog.getByRole('button', { name: 'Next verse' }))
+    }
+    act(() => lastUtterance(speech.synthesis).onstart?.())
+    expect(reading.querySelector('[aria-current="true"]')).toHaveTextContent('Amen')
+    expect(lastUtterance(speech.synthesis).text).toBe('Amen')
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(dialog.getByRole('button', { name: 'Play verses' })).toBeEnabled()
+    await user.click(dialog.getByRole('button', { name: 'Play verses' }))
+    act(() => lastUtterance(speech.synthesis).onstart?.())
+    expect(reading.querySelector('[aria-current="true"]')).toHaveTextContent(collection.passage.verses[0].text)
+  })
+
+  it('starts a selected collection verse and continues from there', async () => {
+    renderApp('/verses')
+    const collection = studyCollections.find((item) => item.id === 'john-1')
+    if (!collection?.passage) throw new Error('Expected the John collection.')
+    await user.click(screen.getByRole('button', { name: 'Play The Word Became Flesh' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Verse Player' }))
+    await user.click(dialog.getByRole('button', { name: 'Pause playlist' }))
+    Object.defineProperty(speech.synthesis, 'paused', { value: true, configurable: true })
+    await user.click(dialog.getByRole('button', { name: 'Play John 1:6' }))
+    expect(speech.synthesis.resume).toHaveBeenCalledOnce()
+    expect(lastUtterance(speech.synthesis).text).toBe(collection.passage.verses[5].text)
+    act(() => lastUtterance(speech.synthesis).onstart?.())
+    expect(dialog.getByRole('button', { name: 'Play John 1:6' })).toHaveAttribute('aria-current', 'true')
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(lastUtterance(speech.synthesis).text).toBe(collection.passage.verses[6].text)
+  })
+
+  it('opens a passage-only mobile modal without interrupting playback', async () => {
+    useMobileViewport()
+    renderApp('/verses')
+    await user.click(screen.getByRole('button', { name: 'Play The Word Became Flesh' }))
+    const player = within(screen.getByRole('dialog', { name: 'Verse Player' }))
+    const inlineReading = player.getByRole('region', { name: 'The Word Became Flesh passage' })
+    fireEvent.wheel(inlineReading, { deltaY: 100 })
+    inlineReading.scrollTop = 100
+    const cancellations = vi.mocked(speech.synthesis.cancel).mock.calls.length
+    await user.click(player.getByRole('button', { name: 'Full screen' }))
+    const modal = within(screen.getByRole('dialog', { name: 'The Word Became Flesh full-screen passage' }))
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancellations)
+    expect(modal.queryByRole('button', { name: 'Pause playlist' })).not.toBeInTheDocument()
+    const reading = modal.getByRole('region', { name: 'The Word Became Flesh passage' })
+    const follow = modal.getByRole('button', { name: 'Follow playback' })
+    expect(reading.scrollTop).toBe(100)
+    expect(follow).toHaveAttribute('aria-pressed', 'false')
+    await user.click(follow)
+    expect(follow).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.wheel(reading, { deltaY: 100 })
+    expect(follow).toHaveAttribute('aria-pressed', 'false')
+    await user.click(follow)
+    expect(follow).toHaveAttribute('aria-pressed', 'true')
+    await user.click(modal.getByRole('button', { name: 'Play John 1:6' }))
+    act(() => lastUtterance(speech.synthesis).onstart?.())
+    expect(modal.getByRole('button', { name: 'Play John 1:6' })).toHaveAttribute('aria-current', 'true')
+    fireEvent.wheel(reading, { deltaY: 100 })
+    reading.scrollTop = 130
+    const cancellationsBeforeClose = vi.mocked(speech.synthesis.cancel).mock.calls.length
+    await user.click(modal.getByRole('button', { name: 'Exit full screen' }))
+    expect(screen.queryByRole('dialog', { name: 'The Word Became Flesh full-screen passage' })).not.toBeInTheDocument()
+    expect(player.getByRole('region', { name: 'The Word Became Flesh passage' }).scrollTop).toBe(130)
+    expect(player.getByRole('button', { name: 'Full screen' })).toHaveFocus()
+    expect(player.getByRole('button', { name: 'Pause playlist' })).toBeVisible()
+    expect(speech.synthesis.cancel).toHaveBeenCalledTimes(cancellationsBeforeClose)
+
+    await user.click(player.getByRole('button', { name: 'Full screen' }))
+    fireEvent(screen.getByRole('dialog', { name: 'The Word Became Flesh full-screen passage' }), new Event('cancel', { bubbles: true, cancelable: true }))
+    expect(screen.queryByRole('dialog', { name: 'The Word Became Flesh full-screen passage' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Verse Player' })).toBeInTheDocument()
+  })
+
+  it('plays the supplied Psalm 139 collection through its final verse and Amen', async () => {
+    renderApp('/verses')
+    const collection = studyCollections.find((item) => item.id === 'psalm-139')
+    if (!collection?.passage) throw new Error('Expected the Psalm 139 collection.')
+    await user.click(screen.getByRole('button', { name: 'Play Known, Loved, and Never Alone' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Verse Player' }))
+    const reading = within(dialog.getByRole('region', { name: 'Known, Loved, and Never Alone passage' }))
+    expect(reading.getAllByRole('button')).toHaveLength(24)
+    expect(reading.getByText(collection.passage.heading!)).toBeVisible()
+    expect(reading.getByText(collection.passage.superscription!)).toBeVisible()
+    expect(dialog.getByText(/NASB 1995 Scripture text/)).toBeVisible()
+
+    await user.click(reading.getByRole('button', { name: 'Play Psalm 139:11' }))
+    expect(lastUtterance(speech.synthesis).text).toBe(collection.passage.verses[10].text.replace('[g]', ''))
+    await user.click(reading.getByRole('button', { name: 'Play Psalm 139:24' }))
+    expect(lastUtterance(speech.synthesis).text).toBe(collection.passage.verses[23].text)
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(lastUtterance(speech.synthesis).text).toBe('Amen')
+  })
+
+  it('plays the supplied Romans 8 collection through its final verse and Amen', async () => {
+    renderApp('/verses')
+    const collection = studyCollections.find((item) => item.id === 'romans-8')
+    if (!collection?.passage) throw new Error('Expected the Romans 8 collection.')
+    await user.click(screen.getByRole('button', { name: 'Play Life in the Spirit, Hope in Christ' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Verse Player' }))
+    const reading = within(dialog.getByRole('region', { name: 'Life in the Spirit, Hope in Christ passage' }))
+    expect(collection.passage.verses.map((verse) => verse.number)).toEqual(Array.from({ length: 39 }, (_, index) => index + 1))
+    expect(reading.getAllByRole('button')).toHaveLength(39)
+    expect(reading.getByText('Deliverance from Bondage')).toBeVisible()
+    expect(dialog.getByText(/NASB 1995 Scripture text/)).toBeVisible()
+    await user.click(reading.getByRole('button', { name: 'Play Romans 8:38' }))
+    expect(lastUtterance(speech.synthesis).text).toBe(collection.passage.verses[37].text)
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(lastUtterance(speech.synthesis).text).toBe(collection.passage.verses[38].text)
+    act(() => lastUtterance(speech.synthesis).onend?.())
+    expect(lastUtterance(speech.synthesis).text).toBe('Amen')
+  })
+
+  it('pauses and resumes the current collection from its card', async () => {
+    renderApp('/verses')
+    await user.click(screen.getByRole('button', { name: 'Play Seek His Kingdom. Trust His Care.' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Verse Player' }))
+    await user.click(dialog.getByRole('button', { name: 'Close player' }))
+    await user.click(screen.getByRole('button', { name: 'Pause Seek His Kingdom. Trust His Care.' }))
+    expect(speech.synthesis.pause).toHaveBeenCalledOnce()
+    await user.click(screen.getByRole('button', { name: 'Play Seek His Kingdom. Trust His Care.' }))
+    expect(speech.synthesis.resume).toHaveBeenCalledOnce()
   })
 
   it('searches and sorts the weekly schedule without changing level filters', async () => {
@@ -1336,15 +1517,33 @@ describe('VerseAbide application', () => {
     expect(screen.getByRole('heading', { name: 'Welcome to VerseAbide' })).toBeInTheDocument()
   })
 
-  it('opens the current player and Practice from the settings cards', async () => {
+  it('opens playback controls directly from settings and returns focus', async () => {
     seedLibrary([makeScripture()])
     renderApp()
     await user.click(screen.getByRole('link', { name: 'Settings' }))
-    await user.click(screen.getByRole('button', { name: 'Open player' }))
-    expect(await screen.findByRole('dialog', { name: /verse player/i })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Close player' }))
-    await user.click(screen.getByRole('link', { name: /Recording Storage/ }))
-    expect(screen.getByRole('heading', { name: 'Practice & Recall' })).toBeInTheDocument()
+    const opener = screen.getByRole('button', { name: 'Open playback and audio settings' })
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Player Settings' })
+    expect(screen.queryByRole('dialog', { name: 'Verse Player', hidden: true })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('slider', { name: /Playback Speed/ })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Go to reference' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Player Settings' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+    expect(screen.queryByRole('heading', { name: 'Practice & Recordings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Practice & Recordings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Recording Storage/ })).not.toBeInTheDocument()
+  })
+
+  it('opens and saves playback controls without a verse in the library', async () => {
+    renderApp('/settings')
+    const opener = screen.getByRole('button', { name: 'Open playback and audio settings' })
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Player Settings' })
+    fireEvent.change(within(dialog).getByRole('slider', { name: /Playback Speed/ }), { target: { value: '1.5' } })
+    expect(window.localStorage.getItem('verseabide.playback-speed.v1')).toBe('1.5')
+    await user.click(within(dialog).getByRole('button', { name: 'Close player settings' }))
+    expect(opener).toHaveFocus()
   })
 
   it('opens the About guide and returns focus when it is dismissed', async () => {
@@ -1353,6 +1552,8 @@ describe('VerseAbide application', () => {
     await user.click(opener)
     const dialog = screen.getByRole('dialog', { name: 'About VerseAbide' })
     expect(within(dialog).getByRole('heading', { name: 'How to use VerseAbide' })).toBeInTheDocument()
+    expect(within(dialog).getByText(/2027 weekly collection/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/review translation usage and restrictions/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Practice recordings expire after 30 days/)).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('dialog', { name: 'About VerseAbide' })).not.toBeInTheDocument()
@@ -1361,6 +1562,91 @@ describe('VerseAbide application', () => {
     await user.click(opener)
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'About VerseAbide' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
+  it('shows estimated browser and folder storage and restores focus', async () => {
+    seedLibrary(
+      [makeScripture({ id: 'folder-verse', folderId: 'faith' })],
+      [{ id: 'faith', name: 'Faith' }],
+    )
+    vi.stubGlobal('navigator', {
+      userAgent: navigator.userAgent,
+      platform: navigator.platform,
+      maxTouchPoints: navigator.maxTouchPoints,
+      storage: { estimate: vi.fn().mockResolvedValue({ usage: 2048, quota: 8192 }) },
+    })
+    vi.stubGlobal('caches', {
+      keys: vi.fn().mockResolvedValue(['verseabide-kokoro-bundle-v1']),
+      open: vi.fn().mockResolvedValue({
+        keys: vi.fn().mockResolvedValue(['model']),
+        match: vi.fn().mockResolvedValue(new Response('model data')),
+      }),
+    })
+    renderApp('/settings')
+    await user.click(screen.getByRole('button', { name: 'Data & Sync' }))
+    expect(screen.queryByRole('heading', { name: 'Stored on this device' })).not.toBeInTheDocument()
+    const opener = screen.getByRole('button', { name: 'View storage usage' })
+    expect(opener).toHaveTextContent('Storage usage')
+    expect(opener.querySelector('.settings-chevron')).toBeInTheDocument()
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Storage usage' })
+    expect(await within(dialog).findByText('2.0 KiB used')).toBeInTheDocument()
+    expect(within(dialog).getByText('Estimated browser quota: 8.0 KiB.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('progressbar', { name: 'Browser storage usage' })).toHaveAttribute('aria-valuenow', '2048')
+    expect(await within(dialog).findByText('10 B of cached response data')).toBeInTheDocument()
+    expect(within(dialog).getByRole('progressbar', { name: 'AI cache share of browser estimate' })).toHaveAttribute('aria-valuenow', '10')
+    expect(within(dialog).getByText(/Data is stored in this browser on this device and does not sync/)).toBeInTheDocument()
+    expect(await within(dialog).findByText('Faith')).toBeInTheDocument()
+    expect(within(dialog).getByRole('progressbar', { name: 'Faith share of estimated library storage' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Weekly verses')).toBeInTheDocument()
+    expect(within(dialog).getByText('Collections')).toBeInTheDocument()
+    expect(within(dialog).getByText(/1 verse · Data/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/may not add up to the site estimate/)).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Storage usage' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
+  it('reports an unavailable browser storage estimate', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: navigator.userAgent,
+      platform: navigator.platform,
+      maxTouchPoints: navigator.maxTouchPoints,
+      storage: { estimate: vi.fn().mockRejectedValue(new Error('Estimate failed')) },
+    })
+    renderApp('/settings')
+    await user.click(screen.getByRole('button', { name: 'View storage usage' }))
+    expect(await screen.findByText('Estimate failed')).toBeInTheDocument()
+  })
+
+  it('shows translation usage, partial counts, and restores focus after dismissal', async () => {
+    seedLibrary([
+      makeScripture({ id: 'esv-1', reference: 'John 3:16-17' }),
+      makeScripture({ id: 'esv-2', reference: 'John 3:17', translation: ' esv ' }),
+      makeScripture({ id: 'esv-3', reference: 'not a reference' }),
+      makeScripture({ id: 'nasb-1', reference: 'John 3:16', translation: 'NASB' }),
+      makeScripture({ id: 'nasb-2', reference: 'John 3:16', translation: 'NASB' }),
+    ])
+    renderApp('/settings')
+    await user.click(screen.getByRole('button', { name: 'Translation Usage' }))
+    const opener = screen.getByRole('button', { name: 'View translation usage' })
+    expect(opener).toHaveTextContent('Translation usage')
+    expect(opener.querySelector('.settings-chevron')).toBeInTheDocument()
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Translation usage' })
+    expect(within(dialog).getByRole('progressbar', { name: 'ESV verse usage' })).toHaveAttribute('aria-valuetext', 'At least 3 of 500 verses')
+    expect(within(dialog).getByRole('progressbar', { name: 'NASB verse usage' })).toHaveAttribute('aria-valuenow', String(countTranslationVerses([]).NASB.count + 1))
+    expect(within(dialog).getByText(/Could not count: not a reference/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/outside the ESV gauge and storage check/)).toBeInTheDocument()
+    expect(within(dialog).getAllByText(/Playback and recording are disabled/)).toHaveLength(3)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Translation usage' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+    await user.click(opener)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Translation usage' })).not.toBeInTheDocument()
     expect(opener).toHaveFocus()
   })
 
@@ -2843,6 +3129,43 @@ describe('VerseAbide application', () => {
     expect(bibleOption).toHaveAttribute('aria-pressed', 'true')
     await user.click(manualOption)
     expect(screen.getByLabelText('Translation')).toHaveValue('My translation')
+  })
+
+  it.each(['(max-width: 760px)', '(pointer: coarse)'])('avoids focusing manual inputs for %s when entering or returning to the form', async (mobileQuery) => {
+    const matchMedia = window.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      ...matchMedia(query),
+      matches: query === mobileQuery,
+    }))
+    renderApp()
+    await openManualAddForm(user)
+    const translation = screen.getByLabelText('Translation')
+    expect(translation).not.toHaveFocus()
+    await user.type(translation, 'NASB')
+    await user.type(screen.getByLabelText('Reference'), 'John 3:16')
+    await user.type(screen.getByLabelText('Verse text'), 'Example text.')
+
+    await reviewManualVerse(user)
+    await user.click(screen.getByRole('button', { name: 'Back to entry' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Enter Manually' })).toHaveFocus())
+    expect(screen.getByLabelText('Translation')).not.toHaveFocus()
+
+    await reviewManualVerse(user)
+    await user.click(screen.getByRole('button', { name: '1. Enter Verse' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Enter Manually' })).toHaveFocus())
+    expect(screen.getByLabelText('Translation')).not.toHaveFocus()
+  })
+
+  it('keeps desktop focus on the translation field for manual entry', async () => {
+    renderApp()
+    await openManualAddForm(user)
+    expect(screen.getByLabelText('Translation')).toHaveFocus()
+    await user.type(screen.getByLabelText('Translation'), 'NASB')
+    await user.type(screen.getByLabelText('Reference'), 'John 3:16')
+    await user.type(screen.getByLabelText('Verse text'), 'Example text.')
+    await reviewManualVerse(user)
+    await user.click(screen.getByRole('button', { name: 'Back to entry' }))
+    await waitFor(() => expect(screen.getByLabelText('Translation')).toHaveFocus())
   })
 
   it('stores a local recording and plays it after speaking the verse reference', async () => {

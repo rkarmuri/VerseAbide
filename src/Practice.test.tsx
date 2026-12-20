@@ -109,11 +109,10 @@ describe('practice and recall', () => {
   })
 
   it('offers only current weekly years and excludes older weekly favorites from practice', async () => {
-    const older = weeklySchedule.find((verse) => verse.year === 2025)
     const current = weeklySchedule.find((verse) => verse.year === 2027)
-    if (!older || !current) throw new Error('Expected old and current weekly verses.')
+    if (!current) throw new Error('Expected a current weekly verse.')
     const user = userEvent.setup()
-    render(<Practice treasures={[treasure]} folders={[]} favoriteIds={[`weekly:${older.id}`, `weekly:${current.id}`, `treasure:${treasure.id}`]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
+    render(<Practice treasures={[treasure]} folders={[]} favoriteIds={['weekly:2025-1-Adults & Youth', `weekly:${current.id}`, `treasure:${treasure.id}`]} onListenTreasure={vi.fn()} onListenWeekly={vi.fn()} onStartRecording={vi.fn()} />)
     expect(screen.queryByText('Curated Passages for Deeper Study')).not.toBeInTheDocument()
     expect(screen.queryByText('Sermon on the Mount')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /From Weekly Verses/ }))

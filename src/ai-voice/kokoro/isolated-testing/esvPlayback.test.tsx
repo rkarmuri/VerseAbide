@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../../../App'
 import weeklySchedule from '../../../weeklySchedule.json'
+import { studyCollections } from '../../../studyCollections'
 import * as bibleFacts from '../../../bibleFacts'
 import type { KokoroPlaybackCallbacks } from '../production/appRuntime'
 import type { PlaybackStatus } from '../production/controller'
@@ -470,6 +471,33 @@ it.each(['af_heart', 'am_michael'])('combines the reference and text for a manua
   await openTreasures(user)
   await user.click(screen.getByRole('button', { name: 'Listen' }))
   expect(kokoro.play).toHaveBeenCalledWith('Example verse.', voice, expect.any(Object), 'John chapter 3 verse 16')
+})
+
+it('follows collection verses when Kokoro audio starts and prepares the next verse', async () => {
+  kokoro.activeVersion.mockResolvedValue('kokoro-20261209-v1')
+  const collection = studyCollections.find((item) => item.id === 'psalm-38')
+  if (!collection?.passage) throw new Error('Expected the Psalm collection.')
+  const passage = collection.passage
+  const user = userEvent.setup()
+  render(<App />)
+  await waitFor(() => expect(kokoro.setPlaybackRate).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Open voice setup' }))
+  await user.selectOptions(screen.getByLabelText('Voice engine'), 'kokoro')
+  await user.click(screen.getByRole('button', { name: 'Prepare local voice' }))
+  await screen.findByText('AI voice is ready')
+  await closeVoiceSetup(user)
+  await user.click(screen.getByRole('link', { name: 'Study Verses' }))
+  await user.click(screen.getByRole('button', { name: 'Play A Heart That Cries Out for Mercy' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Verse Player' }))
+  const reading = dialog.getByRole('region', { name: 'A Heart That Cries Out for Mercy passage' })
+  expect(kokoro.play).toHaveBeenLastCalledWith(passage.verses[0].text, 'af_heart', expect.any(Object), undefined)
+  expect(reading.querySelector('[aria-current="true"]')).toBeNull()
+  act(() => onStatus?.({ mode: 'playing', sequence: 0, total: 1, ready: 0, inFlight: true, buffering: false, ttfaMs: null }))
+  expect(dialog.getByRole('button', { name: 'Play Psalm 38:1' })).toHaveAttribute('aria-current', 'true')
+  await waitFor(() => expect(kokoro.prepareUpcoming).toHaveBeenCalledWith(passage.verses[1].text, 'af_heart', undefined))
+
+  await user.click(dialog.getByRole('button', { name: 'Play Psalm 38:12' }))
+  expect(kokoro.play).toHaveBeenLastCalledWith(passage.verses[11].text.replace(/\[[a-z]\]/gi, ''), 'af_heart', expect.any(Object), undefined)
 })
 
 it('previews a manually entered verse with the selected AI voice and stops it when edited or closed', async () => {

@@ -8,8 +8,9 @@ A local-first scripture memorization app: collect verses, listen to them, and pr
 - **Listening:** ESV narration, device voice, an optional Kokoro AI voice, or your own uploaded recording. Repeat each verse, play folders as playlists with shuffle and repeat, and set the speed from 0.5× to 2×.
 - **Preview before saving:** Bible-picker verses use ESV audio; manually entered verses use the selected device or AI voice.
 - **Practice:** recall verses, record attempts, and track progress.
-- **Study Verses:** the church's weekly memory schedule, filterable by level, promises, or commands. Scripture collections are coming later for reading and listening, not Practice.
-- **Translation limits:** NASB is limited to 1,000 distinct verses; NLT, NKJV, and TLB to 500 each, including bundled and locally saved verses. Complete books are blocked. Playback and recording for NLT, NKJV, and TLB are disabled pending permission. Percentage and other licensing conditions are not checked automatically.
+- **Study Verses:** the church's weekly memory schedule and selected Scripture collections for reading and listening, not Practice. Collection playback follows the current verse; manual scrolling can pause following. On mobile, full screen opens a passage-only reading modal.
+- **Translation limits:** NASB is limited to 1,000 distinct verses; NLT, NKJV, and TLB to 500 each, including bundled and locally saved verses. Complete books are blocked. Playback and recording for NLT, NKJV, and TLB are disabled pending permission. Settings provides a usage view for these translations and ESV; its ESV gauge follows the saved-verse check and excludes bundled ESV. Percentage and other licensing conditions are not checked automatically.
+- **Storage usage:** Settings shows approximate site storage, measured readable AI-cache response sizes, and estimates for My Treasures folders, bundled weekly content, and collections. Browser overhead, cache data, and local storage reporting vary, so these figures may not add up.
 - **Reference:** read and highlight bundled WEB, ASV, KJV, and BSB chapters.
 - **Responsive:** works on mobile, tablet, and desktop, with light, dark, or system appearance.
 

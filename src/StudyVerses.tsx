@@ -3,15 +3,8 @@ import weeklySchedule from './weeklySchedule.json'
 import { formatScheduleDate, studySchedule, type WeeklyVerse } from './weeklySchedule'
 import WeeklyAlbum from './WeeklyAlbum'
 import { WeeklyCardAttribution } from './WeeklyAttribution'
+import { studyCollections, type StudyCollection } from './studyCollections'
 import './StudyVerses.css'
-
-const collections = [
-  { title: 'Sermon on the Mount', reference: 'Matthew 5–7' },
-  { title: 'John 14' },
-  { title: 'John 15' },
-  { title: 'John 17' },
-  { title: '1 John 1' },
-]
 
 function localDateKey() {
   const now = new Date()
@@ -22,18 +15,21 @@ type Props = {
   onPlay: (verse: WeeklyVerse, queue: WeeklyVerse[], restart?: boolean) => void
   onPrewarm: (verse: WeeklyVerse | null) => void
   onTogglePlayback: () => void
+  onPlayCollection: (collection: StudyCollection) => void
+  activeCollectionId: string | null
   activeAlbumYear: number | null
   isPaused: boolean
   playingId: string | null
   isPlaying: boolean
   canPlay: boolean
+  canPlayCollection: boolean
   isShuffle: boolean
   isLoop: boolean
   onToggleShuffle: () => void
   onToggleLoop: () => void
 }
 
-function StudyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
+function StudyVerses({ onPlay, onPrewarm, onTogglePlayback, onPlayCollection, activeCollectionId, activeAlbumYear, isPaused, playingId, isPlaying, canPlay, canPlayCollection, isShuffle, isLoop, onToggleShuffle, onToggleLoop }: Props) {
   const [direction, setDirection] = useState<'next' | 'prev'>('next')
   const [paused, setPaused] = useState(false)
   const [touchStart, setTouchStart] = useState<number | null>(null)
@@ -185,14 +181,26 @@ function StudyVerses({ onPlay, onPrewarm, onTogglePlayback, activeAlbumYear, isP
       <section className="study-collections" aria-labelledby="study-collections-title">
         <p className="weekly-kicker">Collections</p>
         <h2 id="study-collections-title">Curated Passages for Deeper Study</h2>
-        <p className="study-collections-note">Collections are coming soon.</p>
+        <p className="study-collections-note">More collections are coming soon.</p>
         <div className="study-collection-grid">
-          {collections.map((collection) => (
+          {studyCollections.map((collection) => (
             <div className="study-collection-card" key={collection.title}>
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-3-9-2v13c4-1 7 0 9 2m0-13c2-2 5-3 9-2v13c-4-1-7 0-9 2m0-13v13" /></svg>
+              <div className="study-collection-header">
+                <svg className="study-collection-icon" aria-hidden="true" viewBox="0 0 24 24"><path d={collection.icon} /></svg>
+                <button
+                  className="study-collection-play"
+                  type="button"
+                  disabled={!collection.passage || !canPlayCollection}
+                  aria-label={!collection.passage ? `Play ${collection.title} (coming soon)` : `${activeCollectionId === collection.id && isPlaying ? 'Pause' : 'Play'} ${collection.title}`}
+                  title={!collection.passage ? 'Playback coming soon' : undefined}
+                  onClick={() => onPlayCollection(collection)}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d={activeCollectionId === collection.id && isPlaying ? 'M8 5h3v14H8zM14 5h3v14h-3z' : 'M8 4 20 12 8 20z'} /></svg>
+                </button>
+              </div>
               <div>
                 <h3>{collection.title}</h3>
-                {collection.reference && <p>{collection.reference}</p>}
+                <p>{collection.reference}</p>
               </div>
             </div>
           ))}

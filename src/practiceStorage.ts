@@ -150,6 +150,35 @@ export async function readPracticeRecordings(now = Date.now()): Promise<Practice
   })
 }
 
+export async function readPracticeRecordingSizes(): Promise<Array<{ source: PracticeSource; verseId: string; bytes: number }>> {
+  const database = await openPracticeDatabase()
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(RECORDINGS, 'readonly')
+    const request = transaction.objectStore(RECORDINGS).openCursor()
+    const sizes: Array<{ source: PracticeSource; verseId: string; bytes: number }> = []
+    let invalid = false
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor) return
+      const recording = cursor.value as StoredPracticeRecording
+      const separator = typeof recording.id === 'string' ? recording.id.indexOf(':') : -1
+      const source = separator >= 0 ? recording.id.slice(0, separator) : ''
+      if ((source !== 'treasures' && source !== 'weekly') || Object.prototype.toString.call(recording.bytes) !== '[object ArrayBuffer]') {
+        invalid = true
+        transaction.abort()
+        return
+      }
+      sizes.push({ source, verseId: recording.id.slice(separator + 1), bytes: recording.bytes.byteLength })
+      cursor.continue()
+    }
+    transaction.oncomplete = () => { database.close(); resolve(sizes) }
+    transaction.onabort = transaction.onerror = () => {
+      database.close()
+      reject(new Error(invalid ? 'A practice recording has an invalid size.' : 'Practice recording sizes could not be read.'))
+    }
+  })
+}
+
 export async function renamePracticeRecording(source: PracticeSource, verseId: string, name: string): Promise<void> {
   const trimmed = name.trim()
   if (!trimmed) throw new Error('Enter a recording name.')

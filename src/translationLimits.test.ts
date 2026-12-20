@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { countTranslationVerses, restrictedAudioMessage, validateTranslationChange } from './translationLimits'
+import weeklySchedule from './weeklySchedule.json'
 
 describe('translation limits', () => {
   it('counts unique verses across ranges, duplicates, aliases, and bundled verses', () => {
@@ -10,12 +11,26 @@ describe('translation limits', () => {
       { translation: 'NKJV', reference: 'John 3:19a' },
       { translation: 'NASB 1995', reference: 'Colossians 3:16' },
       { translation: 'NLT', reference: 'Psalm 16:5a' },
+      { translation: 'NLT', reference: 'Psalm 16:5a' },
     ])
     expect(result.NKJV.count).toBe(4)
     expect(result.NASB.count).toBe(baseline.NASB.count)
-    expect(result.NLT.count).toBe(baseline.NLT.count)
+    expect(result.NLT.count).toBe(baseline.NLT.count + 1)
     expect(result.NASB.uncounted).toEqual([])
     expect(result.NLT.uncounted).toEqual([])
+  })
+
+  it('does not retain or count the removed 2023–2026 weekly verses', () => {
+    expect(weeklySchedule.some((verse) => verse.year >= 2023 && verse.year <= 2026)).toBe(false)
+    expect(countTranslationVerses([]).NLT.count).toBe(0)
+  })
+
+  it('counts bundled collection verses without counting saved duplicates again', () => {
+    const baseline = countTranslationVerses([])
+    expect(countTranslationVerses([{ translation: 'NASB', reference: 'John 1:1-18' }]).NASB.count).toBe(baseline.NASB.count)
+    expect(countTranslationVerses([{ translation: 'NASB', reference: 'Psalm 38:1-22' }]).NASB.count).toBe(baseline.NASB.count)
+    expect(countTranslationVerses([{ translation: 'NASB', reference: 'Psalm 139:1-24' }]).NASB.count).toBe(baseline.NASB.count)
+    expect(countTranslationVerses([{ translation: 'NASB', reference: 'Romans 8:1-39' }]).NASB.count).toBe(baseline.NASB.count)
   })
 
   it('rejects additions above the limit while allowing an exact limit and repeated verses', () => {
