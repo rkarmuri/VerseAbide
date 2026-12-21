@@ -154,6 +154,8 @@
   position: absolute;
   z-index: 1;
   top: 50%;
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
   padding: 0;
@@ -161,9 +163,17 @@
   border-radius: 50%;
   background: #244b30;
   color: #fff;
-  font-size: 28px;
   cursor: pointer;
   transform: translateY(-50%);
+}
+.home-carousel-arrow svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .home-carousel-arrow:first-child { left: 8px; }
 .home-carousel-arrow:last-child { right: 8px; }
@@ -346,7 +356,37 @@
   }
 
   .home-carousel-slide {
-    padding: 24px 54px;
+    justify-items: center;
+    min-height: 220px;
+    padding: 20px 20px 16px;
+    text-align: center;
+  }
+
+  .home-carousel-arrow {
+    top: auto;
+    bottom: 16px;
+    background: transparent;
+    transform: none;
+  }
+
+  .home-carousel-arrow:first-child { left: 20px; }
+  .home-carousel-arrow:last-child { right: 20px; }
+
+  :root[data-theme='light'] .home-carousel-arrow {
+    border-color: rgb(36 75 48 / 55%);
+    color: #244b30;
+  }
+
+  .home-carousel-dots {
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .home-carousel-dots button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 44px;
   }
 
   .home-hero h1 {

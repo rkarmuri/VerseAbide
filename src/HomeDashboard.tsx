@@ -113,7 +113,9 @@ function HomeDashboard({ onNavigate, onPlayFoundation, playingFoundationId, feat
           }}
         >
           <div className="home-carousel-row">
-            <button type="button" className="home-carousel-arrow" aria-label="Previous feature" onClick={() => moveSlide(-1)}>‹</button>
+            <button type="button" className="home-carousel-arrow" aria-label="Previous feature" onClick={() => moveSlide(-1)}>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></svg>
+            </button>
             <div className="home-carousel-slides" aria-live={focused || reducedMotion ? 'polite' : 'off'}>
               {explore.map((item, index) => (
                 <div className={`home-carousel-slide${index === slide ? '' : ' is-hidden'}`} aria-hidden={index !== slide} key={item.path}>
@@ -133,7 +135,9 @@ function HomeDashboard({ onNavigate, onPlayFoundation, playingFoundationId, feat
                 </div>
               ))}
             </div>
-            <button type="button" className="home-carousel-arrow" aria-label="Next feature" onClick={() => moveSlide(1)}>›</button>
+            <button type="button" className="home-carousel-arrow" aria-label="Next feature" onClick={() => moveSlide(1)}>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+            </button>
           </div>
         </div>
       </section>
