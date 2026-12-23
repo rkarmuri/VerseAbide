@@ -358,22 +358,19 @@
   .home-carousel-slide {
     justify-items: center;
     min-height: 220px;
-    padding: 20px 20px 16px;
+    padding: 20px 44px 16px;
     text-align: center;
   }
 
   .home-carousel-arrow {
-    top: auto;
-    bottom: 16px;
+    border: 0;
     background: transparent;
-    transform: none;
   }
 
-  .home-carousel-arrow:first-child { left: 20px; }
-  .home-carousel-arrow:last-child { right: 20px; }
+  .home-carousel-arrow:first-child { left: 0; }
+  .home-carousel-arrow:last-child { right: 0; }
 
   :root[data-theme='light'] .home-carousel-arrow {
-    border-color: rgb(36 75 48 / 55%);
     color: #244b30;
   }
 
